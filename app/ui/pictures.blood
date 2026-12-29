@@ -1,0 +1,77 @@
+namespace breview
+
+pub struct Picture { name: str, path: str, image: ui.ImageId, due: bool = true }
+pub struct Looks { me: str = "github", login: str = "", agent: str = ICON_AGENT, wrong_for: str = "", wrong: str = "" }
+
+@derive(std.Json) struct PictureEvent { name: str, path: str }
+@derive(std.Json) struct LooksEvent { me: str, login: str, agent: str, mark: str, wrong_for: str, wrong: str }
+@derive(std.Json) struct PicturesRequest { action: str, who: str, value: str, names: Vec<str> }
+
+fn picture_event(mut s: State, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"picture\"") {
+        let e = std.json.decode<PictureEvent>(line)?
+        for p in mut s.pictures { if p.name == e.name { p.path = move e.path; p.due = true; return } }
+        s.pictures.push(Picture { name: move e.name, path: move e.path, image: ui.ImageId.none() })
+    } else if line.starts_with("{\"type\": \"looks\"") {
+        let e = std.json.decode<LooksEvent>(line)?
+        s.mark = move e.mark
+        s.looks = Looks { me: move e.me, login: move e.login, agent: move e.agent, wrong_for: move e.wrong_for, wrong: move e.wrong }
+    }
+}
+
+fn pictures(mut s: State, action: str, who: str, value: str, move names: Vec<str>) {
+    s.picture_posts.push(Post { path: "/pictures", body: std.json.encode(PicturesRequest { action: action.clone(), who: who.clone(), value: value.clone(), names: move names }) })
+}
+
+// Asks once for the picture of everyone who appears in the open pull request.
+fn want_pictures(mut s: State) {
+    let names: Vec<str> = []
+    if pr_at(s, s.repo, s.number) is .Some(i) { names.push(s.prs[i].author.clone()) }
+    for spot in s.spots { for e in entries(s, spot.to) { if e.who != "You" && !names.contains(e.who) { names.push(e.who.clone()) } } }
+    let fresh: Vec<str> = []
+    for n in names { if !s.pictured.contains(n) { fresh.push(n.clone()) } }
+    if fresh.is_empty() { return }
+    for n in fresh { s.pictured.push(n.clone()) }
+    pictures(mut s, "show", "", "", move fresh)
+}
+
+fn image_of(s: State, name: str) -> Option<ui.ImageId> {
+    for p in s.pictures { if p.name == name && !p.image.is_none() { return .Some(p.image) } }
+    .None
+}
+
+fn round_picture(mut v: ui.View<Msg>, image: ui.ImageId, side: f32) { v.image("avatar", ui.Size { w: side, h: side }, image) }
+
+fn lettered(mut v: ui.View<Msg>, t: Theme, name: str, side: f32) {
+    let st = v.style(fill(t.control).with_radius(side / 2.0))
+    let ink = v.style(words(.CaptionStrong, t.text))
+    let letters = initials(name)
+    v.row("avatar", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, align: .Center, justify: .Center, style: st }) { mut v =>
+        v.text("i", if side < AVATAR { letters[0..1].clone() } else { letters.clone() }, ink)
+    }
+}
+
+fn my_picture(mut v: ui.View<Msg>, s: State, look: str, side: f32) {
+    let t = s.theme
+    let name = if s.looks.login.is_empty() { "You" } else { s.looks.login.clone() }
+    if look == "image" { if image_of(s, "own:me") is .Some(p) { round_picture(mut v, p, side) } else { lettered(mut v, t, name, side) }; return }
+    if look == "github" { if image_of(s, s.looks.login) is .Some(p) { round_picture(mut v, p, side) } else { lettered(mut v, t, name, side) }; return }
+    if look == "initials" { lettered(mut v, t, name, side); return }
+    let st = v.style(fill(t.control).with_radius(side / 2.0))
+    v.row("avatar", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, align: .Center, justify: .Center, style: st }) { mut v => icon(mut v, "i", look, side * MARK_SHARE, t.muted) }
+}
+
+fn avatar(mut v: ui.View<Msg>, s: State, name: str, side: f32) {
+    if name == "You" || (name == s.looks.login && s.looks.me != "github") { my_picture(mut v, s, s.looks.me, side); return }
+    if image_of(s, name) is .Some(p) { round_picture(mut v, p, side) } else { lettered(mut v, s.theme, name, side) }
+}
+
+fn agent_picture(mut v: ui.View<Msg>, s: State, look: str, side: f32, busy: bool) {
+    if look == "image" { if image_of(s, "own:agent") is .Some(p) { round_picture(mut v, p, side); return } }
+    let st = v.style(fill(s.theme.agent_control).with_radius(if side > AVATAR { RADIUS_CARD } else { RADIUS }))
+    v.row("avatar", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, align: .Center, justify: .Center, style: st }) { mut v =>
+        agent_icon(mut v, s, "i", if look == "image" { s.mark.clone() } else { look.clone() }, side * MARK_SHARE, s.theme.agent, busy)
+    }
+}
+
+fn agent_avatar(mut v: ui.View<Msg>, s: State, busy: bool) { agent_picture(mut v, s, s.looks.agent, AVATAR, busy) }

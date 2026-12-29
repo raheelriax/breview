@@ -114,7 +114,7 @@ fn draw_write(s: State, mut v: ui.View<Msg>) {
         v.row("tabs", ui.Box { h: .Fixed { pt: BOX_TABS }, gap: SPACE_8, align: .Center }) { mut v =>
             v.row("modes", track(CONTROL_SMALL, rail)) { mut v =>
                 segment(mut v, t, "w", "", if editing { "Edit comment" } else { "Comment" }, !asking, CONTROL_SMALL, Msg.TabTo { to: .Write })
-                if !editing { segment(mut v, t, "a", ICON_AGENT, "Ask agent", asking, CONTROL_SMALL, Msg.TabTo { to: .Ask }) }
+                if !editing { segment(mut v, t, "a", s.mark, "Ask agent", asking, CONTROL_SMALL, Msg.TabTo { to: .Ask }) }
             }
             if asking { icon(mut v, "private", ICON_PRIVATE, GLYPH_BADGE, t.muted) }
             v.text_box("where", if asking { "Private question for the agent. Never posted." } else if small { "Posted when you submit" } else { "Comment for GitHub. Posted when you submit." }, .Fill, .Fixed { pt: LINE_BODY }, dim)
@@ -125,7 +125,7 @@ fn draw_write(s: State, mut v: ui.View<Msg>) {
         v.row("foot", ui.Box { h: .Fixed { pt: BOX_FOOT }, gap: SPACE_8, align: .Center }) { mut v =>
             v.text_box("hint", hint, .Fill, .Fixed { pt: LINE_BODY }, dim)
             press_button(mut v, "cancel", "Cancel", false, plain_look(t, t.muted), Msg.Leave)
-            if empty || (asking && s.busy) { idle_button(mut v, t, "send", send_label(s, asking), .Hug) } else if asking { labelled(mut v, "send", ICON_AGENT, send_label(s, asking), false, t.agent, agent_look(t), Msg.Send) } else { primary(mut v, t, "send", send_label(s, asking), Msg.Send) }
+            if empty || (asking && s.busy) { idle_button(mut v, t, "send", send_label(s, asking), .Hug) } else if asking { labelled(mut v, "send", s.mark, send_label(s, asking), false, t.agent, agent_look(t), Msg.Send) } else { primary(mut v, t, "send", send_label(s, asking), Msg.Send) }
         }
     }
 }

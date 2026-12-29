@@ -1,0 +1,173 @@
+namespace breview
+
+fn shared_marks() -> Vec<str> { [ICON_WAND, ICON_STAR, ICON_BOLT, ICON_FLAME, ICON_LEAF, ICON_MOON, ICON_EYE, ICON_CUBE, ICON_HEXAGON, ICON_CHIP, ICON_TERMINAL] }
+
+fn marks_for(who: str) -> Vec<str> {
+    let all: Vec<str> = [if who == "me" { ICON_PERSON } else { ICON_AGENT }]
+    for m in shared_marks() { all.push(m.clone()) }
+    all
+}
+
+fn look_name(look: str) -> str {
+    let named = [("github", "GitHub picture"), ("initials", "Initials"), ("image", "Your image"), (ICON_PERSON, "Person"), (ICON_AGENT, "Sparkle"), (ICON_WAND, "Wand"), (ICON_STAR, "Star"), (ICON_BOLT, "Bolt"),
+        (ICON_FLAME, "Flame"), (ICON_LEAF, "Leaf"), (ICON_MOON, "Moon"), (ICON_EYE, "Eye"), (ICON_CUBE, "Cube"), (ICON_HEXAGON, "Hexagon"), (ICON_CHIP, "Chip"), (ICON_TERMINAL, "Terminal")]
+    for (key, name) in named { if key == look { return name.clone() } }
+    ""
+}
+
+fn look_of(s: State, who: str) -> str { if who == "me" { s.looks.me.clone() } else { s.looks.agent.clone() } }
+
+fn choose_look(mut s: State, who: str, look: str) {
+    s.picking = ""
+    s.looks.wrong = ""
+    if who == "me" { s.looks.me = look.clone() } else { s.looks.agent = look.clone(); if look != "image" { s.mark = look.clone() } }
+    pictures(mut s, "choose", who, look, [])
+}
+
+// The arrow keys move through the icons, six in a row.
+fn step_mark(mut s: State, by: i64) {
+    let marks = marks_for(s.picking)
+    let next = s.mark_at.to_i64() + by
+    if next >= 0 && next < marks.len().to_i64() { s.mark_at = next.to_u64() }
+}
+
+fn pick_row(mut v: ui.View<Msg>, t: Theme, key: str, label: str, chosen: bool, move msg: Msg, draw: (mut ui.View<Msg>) -> ()) {
+    v.row(key, ui.Box { h: .Fixed { pt: MENU_ROW }, gap: SPACE_8, align: .Center, style: v.style(row_look(t).with_hover_bg(rgb(t.control))), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+        v.on_click(move msg)
+        v.row("pic", ui.Box { w: .Fixed { pt: SPACE_16 }, h: .Fill, align: .Center, justify: .Center }) { mut v => draw(mut v) }
+        v.text_box("l", label, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.text)))
+        if chosen { icon(mut v, "c", ICON_CHECK, GLYPH_BADGE, t.accent) }
+    }
+}
+
+fn picker_height(s: State, who: str) -> f32 {
+    let mine = who == "me"
+    let own = image_of(s, "own:$who") is .Some(_)
+    let rows: u64 = 2 + (if mine { 2 } else { 1 }) + (if own { 1 } else { 0 })
+    let rules: u64 = if mine { 2 } else { 1 }
+    rows.to_f32() * MENU_ROW + rules.to_f32() * (SPACE_8 + EDGE) + MARK_ROWS.to_f32() * (MARK_CELL + SPACE_4) + SPACE_12
+}
+
+fn draw_picker(s: State, mut v: ui.View<Msg>, who: str) {
+    let t = s.theme
+    let look = look_of(s, who)
+    let mine = who == "me"
+    let own = image_of(s, "own:$who") is .Some(_)
+    v.col("picker", ui.Box { w: .Fixed { pt: PICKER }, h: .Fixed { pt: picker_height(s, who) }, style: v.style(ui.Style { overlay: true, ..arriving(floating(t), menu_motion()) }), pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+        v.on_click(Msg.Stay)
+        if mine {
+            pick_row(mut v, t, "github", "GitHub picture", look == "github", Msg.ChooseLook { who: "me", look: "github" }, { mut v => my_picture(mut v, s, "github", SPACE_16) })
+            pick_row(mut v, t, "initials", "Initials", look == "initials", Msg.ChooseLook { who: "me", look: "initials" }, { mut v => my_picture(mut v, s, "initials", SPACE_16) })
+            menu_rule(mut v, t, "r1")
+        }
+        menu_head(mut v, t, "h", "Built-in icons")
+        let marks = marks_for(who)
+        for r in 0..MARK_ROWS {
+            v.row("g$r", ui.Box { h: .Fixed { pt: MARK_CELL + SPACE_4 }, gap: SPACE_4, justify: .Center }) { mut v =>
+                for c in 0..MARKS_ACROSS {
+                    let k = r * MARKS_ACROSS + c
+                    let on = look == marks[k]
+                    let base = (if on { fill(t.selected).with_border(EDGE, rgb(t.accent)) } else if s.mark_at == k { fill(t.control) } else { ui.Style.plain() }).with_radius(RADIUS)
+                    let cell = v.style(moving(base.with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.row_pressed)), hover_motion()))
+                    v.row("m$k", ui.Box { w: .Fixed { pt: MARK_CELL }, h: .Fixed { pt: MARK_CELL }, align: .Center, justify: .Center, style: cell }) { mut v =>
+                        v.on_click(Msg.ChooseLook { who: who.clone(), look: marks[k].clone() })
+                        v.describe_label(look_name(marks[k]))
+                        icon(mut v, "i", marks[k], GLYPH_MARKS, if mine { t.text } else { t.agent })
+                    }
+                }
+            }
+        }
+        menu_rule(mut v, t, "r2")
+        if own { pick_row(mut v, t, "own", "Your image", look == "image", Msg.ChooseLook { who: who.clone(), look: "image" }, { mut v => if mine { my_picture(mut v, s, "image", SPACE_16) } else { agent_picture(mut v, s, "image", SPACE_16, false) } }) }
+        pick_row(mut v, t, "file", if own { "Choose another image" } else { "Choose image" }, false, Msg.PickImage { who: who.clone() }, { mut v => icon(mut v, "i", ICON_PHOTO, GLYPH, t.muted) })
+        if !mine { pick_row(mut v, t, "usual", "Use default", false, Msg.ChooseLook { who: "agent", look: ICON_AGENT }, { mut v => icon(mut v, "i", ICON_REFRESH, GLYPH, t.muted) }) }
+        v.key(.Left, ui.Mods {}, Msg.StepMark { by: -1 })
+        v.key(.Right, ui.Mods {}, Msg.StepMark { by: 1 })
+        v.key(.Up, ui.Mods {}, Msg.StepMark { by: -6 })
+        v.key(.Down, ui.Mods {}, Msg.StepMark { by: 6 })
+        v.key(.Enter, ui.Mods {}, Msg.ChooseLook { who: who.clone(), look: marks[s.mark_at].clone() })
+    }
+}
+
+fn draw_picture_row(s: State, mut v: ui.View<Msg>, who: str, label: str, about: str) {
+    let t = s.theme
+    let wrong = s.looks.wrong_for == who && !s.looks.wrong.is_empty()
+    v.row(who, ui.Box { min_h: PICTURE_ROW, gap: SPACE_24, align: .Center, pad: ui.Insets { top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+        v.col("words", ui.Box { w: .Fill, gap: SPACE_2 }) { mut v =>
+            v.text("l", label, v.style(words(.BodyStrong, t.text)))
+            v.text_box("a", about, .Fill, .Hug, v.style(words(.Small, t.muted)))
+            if wrong {
+                v.row("wrong", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_4, align: .Center }) { mut v =>
+                    icon(mut v, "i", ICON_WARNING, GLYPH, t.danger)
+                    v.text("t", s.looks.wrong, v.style(words(.Small, t.danger)))
+                }
+            }
+        }
+        v.row("control", ui.Box { w: .Hug, gap: SPACE_12, align: .Center }) { mut v =>
+            if who == "me" { my_picture(mut v, s, s.looks.me, PICTURE) } else { agent_picture(mut v, s, s.looks.agent, PICTURE, false) }
+            v.text("n", look_name(look_of(s, who)), v.style(words(.Body, t.text)))
+            button(mut v, t, "go", "Change", Msg.PickLook { who: who.clone() })
+        }
+    }
+    if s.picking == who {
+        v.col("drop$who", ui.Box { h: .Fixed { pt: 0.0 }, align: .End }) { mut v =>
+            v.col("hang", ui.Box { w: .Fixed { pt: PICKER }, h: .Fixed { pt: picker_height(s, who) } }) { mut v => draw_picker(s, mut v, who) }
+        }
+    }
+    v.row("r$who", ui.Box { h: .Fixed { pt: EDGE }, style: v.style(fill(t.border_subtle)) }) { _v => }
+}
+
+fn draw_sample(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let sides = ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_10, bottom: SPACE_10 }
+    let name = v.style(words(.BodyStrong, t.text))
+    let text = v.style(words(.Body, t.text))
+    let dim = v.style(words(.Small, t.muted))
+    v.col("sample", ui.Box { h: .Hug, style: v.style(ui.Style.plain().with_border(EDGE, rgb(t.border)).with_radius(RADIUS_CARD)) }) { mut v =>
+        v.row("note", ui.Box { gap: SPACE_8, style: v.style(top_round(t.agent_soft)), pad: sides }) { mut v =>
+            agent_avatar(mut v, s, false)
+            v.col("said", ui.Box { w: .Fill }) { mut v =>
+                v.row("head", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_8, align: .Center }) { mut v =>
+                    v.text("who", "Agent", v.style(words(.BodyStrong, t.agent)))
+                    icon(mut v, "i", ICON_WARNING, GLYPH, t.danger)
+                    v.text("tag", "Possible bug", v.style(words(.BodyStrong, t.danger)))
+                    v.text("when", "lines 44–46 · only you see this", dim)
+                }
+                v.text_box("t", "A retry can refund twice. If the first request reaches the provider but the response times out, the same refund is sent again.", .Fill, .Hug, text)
+            }
+        }
+        v.row("asked", ui.Box { gap: SPACE_8, align: .Center, pad: sides }) { mut v =>
+            avatar(mut v, s, "You", AVATAR)
+            v.text("who", "You asked", name)
+            v.text("q", "Does the provider accept an idempotency key?", text)
+            icon(mut v, "own", ICON_PRIVATE, GLYPH_BADGE, t.muted)
+            v.text("p", "private", dim)
+        }
+        v.row("told", ui.Box { gap: SPACE_8, align: .Center, pad: ui.Insets { left: SPACE_14, right: SPACE_14, bottom: SPACE_10 } }) { mut v =>
+            agent_avatar(mut v, s, false)
+            v.text("a", "Yes, for charges, but not yet for refunds.", text)
+        }
+    }
+}
+
+fn draw_appearance(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let edge = page_edge(s.width - SIDEBAR)
+    let head = v.style(words(.Section, t.text))
+    v.scroll("looks", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: SPACE_32, bottom: SPACE_32 } }) { mut v =>
+        if !s.picking.is_empty() { v.on_click(Msg.CloseMenus) }
+        v.text("t", "Appearance", v.style(words(.PageTitle, t.text)))
+        v.text("about", "How breview looks on this Mac.", v.style(words(.Body, t.muted)))
+        for i in 0..s.items.len() {
+            if s.items[i].key == "theme" {
+                v.row("s$i", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", "Colours", head) }
+                draw_setting(s, mut v, i)
+            }
+        }
+        v.row("s", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", "Pictures", head) }
+        draw_picture_row(s, mut v, "me", "My picture", "Shown beside your comments in breview only. GitHub keeps your GitHub picture.")
+        draw_picture_row(s, mut v, "agent", "Agent picture", "Shown beside everything the agent writes. Only you see your choice.")
+        v.row("p", ui.Box { pad: ui.Insets { top: SPACE_32, bottom: SPACE_8 } }) { mut v => v.text("t", "Preview", v.style(words(.BodyStrong, t.muted))) }
+        draw_sample(s, mut v)
+    }
+}

@@ -42,11 +42,11 @@ fn draw_numbers(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-fn row_icon(t: Theme, part: Part, r: HomeRow) -> (str, u32) {
+fn row_icon(s: State, t: Theme, part: Part, r: HomeRow) -> (str, u32) {
     if r.icon == "failed" || r.icon == "changes" { return (ICON_WARNING, t.danger) }
     match part {
         Part.Ready => (ICON_PENDING, t.pending),
-        Part.Reviewing => (ICON_AGENT, t.agent),
+        Part.Reviewing => (s.mark.clone(), t.agent),
         Part.Waiting => (ICON_PR_OPEN, t.success),
         Part.Feedback => (ICON_DONE, t.agent),
         Part.Fresh => (ICON_REFRESH, t.accent),
@@ -59,7 +59,7 @@ fn draw_home_row(s: State, mut v: ui.View<Msg>, part: Part, i: u64, r: HomeRow) 
     let title = v.style(words(.BodyStrong, t.text))
     let dim = v.style(words(.Small, t.muted))
     let body = v.style(words(.Body, t.text))
-    let (sign, ink) = row_icon(t, part, r)
+    let (sign, ink) = row_icon(s, t, part, r)
     v.row("r$i", ui.Box { min_h: HOME_ROW, gap: SPACE_10, align: .Center, style: v.style(row_look(t)), pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
         v.on_click(Msg.OpenRow { part: part, at: i })
         v.col("sign", ui.Box { w: .Hug, h: .Fill, pad: ui.Insets { top: SPACE_2 } }) { mut v => agent_icon(mut v, s, "i", sign, GLYPH_LARGE, ink, part == Part.Reviewing) }
@@ -80,8 +80,8 @@ fn draw_home_row(s: State, mut v: ui.View<Msg>, part: Part, i: u64, r: HomeRow) 
         match part {
             Part.Ready => press_button(mut v, "do", "Submit review", true, second_look(t), act),
             Part.Reviewing => labelled(mut v, "do", ICON_STOP, "Stop", true, t.text, second_look(t), act),
-            Part.Waiting => labelled(mut v, "do", ICON_AGENT, "Start agent review", true, t.text, agent_look(t), act),
-            Part.Feedback => if r.icon == "failed" { labelled(mut v, "do", ICON_AGENT, "Try again", true, t.text, agent_look(t), act) } else { chip(mut v, "n", "${r.unread}", KEY_HINT, SPACE_6, v.style(words(.CaptionStrong, t.text)), v.style(fill(t.agent_control).with_radius(RADIUS_PILL))) },
+            Part.Waiting => labelled(mut v, "do", s.mark, "Start agent review", true, t.text, agent_look(t), act),
+            Part.Feedback => if r.icon == "failed" { labelled(mut v, "do", s.mark, "Try again", true, t.text, agent_look(t), act) } else { chip(mut v, "n", "${r.unread}", KEY_HINT, SPACE_6, v.style(words(.CaptionStrong, t.text)), v.style(fill(t.agent_control).with_radius(RADIUS_PILL))) },
             _ => {},
         }
     }

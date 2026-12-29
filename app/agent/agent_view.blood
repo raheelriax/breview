@@ -59,7 +59,7 @@ fn draw_panel_note(s: State, mut v: ui.View<Msg>, slot: u64, i: u64) {
                     v.text_box("q", s.answers[k].question, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.text)))
                 }
                 v.row("told", ui.Box { h: .Fixed { pt: rows_tall(told) } }) { mut v =>
-                    v.row("i", ui.Box { w: .Fixed { pt: ASKED_INDENT }, h: .Fixed { pt: LINE_BODY }, align: .Center }) { mut v => icon(mut v, "a", ICON_AGENT, GLYPH_BADGE, t.agent) }
+                    v.row("i", ui.Box { w: .Fixed { pt: ASKED_INDENT }, h: .Fixed { pt: LINE_BODY }, align: .Center }) { mut v => icon(mut v, "a", s.mark, GLYPH_BADGE, t.agent) }
                     v.col("rows", ui.Box { w: .Fill, h: .Fill }) { mut v => for k in 0..told.len() { md_row(mut v, t, "r$k", told[k], false) } }
                 }
             }
@@ -70,7 +70,7 @@ fn draw_panel_note(s: State, mut v: ui.View<Msg>, slot: u64, i: u64) {
                         v.text("t", "In your review, not posted", v.style(words(.Small, t.pending)))
                     }
                 } else if !a.outdated { press_button(mut v, "add", "Add to review", true, agent_look(t), Msg.AddToReview { answer: i }) }
-                labelled(mut v, "ask", ICON_AGENT, "Ask", true, t.muted, plain_look(t, t.muted), Msg.Reply { line: s.spots[i].to, to: .Ask })
+                labelled(mut v, "ask", s.mark, "Ask", true, t.muted, plain_look(t, t.muted), Msg.Reply { line: s.spots[i].to, to: .Ask })
             }
         }
     }
@@ -82,7 +82,7 @@ fn draw_deed(s: State, mut v: ui.View<Msg>, slot: u64, j: u64, at: u64) {
     let d = job.deeds[at]
     let now = job.running && at + 1 == job.deeds.len() && d.kind != "answer"
     let open = job.shown.contains(at)
-    let mark = if now { ICON_AGENT } else if d.kind == "search" { ICON_SEARCH } else if d.kind == "answer" { ICON_PRIVATE } else { ICON_CHECK }
+    let mark = if now { s.mark } else if d.kind == "search" { ICON_SEARCH } else if d.kind == "answer" { ICON_PRIVATE } else { ICON_CHECK }
     v.col_ix(slot, ui.Box { h: .Fixed { pt: agent_row_height(s, .Deed { at: at }) }, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
         v.row("line", ui.Box { h: .Fixed { pt: FILE_ROW }, gap: SPACE_8, align: .Center, style: v.style(if d.words.is_empty() { ui.Style.plain() } else { row_look(t) }), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
             if !d.words.is_empty() { v.on_click(Msg.OpenDeed { at: at }) }
@@ -100,7 +100,7 @@ fn draw_ended(s: State, mut v: ui.View<Msg>, j: u64) {
     let edge = ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 }
     v.col("ended", ui.Box { h: .Fixed { pt: ended_height(s, j) }, gap: SPACE_6, style: v.style(fill(t.surface).with_border(EDGE, rgb(t.border)).with_radius(RADIUS)), pad: edge }) { mut v =>
         v.text_box("t", ended_text(s, j), .Fill, .Fill, v.style(words(.Body, t.text)))
-        labelled(mut v, "again", ICON_AGENT, review_label(s), true, t.agent, agent_look(t), Msg.Review)
+        labelled(mut v, "again", s.mark, review_label(s), true, t.agent, agent_look(t), Msg.Review)
     }
     v.row("under", ui.Box { h: .Fixed { pt: SPACE_8 } }) { _v => }
 }
@@ -111,11 +111,11 @@ fn draw_agent_empty(s: State, mut v: ui.View<Msg>) {
     let running = reviewing(s)
     let done = !(job_of(s, s.repo, s.number) is .None)
     v.col("none", ui.Box { w: .Fill, h: .Fill, gap: SPACE_8, align: .Center, justify: .Center }) { mut v =>
-        icon(mut v, "i", if running { ICON_AGENT } else { ICON_COMMENT }, GLYPH_NOTHING, if running { t.agent } else { t.muted })
+        icon(mut v, "i", if running { s.mark } else { ICON_COMMENT }, GLYPH_NOTHING, if running { t.agent } else { t.muted })
         v.text("t", if done { "No notes yet" } else { "No review yet" }, v.style(words(.Title, t.text)))
         if running { v.text_box("a", "They appear here and in the diff as the agent writes them.", .Fixed { pt: AGENT_EMPTY }, .Hug, v.style(center)) }
         if !done { v.text_box("a", "Start one, and the agent writes its notes here and in the diff.", .Fixed { pt: AGENT_EMPTY }, .Hug, v.style(center)) }
-        if !done { labelled(mut v, "go", ICON_AGENT, "Start agent review", false, t.agent, agent_look(t), Msg.Review) }
+        if !done { labelled(mut v, "go", s.mark, "Start agent review", false, t.agent, agent_look(t), Msg.Review) }
     }
 }
 

@@ -208,7 +208,7 @@ fn draw_person(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
     let name = v.style(words(.BodyStrong, t.text))
     let dim = v.style(words(.Small, t.muted))
     v.row("person", ui.Box { h: .Fill, gap: SPACE_8, pad: ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
-        avatar(mut v, t, e.who)
+        avatar(mut v, s, e.who, AVATAR)
         v.col("said", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             v.row("head", ui.Box { h: .Fixed { pt: CARD_ROW }, gap: SPACE_4, align: .Center }) { mut v =>
                 v.text("who", e.who, name)
@@ -228,7 +228,7 @@ fn draw_note(s: State, mut v: ui.View<Msg>, e: Entry, line: u64, top: bool) {
     let tag = v.style(words(.BodyStrong, if bug { t.danger } else { t.text }))
     let dim = v.style(words(.Small, t.muted))
     v.row("note", ui.Box { h: .Fill, gap: SPACE_8, style: back, pad: ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
-        agent_avatar(mut v, s, false)
+        if e.who == "Agent" { agent_avatar(mut v, s, false) } else { agent_picture(mut v, s, s.mark, AVATAR, false) }
         v.col("said", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             v.row("head", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_8, align: .Center }) { mut v =>
                 v.text("who", e.who, who)
@@ -252,7 +252,7 @@ fn draw_pending(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
     let tag = v.style(words(.BodyStrong, t.pending))
     v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
         v.row("mine", ui.Box { h: .Fill, gap: SPACE_8, style: back, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
-            avatar(mut v, t, "You")
+            avatar(mut v, s, "You", AVATAR)
             v.col("said", ui.Box { w: .Fill, h: .Fill }) { mut v =>
                 v.row("head", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_8, align: .Center }) { mut v =>
                     v.text("who", "You", who)
@@ -282,7 +282,7 @@ fn draw_question(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
     let high = CONTROL_SMALL + (ask_rows(e, question_text(s)) - 1).to_f32() * CARD_ROW
     v.col("asked", ui.Box { h: .Fill, gap: SPACE_4, pad: ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
         v.row("head", ui.Box { h: .Fixed { pt: high }, gap: SPACE_8 }) { mut v =>
-            avatar(mut v, t, "You")
+            avatar(mut v, s, "You", AVATAR)
             v.row("who", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, align: .Center }) { mut v => v.text("l", "You asked", who) }
             if short { v.row("q", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, align: .Center }) { mut v => v.text("l", e.ask, ink) } } else {
                 v.col("q", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { top: SPACE_2 } }) { mut v => v.text_box("l", e.ask, .Fill, .Fill, ink) }
@@ -351,7 +351,7 @@ fn draw_thread(s: State, mut v: ui.View<Msg>, line: u64) {
                 if !writing {
                     v.row("foot", ui.Box { h: .Fixed { pt: CARD_FOOT }, gap: SPACE_8, align: .Center, style: low, pad: ui.Insets { left: SPACE_8 } }) { mut v =>
                         plain(mut v, t, "comment", "Comment  C", Msg.Reply { line: line, to: .Write })
-                        labelled(mut v, "ask", ICON_AGENT, "Ask agent  A", true, t.agent, plain_look(t, t.agent), Msg.Reply { line: line, to: .Ask })
+                        labelled(mut v, "ask", s.mark, "Ask agent  A", true, t.agent, plain_look(t, t.agent), Msg.Reply { line: line, to: .Ask })
                     }
                 }
             }

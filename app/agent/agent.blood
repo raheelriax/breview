@@ -193,8 +193,8 @@ fn job_state(s: State, j: u64) -> (str, str, u32) {
     if job.stopped { return (ICON_STOP, "Review stopped", t.muted) }
     if job.failed { return (ICON_WARNING, "Review failed", t.danger) }
     if !job.running { return (ICON_DONE, "Review finished", t.agent) }
-    for k in 0..job.deeds.len() { let d = job.deeds[job.deeds.len() - 1 - k]; if d.kind != "answer" { return (ICON_AGENT, doing(d), t.agent) } }
-    (ICON_AGENT, "Starting", t.agent)
+    for k in 0..job.deeds.len() { let d = job.deeds[job.deeds.len() - 1 - k]; if d.kind != "answer" { return (s.mark.clone(), doing(d), t.agent) } }
+    (s.mark.clone(), "Starting", t.agent)
 }
 
 fn spent(seconds: u64) -> str { if seconds < 60 { "$seconds s" } else { "${seconds / 60} min ${seconds % 60} s" } }

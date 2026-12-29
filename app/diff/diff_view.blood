@@ -35,7 +35,7 @@ fn draw_file_head(s: State, mut v: ui.View<Msg>, slot: u64, line: u64) {
 // The agent's mark wins when a line has both kinds of note.
 fn line_mark(s: State, line: u64) -> str {
     let own = line + 1 < s.lines.len() && s.lines[line + 1].kind == Kind.Author
-    if s.noted[line] { for n in pinned(s, line) { if s.answers[n].kind != "draft" { return ICON_AGENT }; own = true } }
+    if s.noted[line] { for n in pinned(s, line) { if s.answers[n].kind != "draft" { return s.mark.clone() }; own = true } }
     if own { ICON_COMMENT } else { "" }
 }
 
@@ -95,7 +95,7 @@ fn draw_diff(s: State, mut v: ui.View<Msg>) {
             v.row_ix(slot, ui.Box { h: .Fixed { pt: DIFF_ROW }, align: .Center, style: if is_fresh(s, i) { soft } else { bg[0] }, pad: ui.Insets { right: SPACE_8 } }) { mut v =>
               v.row("band", ui.Box { w: .Fill, h: .Fill, align: .Center, style: bg[tone] }) { mut v =>
                 v.row("mark", ui.Box { w: .Fixed { pt: MARK }, h: .Fill, align: .Center, justify: .Center, style: if mark.is_empty() { plus } else { bg[tone] } }) { mut v =>
-                    if mark.is_empty() { icon(mut v, "i", ICON_ADD, GLYPH_BADGE, t.on_fill) } else { icon(mut v, "i", mark, GLYPH_MARK, if mark == ICON_AGENT { t.agent } else { t.muted }) }
+                    if mark.is_empty() { icon(mut v, "i", ICON_ADD, GLYPH_BADGE, t.on_fill) } else { icon(mut v, "i", mark, GLYPH_MARK, if mark == s.mark { t.agent } else { t.muted }) }
                 }
                 v.row("old", ui.Box { w: .Fixed { pt: OLD }, justify: .End }) { mut v => v.text("t", number_text(l.old), quiet_ink) }
                 v.row("new", ui.Box { w: .Fixed { pt: NEW }, justify: .End }) { mut v => v.text("t", number_text(l.new), quiet_ink) }

@@ -114,7 +114,7 @@ fn draw_ask_first(s: State, mut v: ui.View<Msg>) {
                     for k in 0..std.num.min(jobs.len(), LISTED) {
                         let job = s.jobs[jobs[k]]
                         v.row("j$k", ui.Box { h: .Fixed { pt: FILE_ROW }, gap: SPACE_8, align: .Center, pad: ui.Insets { left: SPACE_4 } }) { mut v =>
-                            icon(mut v, "i", ICON_AGENT, GLYPH, t.agent)
+                            icon(mut v, "i", s.mark, GLYPH, t.agent)
                             v.text("n", "#${job.number}", dim)
                             v.text_box("t", if pr_at(s, job.repo, job.number) is .Some(p) { s.prs[p].title.clone() } else { "" }, .Fill, .Fixed { pt: LINE_BODY }, ink)
                             if job.total > 0 { v.text("p", "${job.done} of ${counted(job.total, "file")}", v.style(words(.Small, t.muted))) }

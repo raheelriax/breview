@@ -8,7 +8,7 @@ fn state_mark(t: Theme, p: Pr) -> (str, u32) {
 
 fn badge(s: State, p: Pr) -> (str, str, u32) {
     let t = s.theme
-    if job_of(s, p.repo, p.number) is .Some(j) && s.jobs[j].running { return (ICON_AGENT, "Agent reviewing", t.agent) }
+    if job_of(s, p.repo, p.number) is .Some(j) && s.jobs[j].running { return (s.mark.clone(), "Agent reviewing", t.agent) }
     if p.session == "changed" { return (ICON_REFRESH, "New commits", t.accent) }
     if p.review == "changes_requested" { return (ICON_WARNING, "Changes requested", t.danger) }
     if p.review == "approved" { return (ICON_DONE, "Approved", t.success) }
@@ -75,7 +75,7 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
                             v.row("m", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>
                                 marked(mut v, t, "n", "${if mixed { "${short_name(p.repo)} " } else { "" }}#${p.number} · ${p.author}", wanted, sub, LINE, .Caption)
                                 if closing { return }
-                                if !mark.is_empty() { agent_icon(mut v, s, "k", sign, GLYPH_BADGE, ink, sign == ICON_AGENT); v.text("b", mark, note) }
+                                if !mark.is_empty() { agent_icon(mut v, s, "k", sign, GLYPH_BADGE, ink, sign == s.mark); v.text("b", mark, note) }
                             }
                         }
                         if closing { for k in 0..s.marks.len() { if s.marks[k].repo == p.repo && s.marks[k].number == p.number { v.col("shut", ui.Box { w: .Hug, h: .Fill, justify: .Center }) { mut v => small_button(mut v, t, "x", ICON_CLOSE, "Close tab", CONTROL_SMALL, CONTROL_SMALL, GLYPH, true, Msg.CloseTab { at: k }) } } } }

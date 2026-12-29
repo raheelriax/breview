@@ -129,16 +129,3 @@ fn wrapped(text: str, room: f32) -> u64 {
 }
 
 fn initials(name: str) -> str { if name.is_empty() { "?" } else { name[0..std.num.min(name.len(), 2)].upper() } }
-
-fn avatar(mut v: ui.View<Msg>, t: Theme, name: str) {
-    let st = v.style(fill(t.control).with_radius(AVATAR / 2.0))
-    let ink = v.style(words(.CaptionStrong, t.text))
-    v.row("avatar", ui.Box { w: .Fixed { pt: AVATAR }, h: .Fixed { pt: AVATAR }, align: .Center, justify: .Center, style: st }) { mut v =>
-        if name == "You" { icon(mut v, "i", ICON_PERSON, GLYPH, t.text) } else { v.text("i", initials(name), ink) }
-    }
-}
-
-fn agent_avatar(mut v: ui.View<Msg>, s: State, busy: bool) {
-    let st = v.style(fill(s.theme.agent_control).with_radius(RADIUS))
-    v.row("avatar", ui.Box { w: .Fixed { pt: AVATAR }, h: .Fixed { pt: AVATAR }, align: .Center, justify: .Center, style: st }) { mut v => agent_icon(mut v, s, "i", ICON_AGENT, GLYPH_LARGE, s.theme.agent, busy) }
-}
