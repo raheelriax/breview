@@ -8,7 +8,7 @@ fn choice(mut v: ui.View<Msg>, s: State, key: str, label: str, about: str) {
     v.row(key, ui.Box { h: .Fixed { pt: LINE_BODY * 2.0 }, gap: SPACE_8 }) { mut v =>
         v.on_click(Msg.Verdict { to: key.clone() })
         v.describe_radio(on)
-        v.col("at", ui.Box { w: .Hug, pad: ui.Insets { top: SPACE_2 } }) { mut v => radio(mut v, t, on, t.surface) }
+        v.col("dot", ui.Box { w: .Hug, pad: ui.Insets { top: SPACE_2 } }) { mut v => radio(mut v, t, on, t.surface) }
         v.col("b", ui.Box { w: .Fill }) { mut v =>
             v.text_box("n", label, .Fill, .Fixed { pt: LINE_BODY }, name)
             v.text_box("d", about, .Fill, .Fixed { pt: LINE_BODY }, dim)
@@ -27,7 +27,7 @@ fn draw_draft(mut v: ui.View<Msg>, t: Theme, a: Answer, i: u64) {
         v.row("q", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_4, align: .Center }) { mut v =>
             v.row("go", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
                 v.on_click(Msg.OpenNote { answer: i })
-                v.text_box("at", at, .Fill, .Fixed { pt: LINE_BODY }, path)
+                v.text_box("place", at, .Fill, .Fixed { pt: LINE_BODY }, path)
             }
             plain(mut v, t, "edit", "Edit", Msg.EditDraft { answer: i })
             danger(mut v, t, "remove", "Delete", Msg.RemoveDraft { answer: i })
@@ -56,12 +56,8 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
             v.text_box("t", "Submit review", .Fill, .Fixed { pt: LINE_TITLE }, title)
             small_button(mut v, t, "x", ICON_CLOSE, "Close", ICON_WIDTH, CONTROL_SMALL, GLYPH_LARGE, true, Msg.TogglePanel)
         }
-        let seen = previewing(s, .Summary)
-        v.row("dress", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, align: .Center, justify: if seen { .End } else { .Start } }) { mut v =>
-            if !seen { draw_tools(mut v, t, .Summary) }
-            quiet(mut v, t, "see", if seen { "Write" } else { "Preview" }, false, Msg.Preview { which: .Summary })
-        }
-        if seen { draw_preview(s, mut v, s.summary, .Summary) } else { draw_box(s, mut v, s.summary, .Summary, "Summary (optional)") }
+        draw_tools(s, mut v, .Summary, PANEL_TEXT + SPACE_10 * 2.0 + SPACE_10)
+        draw_mid(s, mut v, .Summary, "Summary (optional)")
         v.col("verdicts", ui.Box { gap: SPACE_4 }) { mut v =>
             choice(mut v, s, "comment", "Comment", "Feedback without approving or blocking.")
             choice(mut v, s, "approve", "Approve", "Approve these changes.")

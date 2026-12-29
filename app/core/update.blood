@@ -139,24 +139,40 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             focus_box(s, mut cmds)
         },
         Msg.Edit { which, change } => {
+            s.offer_at = 0
+            s.offer_off = false
             if s.leaving { s.leaving = false; s.notice = "" }
             match which { Which.Comment => edit_box(mut s.box, change), Which.Summary => { edit_box(mut s.summary, change); s.confirm = false }, Which.Prompt => { edit_box(mut s.prompt_box, change); s.prompt_dirty = true } }
-            if which == Which.Comment { settle(mut s) }
+            if which == Which.Comment { settle(mut s); room_for_offers(mut s) }
         },
         Msg.Key { which, key } => {
             match which { Which.Comment => { box_key(mut s.box, key); settle(mut s) }, Which.Summary => box_key(mut s.summary, key), Which.Prompt => { prompt_key(mut s.prompt_box, key); s.prompt_dirty = true } }
         },
         Msg.TabTo { to } => { s.tab = to; s.preview = .None; settle(mut s); focus_box(s, mut cmds) },
         Msg.Format { which, how } => {
-            if which == Which.Comment { format_box(mut s.box, how); settle(mut s); focus_box(s, mut cmds) } else { format_box(mut s.summary, how); s.confirm = false; cmds.focus(summary_id()) }
+            s.more_tools = .None
+            s.offer_off = false
+            if how == Format.Suggest { suggest(mut s); focus_box(s, mut cmds); return }
+            if which == Which.Comment { format_box(mut s.box, how); settle(mut s); room_for_offers(mut s); focus_box(s, mut cmds) } else { format_box(mut s.summary, how); s.confirm = false; cmds.focus(summary_id()) }
         },
         Msg.Preview { which } => {
             let on = if s.preview is .Some(now) { now == which } else { false }
             s.preview = if on { .None } else { .Some(which) }
-            if which == Which.Comment { s.tab = .Write }
+            s.more_tools = .None
             settle(mut s)
+            if on { if which == Which.Comment { focus_box(s, mut cmds) } else { cmds.focus(summary_id()) } }
         },
-        Msg.Send => { if s.tab == Tab.Ask && s.editing.is_empty() { ask_typed(mut s) } else { add_comment(mut s) } },
+        Msg.MoreTools { which } => { let on = if s.more_tools is .Some(now) { now == which } else { false }; s.more_tools = if on { .None } else { .Some(which) } },
+        Msg.MoveOffer { which, down } => { let n = offers(s, which).len(); if n > 0 { s.offer_at = (s.offer_at + (if down { 1 } else { n - 1 })) % n } },
+        Msg.TakeOffer { which, at } => {
+            let found = offers(s, which)
+            if at >= found.len() { return }
+            let text = found[at].write.clone()
+            if which == Which.Comment { take_offer(mut s.box, text); settle(mut s); focus_box(s, mut cmds) } else { take_offer(mut s.summary, text); cmds.focus(summary_id()) }
+            s.offer_at = 0
+        },
+        Msg.HideOffers => s.offer_off = true,
+        Msg.Send => { if value_of(s.box).trim().is_empty() { return }; if s.tab == Tab.Ask && s.editing.is_empty() { ask_typed(mut s) } else { add_comment(mut s) } },
         Msg.Naming(change) => { let _ = s.name.apply_change(change) },
         Msg.AskAgain { question } => ask(mut s, question, true),
         Msg.Stop => { s.busy = false; s.want_stop = true },

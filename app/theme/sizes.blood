@@ -126,7 +126,14 @@ const SWITCH_WIDTH: f32 = 32.0
 const SWITCH: f32 = 18.0
 const KNOB: f32 = 14.0
 const BOX_MOST: f32 = 200.0
-const TOOLBAR: f32 = 30.0
+const TOOLBAR: f32 = 32.0
+const BOX_NARROW: f32 = 600.0
+const TOOL: f32 = 26.0
+const SEE_TABS: f32 = 40.0
+const OFFERS: f32 = 240.0
+const OFFER_ROW: f32 = 28.0
+const OFFERED: u64 = 6
+const SUGGEST_HEAD: f32 = 26.0
 const TIP: f32 = 24.0
 const TIP_AT: f32 = 0.95
 

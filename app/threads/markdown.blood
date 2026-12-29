@@ -2,8 +2,9 @@ namespace breview
 
 @derive(Copy, Eq) pub enum Ink { Plain, Strong, Italic, Struck, Code, Link }
 pub struct Span { t: str, ink: Ink }
+@derive(Copy, Eq) pub enum Tone { Plain, Head, Del, Add }
 @derive(Copy, Eq) pub enum Cap { Open, Top, Bottom }
-pub struct MdRow { spans: Vec<Span>, block: bool, quote: bool = false, tall: f32 = CARD_ROW, cap: Cap = .Open }
+pub struct MdRow { spans: Vec<Span>, block: bool, quote: bool = false, tall: f32 = CARD_ROW, cap: Cap = .Open, tone: Tone = .Plain }
 
 // Splits one line of Markdown into styled pieces. Unmatched markers stay as text.
 fn inline(text: str, strong: bool) -> Vec<Span> {
@@ -25,6 +26,17 @@ fn inline(text: str, strong: bool) -> Vec<Span> {
             found = .Italic
         }
         if b == '~' && i + 1 < end && text.byte(i + 1) == '~' { close = find_from(text, "~~", i + 2); open = 2; found = .Struck }
+        if b == '@' && edge_at(text, i, false) {
+            let last = i + 1
+            while last < end && (!edge_at(text, last, true) || text.byte(last) == '-') && text.byte(last) != '_' && text.byte(last) != '*' { last += 1 }
+            if last > i + 1 {
+                if i > from { out.push(Span { t: text[from..i].clone(), ink: ink }) }
+                out.push(Span { t: text[i..last].clone(), ink: .Strong })
+                i = last
+                from = last
+                continue
+            }
+        }
         if b == '[' {
             let mid = find_from(text, "](", i + 1)
             if mid > 0 && find_from(text, ")", mid + 2) > 0 { close = mid; found = .Link }
@@ -90,11 +102,22 @@ fn rows_tall(rows: Vec<MdRow>) -> f32 {
     h
 }
 
-fn markdown(text: str, room: f32) -> Vec<MdRow> {
+fn markdown(text: str, room: f32, replaced: str = "", at: str = "") -> Vec<MdRow> {
     let out: Vec<MdRow> = []
     let fenced = false
     let due = false
-    for l in text.lines() {
+    let changed: Option<str> = .None
+    let table: Vec<str> = []
+    let all = text.lines()
+    for n in 0..all.len() {
+        let l = all[n]
+        if !fenced && l.trim().starts_with("|") && (!table.is_empty() || (n + 1 < all.len() && is_rule(all[n + 1]))) { table.push(l.clone()); continue }
+        if !table.is_empty() { table_rows(mut out, std.mem.take(mut table)); due = true }
+        if changed is .Some(body) {
+            if l.trim().starts_with("```") { suggestion_rows(mut out, replaced, body, at); changed = .None; fenced = false; due = true } else { changed = .Some("$body$l\n") }
+            continue
+        }
+        if l.trim() == SUGGESTION && !fenced { changed = .Some(""); fenced = true; continue }
         if l.trim().starts_with("```") {
             fenced = !fenced
             if fenced && !out.is_empty() { out.push(gap_row()) }
@@ -161,6 +184,55 @@ fn markdown(text: str, room: f32) -> Vec<MdRow> {
         out.push(move row)
         for i in first..out.len() { out[i].quote = quote }
     }
+    if !table.is_empty() { table_rows(mut out, move table) }
+    if changed is .Some(body) { suggestion_rows(mut out, replaced, body, at); fenced = false }
     if fenced { out.push(cap_row(.Bottom)) }
     out
+}
+
+fn cells_of(line: str) -> Vec<str> {
+    let all = line.trim().split("|")
+    let out: Vec<str> = []
+    for i in 1..all.len() { if i + 1 < all.len() || !all[i].trim().is_empty() { out.push(all[i].trim().clone()) } }
+    out
+}
+
+fn is_rule(line: str) -> bool {
+    let l = line.trim()
+    if !l.starts_with("|") || !l.contains("-") { return false }
+    for i in 0..l.len() { let b = l.byte(i); if b != '|' && b != '-' && b != ':' && b != ' ' { return false } }
+    true
+}
+
+fn table_rows(mut out: Vec<MdRow>, move lines: Vec<str>) {
+    let wide: Vec<u64> = []
+    for k in 0..lines.len() {
+        if k == 1 { continue }
+        let cells = cells_of(lines[k])
+        for i in 0..cells.len() { if i == wide.len() { wide.push(0) }; wide[i] = std.num.max(wide[i], cell_count(cells[i])) }
+    }
+    if !out.is_empty() { out.push(gap_row()) }
+    out.push(cap_row(.Top))
+    for k in 0..lines.len() {
+        if k == 1 { continue }
+        let cells = cells_of(lines[k])
+        let text = ""
+        for i in 0..cells.len() { text.push(cells[i]); for _n in cell_count(cells[i])..wide[i] + 2 { text.push(" ") } }
+        out.push(MdRow { spans: [Span { t: text, ink: if k == 0 { .Strong } else { .Plain } }], block: true })
+    }
+    out.push(cap_row(.Bottom))
+}
+
+// Only the lines that differ are shown, as removed and added rows.
+fn suggestion_rows(mut out: Vec<MdRow>, replaced: str, body: str, at: str) {
+    let was = replaced.lines()
+    let now = body.lines()
+    let top: u64 = 0
+    while top < was.len() && top < now.len() && was[top] == now[top] { top += 1 }
+    let tail: u64 = 0
+    while tail < was.len() - top && tail < now.len() - top && was[was.len() - 1 - tail] == now[now.len() - 1 - tail] { tail += 1 }
+    if !out.is_empty() { out.push(gap_row()) }
+    out.push(MdRow { spans: [Span { t: if at.is_empty() { "Suggested change" } else { "Suggested change · $at" }, ink: .Plain }], block: true, tall: SUGGEST_HEAD, tone: .Head })
+    for k in top..was.len() - tail { out.push(MdRow { spans: [Span { t: was[k].clone(), ink: .Plain }], block: true, tone: .Del }) }
+    for k in top..now.len() - tail { out.push(MdRow { spans: [Span { t: now[k].clone(), ink: .Plain }], block: true, tone: .Add }) }
 }

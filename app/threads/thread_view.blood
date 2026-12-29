@@ -95,16 +95,20 @@ fn box_height(c: Composer) -> f32 { rows_height(box_lines(c), 2) }
 fn summary_height(c: Composer) -> f32 { rows_height(box_lines(c), 3) }
 fn rows_height(rows: u64, least: u64) -> f32 { std.num.clamp(rows, least, box_most()).to_f32() * CARD_ROW + SPACE_8 * 2.0 }
 fn previewing(s: State, which: Which) -> bool { if s.preview is .Some(on) { on == which } else { false } }
+fn preview_rows(s: State, which: Which) -> Vec<MdRow> {
+    if which != Which.Comment { return markdown(value_of(s.summary), PANEL_TEXT) }
+    if s.picked is .Some(held) { return markdown(value_of(s.box), shown_text(s), new_lines(s, held.0, held.1), spot_label(place_of(s, held.0, held.1)).lower()) }
+    markdown(value_of(s.box), shown_text(s))
+}
 fn mid_height(s: State, which: Which) -> f32 {
     let comment = which == Which.Comment
     let least: u64 = if comment { 2 } else { 3 }
     if !previewing(s, which) { return rows_height(box_lines(if comment { s.box } else { s.summary }), least) }
-    let rows = if comment { markdown(value_of(s.box), shown_text(s)) } else { markdown(value_of(s.summary), PANEL_TEXT) }
+    let rows = preview_rows(s, which)
     std.num.clamp(rows_tall(rows), least.to_f32() * CARD_ROW, box_most().to_f32() * CARD_ROW) + SPACE_8 * 2.0
 }
-fn tools_height(s: State) -> f32 { if previewing(s, .Comment) || (s.tab == Tab.Ask && s.editing.is_empty()) { 0.0 } else { TOOLBAR } }
 fn box_most() -> u64 { ((BOX_MOST - SPACE_8 * 2.0) / CARD_ROW).to_u64() }
-fn write_height(s: State) -> f32 { BOX_TABS + tools_height(s) + mid_height(s, .Comment) + BOX_FOOT + EDGE * 2.0 }
+fn write_height(s: State) -> f32 { BOX_TABS + TOOLBAR + mid_height(s, .Comment) + BOX_FOOT + EDGE * 2.0 }
 
 fn talk_height(s: State, line: u64) -> f32 {
     let h: f32 = 0.0
@@ -118,7 +122,19 @@ fn thread_height(s: State, line: u64) -> f32 {
     GAP * 2.0 + write_height(s) + (if said > 0.0 { said + EDGE * 2.0 + GAP } else { 0.0 })
 }
 
+fn suggested_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow) {
+    let head = r.tone == Tone.Head
+    let ends = ui.CornerRadii { tl: RADIUS, tr: RADIUS }
+    let look = v.style(if head { ui.Style { radii: .Some(ends), ..fill(t.control) } } else { fill(if r.tone == Tone.Add { t.add_bg } else { t.del_bg }) })
+    let ink = v.style(if head { words(.Small, t.muted) } else { words(.CodeBlock, t.text) })
+    v.row(key, ui.Box { h: .Fixed { pt: r.tall }, gap: SPACE_10, align: .Center, style: look, pad: ui.Insets { left: SPACE_10, right: SPACE_10 } }) { mut v =>
+        if !head { v.text("m", if r.tone == Tone.Add { "+" } else { "−" }, ink) }
+        v.text_box("t", r.spans[0].t, .Fill, .Fixed { pt: LINE_BODY }, ink)
+    }
+}
+
 fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow, soft: bool) {
+    if r.tone != Tone.Plain { suggested_row(mut v, t, key, r); return }
     if r.spans.is_empty() {
         let ends = match r.cap { Cap.Top => ui.CornerRadii { tl: RADIUS, tr: RADIUS }, Cap.Bottom => ui.CornerRadii { bl: RADIUS, br: RADIUS }, Cap.Open => ui.CornerRadii {} }
         let look = v.style(if r.block { ui.Style { radii: .Some(ends), ..fill(t.control) } } else { ui.Style.plain() })
@@ -133,6 +149,7 @@ fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow, soft: bool) {
     let faint = v.style(words(.Body, t.muted))
     let bar = v.style(fill(t.border))
     let mono = v.style(words(.CodeBlock, t.text))
+    let heavy = v.style(words(.CodeStrong, t.text))
     let base = if r.block { fill(t.control) } else { ui.Style.plain() }
     let look = v.style(if soft { arriving(base, swap_motion()) } else { base })
     v.row(key, ui.Box { h: .Fixed { pt: CARD_ROW }, align: .Center, style: look, pad: ui.Insets { left: if r.block { SPACE_10 } else { 0.0 } } }) { mut v =>
@@ -148,7 +165,7 @@ fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow, soft: bool) {
                 continue
             }
             if x.ink == Ink.Code && !r.block { chip(mut v, "$k", x.t, INLINE_CODE, SPACE_4, mono, tint) } else {
-                v.text("$k", x.t, if r.block { mono } else { match x.ink { Ink.Strong => strong, Ink.Link => link, Ink.Italic => slant, _ => plain } })
+                v.text("$k", x.t, if r.block { if x.ink == Ink.Strong { heavy } else { mono } } else { match x.ink { Ink.Strong => strong, Ink.Link => link, Ink.Italic => slant, _ => plain } })
             }
         }
     }

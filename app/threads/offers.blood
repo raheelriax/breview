@@ -1,0 +1,109 @@
+namespace breview
+
+// One line of the list that opens while typing @ or #.
+pub struct Offer { label: str, about: str, write: str, mark: str }
+
+// Where the word being typed after @ or # starts in the current line.
+fn looked_up(c: Composer) -> Option<u64> {
+    let (a, b) = picked_text(c)
+    if a != b { return .None }
+    let v = c.line.value
+    let i = a
+    while i > 0 {
+        i -= 1
+        let ch = v.byte(i)
+        if ch == ' ' { return .None }
+        if ch == '@' || ch == '#' { return if i == 0 || v.byte(i - 1) == ' ' || v.byte(i - 1) == '(' { .Some(i) } else { .None } }
+    }
+    .None
+}
+
+fn start_offer(mut c: Composer, sign: str) {
+    let (a, _b) = picked_text(c)
+    let near = a > 0 && c.line.value.byte(a - 1) != ' '
+    insert_text(mut c, if near { " $sign" } else { sign })
+}
+
+fn take_offer(mut c: Composer, text: str) {
+    if looked_up(c) is .Some(at) {
+        let (_a, b) = picked_text(c)
+        let v = c.line.value.clone()
+        c.line.set("${v[0..at]}$text ${v[b..v.len()]}")
+        put_caret(mut c.line, at + text.len() + 1)
+    }
+}
+
+fn add_person(mut out: Vec<Offer>, name: str, about: str, typed: str) {
+    if name.is_empty() || out.len() >= OFFERED || !name.lower().starts_with(typed) { return }
+    for o in out { if o.label == name { return } }
+    out.push(Offer { label: name.clone(), about: about.clone(), write: "@$name", mark: "" })
+}
+
+fn offers(s: State, which: Which) -> Vec<Offer> {
+    let out: Vec<Offer> = []
+    if s.offer_off || which == Which.Prompt || (which == Which.Comment && s.tab == Tab.Ask && s.editing.is_empty()) { return out }
+    let c = if which == Which.Comment { s.box } else { s.summary }
+    let at = looked_up(c) ?? { return out }
+    let (_a, b) = picked_text(c)
+    let typed = c.line.value[at + 1..b].lower()
+    if c.line.value.byte(at) == '@' {
+        if pr_at(s, s.repo, s.number) is .Some(i) { add_person(mut out, s.prs[i].author, "wrote this pull request", typed) }
+        for l in s.lines { if l.kind == Kind.Author { let who = line_text(l).split("\t"); add_person(mut out, who[0], "commented here", typed) } }
+        for p in s.prs { if p.repo == s.repo { add_person(mut out, p.author, p.repo, typed) } }
+        return out
+    }
+    for p in s.prs {
+        if p.repo != s.repo || p.number == s.number || out.len() >= OFFERED { continue }
+        if "${p.number}".starts_with(typed) || p.title.lower().contains(typed) { out.push(Offer { label: "#${p.number}", about: p.title.clone(), write: "#${p.number}", mark: ICON_PR_OPEN }) }
+    }
+    out
+}
+
+// Scrolls the diff when the list would run past the bottom of the window.
+fn room_for_offers(mut s: State) {
+    let count = offers(s, .Comment).len()
+    if count == 0 { return }
+    if s.picked is .Some(held) {
+        let i = s.slot_of[held.1] + 1
+        if i >= s.slots.len() { return }
+        let need = offers_top(s.box) + offers_tall(count) + SPACE_8
+        let top = s.tops[i] + slot_units(s, i) - ui.engine.units(GAP + EDGE + BOX_FOOT + mid_height(s, .Comment))
+        let end = top + ui.engine.units(need)
+        if end > s.diff_list.offset() + s.diff_list.view { let _ = s.diff_list.scroll_to(end - s.diff_list.view) }
+    }
+}
+
+fn offers_tall(count: u64) -> f32 { count.to_f32() * OFFER_ROW + SPACE_6 * 2.0 }
+fn offers_top(c: Composer) -> f32 { SPACE_8 + (c.before.len() - box_window(c).0 + 1).to_f32() * CARD_ROW + SPACE_4 }
+
+fn draw_offers(s: State, mut v: ui.View<Msg>, which: Which) {
+    let found = offers(s, which)
+    if found.is_empty() { return }
+    let t = s.theme
+    let c = if which == Which.Comment { s.box } else { s.summary }
+    let at = looked_up(c) ?? 0
+    let left = std.num.min(SPACE_10 + text_width(c.line.value[0..at]), c.room - OFFERS)
+    let tall = offers_tall(found.len())
+    let top = offers_top(c)
+    let look = v.style(ui.Style { overlay: true, ..arriving(floating(t), menu_motion()) })
+    let strong = v.style(words(.BodyStrong, t.text))
+    let ink = v.style(words(.Body, t.text))
+    let dim = v.style(words(.Small, t.muted))
+    let code = v.style(words(.Body, t.muted))
+    v.col("offers", ui.Box { w: .Fixed { pt: left + OFFERS }, h: .Fixed { pt: top + tall }, pad: ui.Insets { left: left, top: top } }) { mut v =>
+        v.col("box", ui.Box { w: .Fixed { pt: OFFERS }, h: .Fixed { pt: tall }, style: look, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+            for k in 0..found.len() {
+                let o = found[k]
+                let row = v.style((if k == s.offer_at { fill(t.control) } else { row_look(t) }).with_radius(RADIUS))
+                v.row("o$k", ui.Box { h: .Fixed { pt: OFFER_ROW }, gap: SPACE_8, align: .Center, style: row, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+                    v.on_click(Msg.TakeOffer { which: which, at: k })
+                    if o.mark.is_empty() { v.text("n", o.label, strong); v.text_box("a", o.about, .Fill, .Fixed { pt: LINE_BODY }, dim) } else {
+                        icon(mut v, "i", o.mark, GLYPH, t.success)
+                        v.text("n", o.label, code)
+                        v.text_box("a", o.about, .Fill, .Fixed { pt: LINE_BODY }, ink)
+                    }
+                }
+            }
+        }
+    }
+}

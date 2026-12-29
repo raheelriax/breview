@@ -31,6 +31,10 @@ pub enum Msg {
     Zoom { to: u64 }
     Format { which: Which, how: Format }
     Preview { which: Which }
+    MoreTools { which: Which }
+    MoveOffer { which: Which, down: bool }
+    TakeOffer { which: Which, at: u64 }
+    HideOffers
     Fold { file: u64 }
     Expand { line: u64 }
     Reply { line: u64, to: Tab }

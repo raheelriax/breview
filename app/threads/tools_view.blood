@@ -1,0 +1,95 @@
+namespace breview
+
+pub struct Tool { how: Format, icon: str, name: str, keys: str }
+
+fn tool(how: Format, icon: str, name: str, keys: str) -> Tool { Tool { how: how, icon: icon.clone(), name: name.clone(), keys: keys.clone() } }
+
+fn tool_groups(s: State, which: Which) -> Vec<Vec<Tool>> {
+    let bold = tool(.Bold, ICON_BOLD, "Bold", "⌘B")
+    let italic = tool(.Italic, ICON_ITALIC, "Italic", "⌘I")
+    let code = tool(.Code, ICON_CODE, "Code", "⌘E")
+    let link = tool(.Link, ICON_LINK, "Link", "⌘K")
+    let bullets = tool(.Bullets, ICON_BULLETS, "Bulleted list", "⇧⌘8")
+    let numbers = tool(.Numbers, ICON_NUMBERS, "Numbered list", "⇧⌘7")
+    if which == Which.Comment && s.tab == Tab.Ask && s.editing.is_empty() { return [[bold, italic], [code, link], [bullets, numbers]] }
+    let out: Vec<Vec<Tool>> = []
+    if which == Which.Comment && can_suggest(s) { out.push([tool(.Suggest, ICON_SUGGEST, "Suggest a change", "⌘G")]) }
+    out.push([tool(.Heading, ICON_HEADING, "Heading", ""), bold, italic])
+    out.push([tool(.Quote, ICON_QUOTE, "Quote", "⇧⌘."), code, link])
+    out.push([bullets, numbers, tool(.Tasks, ICON_TASKS, "Task list", "")])
+    out.push([tool(.Mention, ICON_MENTION, "Mention", "@"), tool(.Reference, ICON_REFERENCE, "Reference", "#")])
+    out
+}
+
+// How many groups fit, keeping room for the button that holds the rest.
+fn groups_shown(groups: Vec<Vec<Tool>>, room: f32) -> u64 {
+    let used: f32 = 0.0
+    for k in 0..groups.len() {
+        used += groups[k].len().to_f32() * TOOL + SPACE_8
+        let rest = if k + 1 < groups.len() { TOOL } else { 0.0 }
+        if used + rest > room { return k }
+    }
+    groups.len()
+}
+
+fn tool_button(mut v: ui.View<Msg>, t: Theme, key: str, name: str, label: str, on: bool, left: bool, move msg: Msg) {
+    let base = if on { fill(t.selected) } else { ui.Style.plain() }
+    let st = v.style(moving(base.with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS), hover_motion()))
+    v.stack(key, ui.Box { w: .Fixed { pt: TOOL }, h: .Fixed { pt: CONTROL_SMALL } }) { mut v =>
+        v.row("b", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: st }) { mut v =>
+            v.on_click(move msg)
+            v.describe_label(label)
+            icon(mut v, "i", name, GLYPH_LARGE, if on { t.text } else { t.muted })
+        }
+        tip(mut v, t, label, TOOL, CONTROL_SMALL, left)
+    }
+}
+
+fn see_tab(mut v: ui.View<Msg>, t: Theme, key: str, label: str, on: bool, which: Which) {
+    let look = if on { button_style(t, .BodyStrong, t.text).with_bg(rgb(t.selected)) } else { plain_look(t, t.muted) }
+    v.button_box(key, label, .Hug, .Fixed { pt: CONTROL_SMALL }, v.style(look.with_pad_xy(SPACE_8, 0.0)), if on { Msg.Stay } else { Msg.Preview { which: which } })
+}
+
+fn draw_tools(s: State, mut v: ui.View<Msg>, which: Which, wide: f32) {
+    let t = s.theme
+    let c = if which == Which.Comment { s.box } else { s.summary }
+    let seen = previewing(s, which)
+    v.row("tools", ui.Box { h: .Fixed { pt: TOOLBAR }, align: .Center }) { mut v =>
+        see_tab(mut v, t, "w", "Write", !seen, which)
+        see_tab(mut v, t, "p", "Preview", seen, which)
+        v.row("room", ui.Box { w: .Fill }) { _v => }
+        if seen { return }
+        let groups = tool_groups(s, which)
+        let room = wide - v.measure_text("Write", font_of(.BodyStrong)) - v.measure_text("Preview", font_of(.Body)) - SEE_TABS
+        let shown = groups_shown(groups, room)
+        for g in 0..shown {
+            if g > 0 { v.row("gap$g", ui.Box { w: .Fixed { pt: SPACE_8 } }) { _v => } }
+            for x in groups[g] { tool_button(mut v, t, "f-${x.name}", x.icon, if x.keys.is_empty() { x.name.clone() } else { "${x.name}  ${x.keys}" }, in_format(c, x.how), g + 1 == shown, Msg.Format { which: which, how: x.how }) }
+        }
+        if shown == groups.len() { return }
+        v.row("last", ui.Box { w: .Fixed { pt: SPACE_8 } }) { _v => }
+        let open = if s.more_tools is .Some(now) { now == which } else { false }
+        v.stack("more", ui.Box { w: .Fixed { pt: TOOL }, h: .Fixed { pt: CONTROL_SMALL } }) { mut v =>
+            tool_button(mut v, t, "b", ICON_MORE, "More tools", open, true, Msg.MoreTools { which: which })
+            if !open { return }
+            let count: u64 = 0
+            for g in shown..groups.len() { count += groups[g].len() }
+            let look = v.style(ui.Style { overlay: true, ..arriving(floating(t), menu_motion()) })
+            let ink = v.style(words(.Body, t.text))
+            let dim = v.style(words(.Small, t.muted))
+            let tall = count.to_f32() * OFFER_ROW + SPACE_6 * 2.0
+            v.col("menu", ui.Box { w: .Fixed { pt: OFFERS }, h: .Fixed { pt: tall + CONTROL_SMALL + SPACE_4 }, pad: ui.Insets { left: TOOL - OFFERS, top: CONTROL_SMALL + SPACE_4 } }) { mut v =>
+                v.col("box", ui.Box { w: .Fixed { pt: OFFERS }, h: .Fixed { pt: tall }, style: look, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+                    for g in shown..groups.len() { for x in groups[g] {
+                        v.row("m-${x.name}", ui.Box { h: .Fixed { pt: OFFER_ROW }, gap: SPACE_8, align: .Center, style: v.style(row_look(t).with_hover_bg(rgb(t.control))), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+                            v.on_click(Msg.Format { which: which, how: x.how })
+                            icon(mut v, "i", x.icon, GLYPH, t.muted)
+                            v.text_box("l", x.name, .Fill, .Fixed { pt: LINE_BODY }, ink)
+                            v.text("k", x.keys, dim)
+                        }
+                    } }
+                }
+            }
+        }
+    }
+}
