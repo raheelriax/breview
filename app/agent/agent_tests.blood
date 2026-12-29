@@ -1,0 +1,86 @@
+namespace breview
+
+priv fn followed() -> State {
+    let s = reviewed()
+    for _k in 0..200 { add_row(mut s, Row { k: "ctx", o: 9, n: 9, t: "x" }) }
+    s.agent_on = true
+    s.width = 1560.0
+    s.height = 900.0
+    s.loading = false
+    fit(mut s)
+    start_review(mut s, .None, false)
+    s
+}
+
+priv fn hear(mut s: State, line: str) { review_event(mut s, 0, line) catch { _ => { assert false } } }
+
+priv fn arrive(mut s: State, move notes: Vec<Answer>) {
+    let line = std.json.encode(AnswersEvent { r#type: "answers", repo: s.repo.clone(), number: s.number, answers: move notes, summary: "", verdict: "comment" })
+    hear(mut s, "{\"type\": \"answers\", ${line[18..line.len()]}")
+}
+
+test "the panel takes room from the diff only while the diff keeps enough" {
+    let s = followed()
+    let wide = diff_width(s)
+    press(mut s, Msg.ToggleAgent)
+    assert diff_width(s) == wide + AGENT_PANEL && !s.agent_on
+    press(mut s, Msg.ToggleAgent)
+    press(mut s, Msg.Resized { w: 1100.0, h: 900.0 })
+    assert agent_over(s) && agent_width(s) == 0.0 && s.agent_on
+}
+
+test "steps say what the agent does and did" {
+    let s = followed()
+    hear(mut s, "{\"type\": \"step\", \"kind\": \"start\", \"text\": \"review-pr\", \"words\": \"\", \"seconds\": 0}")
+    hear(mut s, "{\"type\": \"step\", \"kind\": \"read\", \"text\": \"src/a.ts\", \"words\": \"Look at it\", \"seconds\": 6}")
+    hear(mut s, "{\"type\": \"progress\", \"done\": 1, \"total\": 2, \"notes\": 0, \"seconds\": 130}")
+    let (_, told, _) = job_state(s, 0)
+    assert told == "Reading a.ts" && spent(s.jobs[0].seconds) == "2 min 10 s" && clock_text(66) == "1:06"
+    assert done_text(s, s.jobs[0].deeds[0]) == "Started with /review-pr" && done_text(s, s.jobs[0].deeds[1]) == "Read a.ts"
+    press(mut s, Msg.ShowAgent { view: .Activity })
+    assert s.agent_rows.len() == 3
+    let shut = agent_row_height(s, .Deed { at: 1 })
+    press(mut s, Msg.OpenDeed { at: 1 })
+    assert agent_row_height(s, .Deed { at: 1 }) > shut
+    press(mut s, Msg.StopReview)
+    let (_, ended, _) = job_state(s, 0)
+    assert ended == "Review stopped" && s.agent_rows.len() == 2
+}
+
+test "a new note keeps the reading place, is marked new, and is named while out of sight" {
+    let s = followed()
+    let _ = s.diff_list.scroll_to(s.tops[60])
+    let line = slot_line(s.slots[slot_at(s, s.diff_list.offset())])
+    arrive(mut s, [known("n1", "bug", 5, 5, "new\n")])
+    assert slot_line(s.slots[slot_at(s, s.diff_list.offset())]) == line
+    assert s.agent_rows.len() == 1 && s.unseen.len() == 1
+    let (count, first) = out_of_sight(s)
+    assert count == 1 && first == 0
+    press(mut s, Msg.Look)
+    press(mut s, Msg.Look)
+    assert s.unseen.len() == 1
+    press(mut s, Msg.ToNote { answer: first })
+    assert on_screen(s, 0) && at_note(s, 0) && s.picked is .None
+    press(mut s, Msg.Look)
+    assert s.unseen.len() == 1
+    press(mut s, Msg.Look)
+    assert s.unseen.is_empty()
+}
+
+test "going to a note leaves a comment that is being written alone" {
+    let s = followed()
+    arrive(mut s, [known("n1", "bug", 5, 5, "new\n")])
+    pick(mut s, 40, false)
+    write_text(mut s.box, "half a comment")
+    press(mut s, Msg.ToNote { answer: 0 })
+    assert value_of(s.box) == "half a comment" && s.picked is .Some(held) && held.1 == 40
+}
+
+test "the open tab has no unread notes, another one counts those that arrived since" {
+    let s = followed()
+    hear(mut s, "{\"type\": \"progress\", \"done\": 1, \"total\": 2, \"notes\": 2, \"seconds\": 9}")
+    assert s.jobs[0].known == 2
+    press(mut s, Msg.GoHome)
+    hear(mut s, "{\"type\": \"progress\", \"done\": 1, \"total\": 2, \"notes\": 5, \"seconds\": 9}")
+    assert s.jobs[0].notes - s.jobs[0].known == 3
+}

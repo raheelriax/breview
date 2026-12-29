@@ -1,5 +1,5 @@
 """The agent's own review: describes each changed file and pins notes to lines, saving them as they arrive."""
-import asyncio, re, threading
+import asyncio, re, threading, time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -161,9 +161,16 @@ async def seat():
         SEATS.release()
 
 
+def step_of(text: str) -> tuple[str, str]:
+    """What the agent does next, from the name of its tool: ("read" | "search" | "run", what)."""
+    tool, _, target = text.partition(" ")
+    kind = {"read": "read", "grep": "search", "glob": "search", "explore": "search"}.get(tool.lower())
+    return (kind, target.strip()) if kind and target.strip() else ("run", text.strip())
+
+
 async def review(root: Path, indexed: bool, title: str, names: str, files: list[dict], known: list[dict], seen: dict, start, save, finish, emit, system: str = SYSTEM, folders: tuple = (), brain: tuple = sdk.CLAUDE) -> set:
     gate, started, failures, finished = asyncio.Semaphore(AT_ONCE), set(), [], set()
-    left, todo, noted = {}, [], []
+    left, todo, noted, began = {}, [], [], time.monotonic()
     for file in files:
         parts = parts_of(file)
         waiting = [p for p in parts if seen.get(p["part"]) != file["digest"]]
@@ -173,7 +180,12 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
         todo += waiting
 
     def progress():
-        emit({"type": "progress", "done": len(finished), "total": len(files), "notes": len(noted)})
+        emit({"type": "progress", "done": len(finished), "total": len(files), "notes": len(noted), "seconds": int(time.monotonic() - began)})
+
+    async def tick():
+        while True:
+            await asyncio.sleep(1)
+            progress()
 
     async def one(batch: list[dict]):
         async with gate, seat():
@@ -190,9 +202,15 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
                     noted.append(note)
                     progress()
 
+            words = []
+
             def status(event):
+                if event["type"] == "text":
+                    words.append(event["text"])
                 if event["type"] == "status":
-                    emit({"type": "status", "text": f"{len(finished)} of {len(files)} files · {event['text']}"})
+                    kind, about = step_of(event["text"])
+                    emit({"type": "step", "kind": kind, "text": about, "words": "".join(words).strip()[-600:], "seconds": int(time.monotonic() - began)})
+                    words.clear()
 
             earlier = [k for k in known if k["path"] in mine]
             try:
@@ -215,7 +233,11 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
             progress()
 
     progress()
-    await asyncio.gather(*(one(b) for b in batches(todo)[:MAX_BATCHES]))
+    clock = asyncio.ensure_future(tick())
+    try:
+        await asyncio.gather(*(one(b) for b in batches(todo)[:MAX_BATCHES]))
+    finally:
+        clock.cancel()
     if failures:
         raise RuntimeError(f"{len(finished)} of {len(files)} files reviewed. {failures[0]}")
     return finished

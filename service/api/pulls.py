@@ -16,7 +16,7 @@ class Pulls:
         emit({"type": "prefs", "group": self.store.pref("group", "repo"), "then": self.store.pref("then", "none"),
               "hide_list": bool(self.store.pref("hide_list", "")), "hide_tree": bool(self.store.pref("hide_tree", "")),
               "zoom": int(self.store.pref("zoom", "100")), "sort": self.store.pref("sort", "updated"),
-              "hidden": json.loads(self.store.pref("hidden", "[]")), "shut": json.loads(self.store.pref("shut", "[]")), "opened": bool(self.store.pref("opened", ""))})
+              "hidden": json.loads(self.store.pref("hidden", "[]")), "shut": json.loads(self.store.pref("shut", "[]")), "opened": bool(self.store.pref("opened", "")), "agent": bool(self.store.pref("agent", ""))})
         self.emit_prs(emit)
         self.visit_folder()
         with ThreadPoolExecutor(8) as pool:
@@ -90,7 +90,7 @@ class Pulls:
     def set_prefs(self, args, _emit):
         for key in ("group", "then"):
             self.store.set_pref(key, str(args[key]))
-        for key in ("hide_list", "hide_tree"):
+        for key in ("hide_list", "hide_tree", "agent"):
             self.store.set_pref(key, "yes" if args.get(key) else "")
         self.store.set_pref("zoom", str(int(args.get("zoom", 100))))
         self.store.set_pref("sort", str(args.get("sort", "updated")))

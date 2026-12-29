@@ -4,6 +4,7 @@ fn tab_state(s: State, m: Mark) -> (str, u32) {
     let t = s.theme
     if job_of(s, m.repo, m.number) is .Some(j) {
         if s.jobs[j].running { return (ICON_AGENT, t.agent) }
+        if s.jobs[j].stopped { return (ICON_PR_OPEN, t.muted) }
         if s.jobs[j].failed { return (ICON_WARNING, t.danger) }
         if !s.jobs[j].seen { return (ICON_DONE, t.agent) }
     }
@@ -69,6 +70,8 @@ fn draw_tabs(s: State, mut v: ui.View<Msg>) {
                 agent_icon(mut v, s, "i", shape, GLYPH, ink, shape == ICON_AGENT)
                 v.text("n", "#${m.number}", words_in)
                 v.text_box("t", if room < TAB_FULL && closes { "" } else { m.title.clone() }, .Fill, .Fixed { pt: LINE_BODY }, words_in)
+                let fresh_notes = if job_of(s, m.repo, m.number) is .Some(j) && !here { s.jobs[j].notes - std.num.min(s.jobs[j].known, s.jobs[j].notes) } else { 0 }
+                if fresh_notes > 0 { chip(mut v, "notes", "$fresh_notes", LINE, TAG_SIDE, v.style(words(.CaptionStrong, t.agent)), v.style(fill(t.agent_control).with_radius(RADIUS_CARD))) }
                 if closes {
                     small_button(mut v, t, "x", ICON_CLOSE, "Close tab", TAB_CLOSE, TAB_CLOSE, GLYPH_BADGE, false, Msg.CloseTab { at: i })
                 }

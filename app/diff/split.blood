@@ -157,7 +157,7 @@ fn draw_view_menu(s: State, mut v: ui.View<Msg>) {
     let edge = if narrow(s) { SPACE_12 } else { SPACE_16 }
     let gap = if narrow(s) { SPACE_8 } else { SPACE_12 }
     let after = [submit_label(s), if s.notes_on { "Hide notes" } else { "Show notes" }]
-    let right = edge
+    let right = edge + ICON_WIDTH + gap
     for label in after { right += v.measure_text(label, font_of(.BodyStrong)) + SPACE_12 * 2.0 + gap }
     right += v.measure_text(if reviewing(s) { "Stop review" } else { review_label(s) }, font_of(.Body)) + SPACE_12 * 2.0 + GLYPH + GLYPH_ROOM + SPACE_6 + gap
     v.row("menu", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: std.num.max(right + VIEW_BUTTON - MENU_WIDTH, SPACE_8), top: HEADER - SPACE_12 } }) { mut v =>

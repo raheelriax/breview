@@ -68,7 +68,7 @@ test "reviews of two pull requests run side by side" {
     press(mut s, Msg.StopReview)
     assert s.jobs[0].running && !s.jobs[1].running && s.jobs[1].stop
     review_event(mut s, 0, "{\"type\": \"status\", \"text\": \"Reviewing 2 files\"}")?
-    assert agent_status(s).1 == "Review stopped"
+    assert agent_status(s).1 == "Stopped · 0 notes kept"
     end_review(mut s, 0)
     assert tab_state(s, s.marks[0]).0 == ICON_DONE
     press(mut s, Msg.OpenTab { at: 0 })

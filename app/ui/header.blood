@@ -4,8 +4,12 @@ fn agent_status(s: State) -> (str, str, u32) {
     let t = s.theme
     if !s.notice.is_empty() { return ("", s.notice.clone(), t.muted) }
     if job_of(s, s.repo, s.number) is .Some(j) {
-        if s.jobs[j].failed { return (ICON_WARNING, "Review failed · ${s.jobs[j].status}", t.danger) }
-        return (if s.jobs[j].running { ICON_AGENT } else { ICON_DONE }, s.jobs[j].status.clone(), t.agent)
+        let job = s.jobs[j]
+        let (mark, told, ink) = job_state(s, j)
+        if job.stopped { return (mark, "Stopped · ${counted(panel_notes(s).len(), "note")} kept", ink) }
+        if job.failed { return (mark, "$told · ${job.status}", ink) }
+        if job.running && job.total > 0 { return (mark, "${job.done} of ${counted(job.total, "file")} · $told", ink) }
+        return (mark, job.status.clone(), ink)
     }
     ("", "", t.muted)
 }
@@ -30,6 +34,13 @@ fn state_pill(mut v: ui.View<Msg>, t: Theme, p: Pr) {
 fn submit_label(s: State) -> str {
     let n = draft_ids(s).len()
     if n == 0 { "Submit review" } else { "Submit review · $n" }
+}
+
+// The width of everything before the status: state, author, branch and count of viewed files.
+fn beside_status(s: State, mut v: ui.View<Msg>, viewed: u64) -> f32 {
+    let wide = v.measure_text("$viewed of ${s.files.len()} viewed", font_of(.Small)) + v.measure_text("into", font_of(.Small)) + STATE_ROOM
+    if pr_at(s, s.repo, s.number) is .Some(i) { wide += v.measure_text(s.prs[i].author, font_of(.SmallStrong)) + v.measure_text(s.prs[i].base, font_of(.CodeBlock)) }
+    wide
 }
 
 fn draw_header(s: State, mut v: ui.View<Msg>) {
@@ -64,9 +75,15 @@ fn draw_header(s: State, mut v: ui.View<Msg>) {
                     }
                 }
                 v.text("files", if s.files.is_empty() { s.pr_status.clone() } else { "$viewed of ${s.files.len()} viewed" }, dim)
-                v.row("agent", ui.Box { w: .Fill, gap: SPACE_4, align: .Center }) { mut v =>
-                    if !sign.is_empty() { agent_icon(mut v, s, "i", sign, GLYPH_MARK, ink, reviewing(s)) }
-                    v.text_box("s", status, .Fill, .Fixed { pt: LINE_BODY }, told)
+                if sign.is_empty() { v.text_box("said", status, .Fill, .Fixed { pt: LINE_BODY }, told) } else {
+                    let left = std.num.max(room + NUMBER_ROOM - beside_status(s, mut v, viewed) - STATUS_SIDES, LIST_MIN)
+                    let look = (if s.agent_on { fill(t.agent_control) } else { ui.Style.plain().with_hover_bg(rgb(t.control)) }).with_radius(RADIUS_SMALL)
+                    v.row("agent", ui.Box { w: .Hug, h: .Fixed { pt: LINE_BODY }, gap: SPACE_4, align: .Center, style: v.style(look), pad: ui.Insets { left: SPACE_4, right: SPACE_4 } }) { mut v =>
+                        v.on_click(Msg.ToggleAgent)
+                        agent_icon(mut v, s, "i", sign, GLYPH_MARK, ink, reviewing(s))
+                        v.text_box("s", status, .Fixed { pt: std.num.min(v.measure_text(status, font_of(.Small)) + SPACE_2, left) }, .Fixed { pt: LINE_BODY }, told)
+                        icon(mut v, "c", ICON_FOLD_SHUT, GLYPH_TINY, ink)
+                    }
                 }
             }
         }
@@ -83,5 +100,10 @@ fn draw_header(s: State, mut v: ui.View<Msg>) {
         if reviewing(s) { labelled(mut v, "halt", ICON_STOP, "Stop review", false, t.text, second_look(t), Msg.StopReview) } else { labelled(mut v, "agent-go", ICON_AGENT, review_label(s), false, t.agent, if s.start_open { agent_look(t).with_bg(rgb(t.control_pressed)) } else { agent_look(t) }, Msg.Review) }
         let submit = submit_label(s)
         if s.panel || !(s.picked is .None) { button(mut v, t, "submit", submit, Msg.TogglePanel) } else { primary(mut v, t, "submit", submit, Msg.TogglePanel) }
+        v.row("panel", ui.Box { w: .Fixed { pt: ICON_WIDTH }, h: .Fixed { pt: CONTROL }, align: .Center, justify: .Center, style: v.style(row_look(t).with_hover_bg(rgb(t.control))) }) { mut v =>
+            v.on_click(Msg.ToggleAgent)
+            v.describe_label(if s.agent_on { "Hide the agent panel" } else { "Show the agent panel" })
+            icon(mut v, "i", ICON_AGENT_PANEL, GLYPH_LARGE, if s.agent_on { t.agent } else { t.muted })
+        }
     }
 }

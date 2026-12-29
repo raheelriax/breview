@@ -1,0 +1,179 @@
+namespace breview
+
+fn new_tag(mut v: ui.View<Msg>, t: Theme) {
+    chip(mut v, "new", "New", LINE, TAG_SIDE, v.style(words(.CaptionStrong, t.agent)), v.style(fill(t.agent_control).with_radius(RADIUS_SMALL)))
+}
+
+fn panel_segment(mut v: ui.View<Msg>, t: Theme, key: str, label: str, on: bool, wide: f32, move msg: Msg) {
+    let st = v.style((if on { fill(t.canvas) } else { moving(ui.Style.plain().with_hover_bg(rgb(t.control_hover)).with_pressed_bg(rgb(t.row_pressed)), hover_motion()) }).with_radius(RADIUS_SMALL))
+    v.row(key, ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: SEGMENT }, align: .Center, justify: .Center, style: st }) { mut v =>
+        v.on_click(move msg)
+        v.text("l", label, v.style(words(if on { Type.BodyStrong } else { Type.Body }, if on { t.text } else { t.muted })))
+    }
+}
+
+fn draw_agent_state(s: State, mut v: ui.View<Msg>, j: u64) {
+    let t = s.theme
+    let job = s.jobs[j]
+    let (mark, told, ink) = job_state(s, j)
+    v.row("state", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_6, align: .Center }) { mut v =>
+        agent_icon(mut v, s, "i", mark, GLYPH, ink, job.running)
+        v.text_box("t", told, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, ink)))
+        v.text("time", spent(job.seconds), v.style(words(.Small, t.muted)))
+    }
+    let done = if job.total == 0 { 0.0 } else { job.done.to_f32() / job.total.to_f32() }
+    let grown = v.spring("grown", done, column_motion())
+    let wide = AGENT_PANEL - SPACE_12 * 2.0
+    v.col("progress", ui.Box { h: .Fixed { pt: SPACE_8 + SPACE_4 + SPACE_6 }, pad: ui.Insets { top: SPACE_8, bottom: SPACE_6 } }) { mut v =>
+        v.row("rail", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: SPACE_4 }, style: v.style(fill(t.control).with_radius(SPACE_2)) }) { mut v =>
+            v.row("done", ui.Box { w: .Fixed { pt: grown * wide }, h: .Fill, style: v.style(fill(ink).with_radius(SPACE_2)) }) { _v => }
+        }
+    }
+    v.row("counts", ui.Box { h: .Fixed { pt: LINE + SPACE_10 }, pad: ui.Insets { bottom: SPACE_10 } }) { mut v =>
+        v.text("t", "${job.done} of ${counted(job.total, "file")} · ${counted(panel_notes(s).len(), "note")}", v.style(words(.Small, t.muted)))
+    }
+}
+
+fn draw_panel_note(s: State, mut v: ui.View<Msg>, slot: u64, i: u64) {
+    let t = s.theme
+    let a = s.answers[i]
+    let bug = a.kind == "bug"
+    let base = row_look(t)
+    let st = v.style(if at_note(s, i) { base.with_bg(rgb(t.selected)).with_hover_bg(rgb(t.selected)) } else { base })
+    let row = AgentRow.Note { answer: i }
+    v.row_ix(slot, ui.Box { h: .Fixed { pt: agent_row_height(s, row) }, pad: ui.Insets { left: SPACE_8, right: SPACE_8, bottom: SPACE_2 } }) { mut v =>
+        v.col("note", ui.Box { w: .Fill, h: .Fill, style: st, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+            v.on_click(Msg.ToNote { answer: i })
+            v.row("head", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_4, align: .Center }) { mut v =>
+                if bug { icon(mut v, "i", ICON_WARNING, GLYPH, t.danger) }
+                v.text("kind", kind_tag(a), v.style(words(.BodyStrong, if bug { t.danger } else { t.text })))
+                if s.unseen.contains(a.id) { new_tag(mut v, t) }
+                v.text_box("place", if a.side == "file" { file_name(a.path) } else { "${file_name(a.path)}:${a.last}" }, .Fill, .Fixed { pt: LINE_BODY }, v.style(ui.Style { text_align: .Some(.Right), ..words(.CodeBlock, t.muted) }))
+            }
+            let said = few_rows(a.answer, NOTE_TEXT, NOTE_LINES)
+            v.col("said", ui.Box { h: .Fixed { pt: rows_tall(said) } }) { mut v => for k in 0..said.len() { md_row(mut v, t, "r$k", said[k], false) } }
+            if asked_at(s, i) is .Some(k) {
+                let told = few_rows(s.answers[k].answer, NOTE_TEXT - ASKED_INDENT, NOTE_LINES)
+                v.row("asked", ui.Box { h: .Fixed { pt: SPACE_8 + LINE_BODY }, gap: SPACE_4, pad: ui.Insets { top: SPACE_8 } }) { mut v =>
+                    v.text("who", "You asked", v.style(words(.BodyStrong, t.text)))
+                    v.text_box("q", s.answers[k].question, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.text)))
+                }
+                v.row("told", ui.Box { h: .Fixed { pt: rows_tall(told) } }) { mut v =>
+                    v.row("i", ui.Box { w: .Fixed { pt: ASKED_INDENT }, h: .Fixed { pt: LINE_BODY }, align: .Center }) { mut v => icon(mut v, "a", ICON_AGENT, GLYPH_BADGE, t.agent) }
+                    v.col("rows", ui.Box { w: .Fill, h: .Fill }) { mut v => for k in 0..told.len() { md_row(mut v, t, "r$k", told[k], false) } }
+                }
+            }
+            v.row("acts", ui.Box { h: .Fixed { pt: SPACE_6 + CONTROL_SMALL }, gap: SPACE_4, align: .End }) { mut v =>
+                if drafted(s, i) {
+                    v.row("in", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_4, align: .Center }) { mut v =>
+                        icon(mut v, "i", ICON_PENDING, GLYPH, t.pending)
+                        v.text("t", "In your review, not posted", v.style(words(.Small, t.pending)))
+                    }
+                } else if !a.outdated { press_button(mut v, "add", "Add to review", true, agent_look(t), Msg.AddToReview { answer: i }) }
+                labelled(mut v, "ask", ICON_AGENT, "Ask", true, t.muted, plain_look(t, t.muted), Msg.Reply { line: s.spots[i].to, to: .Ask })
+            }
+        }
+    }
+}
+
+fn draw_deed(s: State, mut v: ui.View<Msg>, slot: u64, j: u64, at: u64) {
+    let t = s.theme
+    let job = s.jobs[j]
+    let d = job.deeds[at]
+    let now = job.running && at + 1 == job.deeds.len() && d.kind != "answer"
+    let open = job.shown.contains(at)
+    let mark = if now { ICON_AGENT } else if d.kind == "search" { ICON_SEARCH } else if d.kind == "answer" { ICON_PRIVATE } else { ICON_CHECK }
+    v.col_ix(slot, ui.Box { h: .Fixed { pt: agent_row_height(s, .Deed { at: at }) }, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+        v.row("line", ui.Box { h: .Fixed { pt: FILE_ROW }, gap: SPACE_8, align: .Center, style: v.style(if d.words.is_empty() { ui.Style.plain() } else { row_look(t) }), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+            if !d.words.is_empty() { v.on_click(Msg.OpenDeed { at: at }) }
+            agent_icon(mut v, s, "i", mark, GLYPH, if now { t.agent } else { t.muted }, now)
+            v.text_box("t", if now { doing(d) } else { done_text(s, d) }, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, if now { t.agent } else { t.text })))
+            v.text("time", clock_text(if now { job.seconds } else { d.seconds }), v.style(words(.Caption, t.muted)))
+            v.row("open", ui.Box { w: .Fixed { pt: GLYPH }, align: .Center }) { mut v => if !d.words.is_empty() { icon(mut v, "c", if open { ICON_FOLD_OPEN } else { ICON_FOLD_SHUT }, GLYPH_TINY, t.muted) } }
+        }
+        if open { v.row("words", ui.Box { h: .Fill, pad: ui.Insets { left: DEED_INDENT, right: SPACE_8 } }) { mut v => v.text_box("w", d.words, .Fill, .Fill, v.style(words(.Small, t.muted))) } }
+    }
+}
+
+fn draw_ended(s: State, mut v: ui.View<Msg>, j: u64) {
+    let t = s.theme
+    let edge = ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 }
+    v.col("ended", ui.Box { h: .Fixed { pt: ended_height(s, j) }, gap: SPACE_6, style: v.style(fill(t.surface).with_border(EDGE, rgb(t.border)).with_radius(RADIUS)), pad: edge }) { mut v =>
+        v.text_box("t", ended_text(s, j), .Fill, .Fill, v.style(words(.Body, t.text)))
+        labelled(mut v, "again", ICON_AGENT, review_label(s), true, t.agent, agent_look(t), Msg.Review)
+    }
+    v.row("under", ui.Box { h: .Fixed { pt: SPACE_8 } }) { _v => }
+}
+
+fn draw_agent_empty(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let center = ui.Style { text_align: .Some(.Center), ..words(.Body, t.muted) }
+    let running = reviewing(s)
+    let done = !(job_of(s, s.repo, s.number) is .None)
+    v.col("none", ui.Box { w: .Fill, h: .Fill, gap: SPACE_8, align: .Center, justify: .Center }) { mut v =>
+        icon(mut v, "i", ICON_AGENT, GLYPH_NOTHING, if running { t.agent } else { t.muted })
+        v.text("t", if done { "No notes yet" } else { "No review yet" }, v.style(words(.Title, t.text)))
+        if running { v.text_box("a", "They appear here and in the diff as the agent writes them.", .Fixed { pt: AGENT_EMPTY }, .Hug, v.style(center)) }
+        if !done { labelled(mut v, "go", ICON_AGENT, "Start agent review", false, t.agent, agent_look(t), Msg.Review) }
+    }
+}
+
+fn arrived_button(mut v: ui.View<Msg>, t: Theme, label: str, move msg: Msg) {
+    let look = ui.Style { shadow_blur: SHADOW_BLUR, shadow_dy: SHADOW_DROP, shadow_alpha: t.shadow.alpha, ..agent_look(t) }
+    labelled(mut v, "arrived", ICON_DOWN, label, false, t.agent, look, move msg)
+}
+
+fn draw_agent(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let job = job_of(s, s.repo, s.number)
+    let over = agent_over(s)
+    let side = v.style(if over { ui.Style { shadow_blur: SHADOW_BLUR, shadow_dy: SHADOW_DROP, shadow_alpha: t.shadow.alpha, ..fill(t.sunken) } } else { fill(t.sunken) })
+    let sides = ui.Insets { left: SPACE_12, right: SPACE_12 }
+    v.stack("agent", ui.Box { w: .Fixed { pt: AGENT_PANEL }, h: .Fill, style: side }) { mut v =>
+        v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Agent, move e) }
+        v.col("all", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.on_click(Msg.Stay)
+            v.row("title", ui.Box { h: .Fixed { pt: AGENT_TITLE }, align: .Center, pad: ui.Insets { left: SPACE_12, right: SPACE_4 } }) { mut v =>
+                v.text_box("t", "Agent", .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.BodyStrong, t.text)))
+                small_button(mut v, t, "x", ICON_CLOSE, "Close", ICON_WIDTH, CONTROL_SMALL, GLYPH, true, Msg.ToggleAgent)
+            }
+            v.col("top", ui.Box { h: .Fixed { pt: agent_top(s) - AGENT_TITLE }, pad: sides }) { mut v =>
+                if job is .Some(j) { draw_agent_state(s, mut v, j) } else { v.row("space", ui.Box { h: .Fixed { pt: SPACE_4 } }) { _v => } }
+                v.row("views", track(SEGMENT, v.style(fill(t.control).with_radius(RADIUS)))) { mut v =>
+                    panel_segment(mut v, t, "notes", "Notes ${panel_notes(s).len()}", s.agent_view == AgentView.Notes, AGENT_VIEW, Msg.ShowAgent { view: .Notes })
+                    panel_segment(mut v, t, "activity", "Activity", s.agent_view == AgentView.Activity, AGENT_VIEW, Msg.ShowAgent { view: .Activity })
+                }
+                v.row("gap", ui.Box { h: .Fixed { pt: SPACE_8 } }) { _v => }
+                if job is .Some(j) { if s.agent_view == AgentView.Notes && (s.jobs[j].failed || s.jobs[j].stopped) { draw_ended(s, mut v, j) } }
+            }
+            if s.agent_rows.is_empty() { draw_agent_empty(s, mut v); return }
+            let at = s.agent_list.shown()
+            v.list("rows", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
+                for slot in at.first..at.end {
+                    match s.agent_rows[slot] {
+                        AgentRow.Note { answer } => draw_panel_note(s, mut v, slot, answer),
+                        AgentRow.Deed { at: deed } => { if job is .Some(j) { draw_deed(s, mut v, slot, j, deed) } },
+                        AgentRow.Rest => {
+                            let left = if job is .Some(j) { s.jobs[j].total - std.num.min(s.jobs[j].done, s.jobs[j].total) } else { 0 }
+                            v.row_ix(slot, ui.Box { h: .Fixed { pt: FILE_ROW }, align: .Center, pad: ui.Insets { left: SPACE_16 } }) { mut v => v.text("t", "${counted(left, "file")} to go", v.style(words(.Small, t.muted))) }
+                        },
+                    }
+                }
+            }
+        }
+        if over { v.row("line", ui.Box { w: .Fixed { pt: EDGE }, h: .Fill, style: v.style(fill(t.border)) }) { _v => } }
+        let below = below_panel(s)
+        if below > 0 {
+            v.col("more", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: SPACE_12 } }) { mut v => arrived_button(mut v, t, if below == 1 { "1 new note" } else { "$below new notes" }, Msg.PanelEnd) }
+        }
+    }
+}
+
+// Names a new note that landed outside the visible part of the diff.
+fn draw_arrived(s: State, mut v: ui.View<Msg>) {
+    let (count, first) = out_of_sight(s)
+    if count == 0 { return }
+    let label = if count == 1 { "1 new note in ${file_name(s.answers[first].path)}" } else { "$count new notes" }
+    let left = s.width - diff_width(s) - agent_width(s)
+    v.col("newer", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: left, right: if s.agent_on { AGENT_PANEL } else { 0.0 }, bottom: SPACE_12 } }) { mut v => arrived_button(mut v, s.theme, label, Msg.ToNote { answer: first }) }
+}
