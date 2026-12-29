@@ -9,11 +9,12 @@ REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 SWITCH = (("on", "On"), ("off", "Off"))
 
 
-def setting(key, section, label, about, default, options=SWITCH, repo_only=False, agent=None):
-    return {"agent": agent, "key": key, "section": section, "label": label, "about": about, "default": default, "options": options, "repo_only": repo_only}
+def setting(key, section, label, about, default, options=SWITCH, repo_only=False, app_only=False, agent=None):
+    return {"agent": agent, "key": key, "section": section, "label": label, "about": about, "default": default, "options": options, "repo_only": repo_only, "app_only": app_only}
 
 
 ALL = (
+    setting("theme", "Appearance", "Theme", "The colours of the app.", "dark", (), app_only=True),
     setting("save_notes", "Notes", "Save notes and answers", "When off, new notes and answers are removed the next time the app starts. Your pending comments are always kept.", True),
     setting("show_notes", "Notes", "Show agent notes in the diff", "When off, they stay hidden until you press Show notes.", True),
     setting("other_prs", "Notes", "Notes from other pull requests", "Current leaves out file summaries written before the file changed.", "current",
@@ -36,6 +37,7 @@ ALL = (
     setting("ticket", "Reviewing", "Ticket pattern", "A regular expression that finds ticket IDs, used to group by ticket.", r"[A-Z][A-Z0-9]+-\d+", ()),
 )
 BY_KEY = {s["key"]: s for s in ALL}
+THEME = re.compile(r"[a-z][a-z0-9-]*")
 MODEL = re.compile(r"([A-Za-z0-9][A-Za-z0-9._:/@-]*)?")
 
 
@@ -48,6 +50,8 @@ def check(key: str, value, where: str):
         good, wanted = value in [o for o, _ in s["options"]], "one of: " + ", ".join(o for o, _ in s["options"])
     elif key == "skills":
         good, wanted = isinstance(value, (list, tuple)) and all(isinstance(v, str) for v in value), "a list of paths"
+    elif key == "theme":
+        good, wanted = isinstance(value, str) and bool(THEME.fullmatch(value)), "the name of a theme"
     elif s["agent"]:
         good, wanted = isinstance(value, str) and bool(MODEL.fullmatch(value)), "a model name"
     else:
@@ -105,6 +109,8 @@ def change(config: dict, name: str, key: str, text: str | None):
     s = BY_KEY[key]
     if s["repo_only"] and not name:
         raise ValueError(f"{s['label']} is set per repository")
+    if s["app_only"] and name:
+        raise ValueError(f"{s['label']} is set for the whole app")
     if name:
         target = entry(config, name)
         if target is None:
@@ -136,4 +142,4 @@ def listing(config: dict, repo: dict | None) -> list[dict]:
     own = repo or config.get("defaults", {})
     return [{**{k: s[k] for k in ("key", "section", "label", "about")}, "value": shown(values[s["key"]]), "own": s["key"] in own,
              "options": [{"value": v, "label": label} for v, label in s["options"]]}
-            for s in ALL if (repo or not s["repo_only"]) and s["agent"] in (None, values["agent"])]
+            for s in ALL if not s["app_only" if repo else "repo_only"] and s["agent"] in (None, values["agent"])]

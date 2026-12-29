@@ -1,0 +1,24 @@
+namespace breview
+
+// Shows a control's name under it, once the pointer has rested on the "b" beside it.
+fn tip(mut v: ui.View<Msg>, t: Theme, text: str, wide: f32, high: f32, left: bool) {
+    let over = v.is_hovered(v.scope_id().child("b"))
+    if v.spring("tip", if over { 1.0 } else { 0.0 }, tip_motion()) < TIP_AT { return }
+    let look = v.style(ui.Style { overlay: true, blocks_input: false, ..arriving(floating(t).with_radius(RADIUS), hover_motion()) })
+    let ink = v.style(words(.Small, t.text))
+    let room = v.measure_text(text, font_of(.Small)) + SPACE_8 * 2.0 + SPACE_2
+    v.col("tip", ui.Box { w: .Fixed { pt: room }, h: .Fixed { pt: high + SPACE_4 + TIP }, pad: ui.Insets { left: if left { wide - room } else { 0.0 }, top: high + SPACE_4 } }) { mut v =>
+        v.row("box", ui.Box { w: .Fixed { pt: room }, h: .Fixed { pt: TIP }, align: .Center, style: look, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v => v.text("l", text, ink) }
+    }
+}
+
+fn working(s: State) -> bool {
+    for j in s.jobs { if j.running { return true } }
+    s.busy
+}
+
+// The agent's mark breathes while it works.
+fn agent_icon(mut v: ui.View<Msg>, s: State, key: str, name: str, size: f32, hex: u32, on: bool) {
+    let faint = v.spring("breath-$key", if on && s.beat && !s.still { PULSE_LOW } else { 1.0 }, pulse_motion())
+    v.system_symbol(key, name, size + GLYPH_ROOM, size, 1, .Color { color: rgb(hex).with_alpha(faint) })
+}

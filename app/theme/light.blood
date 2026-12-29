@@ -1,0 +1,21 @@
+namespace breview
+
+pub fn light() -> Theme {
+    Theme {
+        window: .Light,
+        canvas: 0xffffff, sunken: 0xeef1f4, surface: 0xf6f8fa,
+        control: 0xe9ecf0, control_hover: 0xdfe3e8, control_pressed: 0xd3d9df,
+        hover: 0xe6eaee, selected: 0xdbe7f8, row_pressed: 0xd3d9df,
+        border: 0xd0d7de, border_subtle: 0xe4e8ec,
+        text: 0x1f2328, muted: 0x4f5862,
+        accent: 0x0757b8, accent_fill: 0x0969da,
+        success: 0x116329, success_fill: 0x1a7f37, success_fill_hover: 0x187332, success_fill_pressed: 0x14632b,
+        danger: 0xb3131d,
+        agent: 0x6639ba, agent_soft: 0xf4effd, agent_control: 0xe8defa,
+        pending: 0x744700, pending_border: 0x9a6700, pending_soft: 0xfff6d8,
+        add_bg: 0xe3f7e7, del_bg: 0xffeceb, section_bg: 0xe8f2ff,
+        on_fill: 0xffffff, on_agent: 0xffffff,
+        shadow: Shade { hex: 0x1f2328, alpha: 0.16 }, scrim: Shade { hex: 0x1f2328, alpha: 0.35 },
+        keyword: 0xb3131d, literal: 0x0a3069, comment: 0x4f5862, number: 0x0550ae, kind: 0x853d00, function: 0x0b5a62,
+    }
+}

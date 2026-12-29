@@ -1,0 +1,22 @@
+namespace breview
+
+@derive(Copy) pub struct Shade { hex: u32, alpha: f32 }
+
+// Every colour in the app, named by its use. A theme is one function returning this, listed in themes.blood.
+@derive(Copy) pub struct Theme {
+    window: ui.tokens.Theme
+    canvas: u32, sunken: u32, surface: u32
+    control: u32, control_hover: u32, control_pressed: u32
+    hover: u32, selected: u32, row_pressed: u32
+    border: u32, border_subtle: u32
+    text: u32, muted: u32
+    accent: u32, accent_fill: u32
+    success: u32, success_fill: u32, success_fill_hover: u32, success_fill_pressed: u32
+    danger: u32
+    agent: u32, agent_soft: u32, agent_control: u32
+    pending: u32, pending_border: u32, pending_soft: u32
+    add_bg: u32, del_bg: u32, section_bg: u32
+    on_fill: u32, on_agent: u32
+    shadow: Shade, scrim: Shade
+    keyword: u32, literal: u32, comment: u32, number: u32, kind: u32, function: u32
+}

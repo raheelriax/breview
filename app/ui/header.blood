@@ -1,52 +1,82 @@
 namespace breview
 
-fn header_status(s: State) -> str {
-    if !s.notice.is_empty() { return s.notice.clone() }
-    if job_of(s, s.repo, s.number) is .Some(j) { s.jobs[j].status.clone() } else { "" }
+fn agent_status(s: State) -> (str, str, u32) {
+    let t = s.theme
+    if !s.notice.is_empty() { return ("", s.notice.clone(), t.muted) }
+    if job_of(s, s.repo, s.number) is .Some(j) {
+        if s.jobs[j].failed { return (ICON_WARNING, "Review failed · ${s.jobs[j].status}", t.danger) }
+        return (if s.jobs[j].running { ICON_AGENT } else { ICON_DONE }, s.jobs[j].status.clone(), t.agent)
+    }
+    ("", "", t.muted)
+}
+
+fn review_label(s: State) -> str {
+    if job_of(s, s.repo, s.number) is .Some(j) { return if s.jobs[j].failed { "Try again" } else { "Review again" } }
+    if s.mode == "post" { "Review and post" } else { "Start review" }
+}
+
+fn state_pill(mut v: ui.View<Msg>, t: Theme, p: Pr) {
+    let (shape, tone) = state_mark(t, p)
+    let label = if p.state == "merged" { "Merged" } else if p.state == "closed" { "Closed" } else if p.draft { "Draft" } else { "Open" }
+    let open = p.state == "open" && !p.draft
+    let ink = v.style(words(.SmallStrong, if open { t.on_fill } else { tone }))
+    let st = v.style((if open { fill(t.success_fill) } else { ui.Style.plain().with_border(EDGE, rgb(t.border)) }).with_radius(RADIUS_PILL))
+    v.row("state", ui.Box { w: .Hug, h: .Fixed { pt: STATE_PILL }, gap: SPACE_4, align: .Center, style: st, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+        if !open { icon(mut v, "i", shape, GLYPH_BADGE, tone) }
+        v.text("l", label, ink)
+    }
 }
 
 fn draw_header(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
-    let title = v.style(words(18.0, ui.FACE_SEMIBOLD, t.text))
-    let light = v.style(words(18.0, ui.FACE_LIGHT, t.muted))
-    let dim = v.style(words(12.0, ui.FACE_REGULAR, t.muted))
-    let bold = v.style(words(12.0, ui.FACE_SEMIBOLD, t.text))
-    let on = v.style(words(12.0, ui.FACE_SEMIBOLD, 0xffffff))
-    let branch = v.style(words(11.5, ui.FACE_MONO, t.accent))
-    let tint = v.style(ui.Style.plain().with_bg(rgb(t.hunk)).with_radius(5.0))
-    let field = v.style(words(12.0, ui.FACE_REGULAR, if s.name.value.is_empty() { t.muted } else { t.text }).with_bg(rgb(t.canvas)).with_border(1.0, rgb(t.border)).with_radius(6.0).with_pad_xy(8.0, 4.0))
-    v.col("header", ui.Box { h: .Fixed { pt: HEADER - TABS }, justify: .End, gap: 7.0, pad: ui.Insets { left: 14.0, right: 14.0, bottom: 9.0 } }) { mut v =>
-        if s.number == 0 { v.text("none", s.pr_status, dim); return }
-        v.row("title", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            if cell_count(s.title).to_f32() * 10.5 < s.width - side_width(s.width) - 110.0 { v.text("t", s.title, title) } else { v.text_box("t", s.title, .Fill, .Fixed { pt: 24.0 }, title) }
-            v.text("n", "#${s.number}", light)
-        }
-        v.row("meta", ui.Box { h: .Fixed { pt: 22.0 }, gap: 6.0, align: .Center }) { mut v =>
-            for p in s.prs {
-                if p.number != s.number || p.repo != s.repo { continue }
-                let (shape, _tone) = state_mark(t, p)
-                let (label, bg) = if p.state == "merged" { ("Merged", 0x8957e5u32) } else if p.state == "closed" { ("Closed", 0xda3633u32) } else if p.draft { ("Draft", 0x656c76u32) } else { ("Open", t.green_button) }
-                let state = v.style(ui.Style.plain().with_bg(rgb(bg)).with_radius(11.0))
-                v.row("state", ui.Box { w: .Hug, h: .Fixed { pt: 22.0 }, gap: 3.0, align: .Center, style: state, pad: ui.Insets { left: 7.0, right: 10.0 } }) { mut v =>
-                    icon(mut v, "i", shape, 11.0, 0xffffff)
-                    v.text("l", label, on)
-                }
-                v.text("a", p.author, bold)
-                v.text("w", "wants to merge into", dim)
-                chip(mut v, "b", p.base, 20.0, 6.0, branch, tint)
+    let title = v.style(words(.Title, t.text))
+    let light = v.style(words(.TitleQuiet, t.muted))
+    let dim = v.style(words(.Small, t.muted))
+    let bold = v.style(words(.SmallStrong, t.text))
+    let branch = v.style(words(.CodeBlock, t.accent))
+    let edge = if narrow(s) { SPACE_12 } else { SPACE_16 }
+    let viewed: u64 = 0
+    for f in s.files { if f.viewed { viewed += 1 } }
+    let (sign, status, ink) = agent_status(s)
+    let told = v.style(words(.Small, ink))
+    let room = std.num.max(main_width(s) - HEADER_TOOLS - NUMBER_ROOM - ICON_WIDTH - edge * 2.0 - SPACE_12, LIST_MIN)
+    let wide = std.num.min(v.measure_text(s.title, font_of(.Title)) + SPACE_2, room)
+    v.row("header", ui.Box { h: .Fixed { pt: HEADER_BAR }, gap: if narrow(s) { SPACE_8 } else { SPACE_12 }, align: .Center, pad: ui.Insets { left: edge, right: edge } }) { mut v =>
+        icon_button(mut v, t, "tree", ICON_TREE, if s.hide_tree { "Show the files" } else { "Hide the files" }, Msg.ToggleTree)
+        v.col("about", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+            v.row("title", ui.Box { h: .Fixed { pt: LINE_TITLE }, gap: SPACE_6, align: .Center }) { mut v =>
+                v.text_box("t", s.title, .Fixed { pt: wide }, .Fixed { pt: LINE_TITLE }, title)
+                v.text("n", "#${s.number}", light)
             }
-            v.text_box("status", header_status(s), .Fill, .Fixed { pt: LINE }, dim)
+            v.row("meta", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_10, align: .Center }) { mut v =>
+                if pr_at(s, s.repo, s.number) is .Some(i) {
+                    let p = s.prs[i]
+                    state_pill(mut v, t, p)
+                    v.row("who", ui.Box { w: .Hug, gap: SPACE_4, align: .Center }) { mut v =>
+                        v.text("a", p.author, bold)
+                        v.text("w", "into", dim)
+                        v.text("b", p.base, branch)
+                    }
+                }
+                v.text("files", if s.files.is_empty() { s.pr_status.clone() } else { "$viewed of ${s.files.len()} viewed" }, dim)
+                v.row("agent", ui.Box { w: .Fill, gap: SPACE_4, align: .Center }) { mut v =>
+                    if !sign.is_empty() { agent_icon(mut v, s, "i", sign, GLYPH_MARK, ink, reviewing(s)) }
+                    v.text_box("s", status, .Fill, .Fixed { pt: LINE_BODY }, told)
+                }
+            }
         }
-        v.row("tools", ui.Box { h: .Fixed { pt: 28.0 }, gap: 8.0, align: .Center }) { mut v =>
-            let viewed: u64 = 0
-            for f in s.files { if f.viewed { viewed += 1 } }
-            v.text_box("files", if s.files.is_empty() { s.pr_status.clone() } else { "$viewed / ${s.files.len()} files viewed" }, .Fill, .Fixed { pt: LINE }, dim)
-            v.text_field("group", "Custom group", s.name, ui.FieldSpec { w: .Fixed { pt: 120.0 }, h: .Fixed { pt: 27.0 }, style: field }) { move change => Msg.Naming(move change) }
-            v.on_key(.Enter, ui.Mods {}, Msg.SaveName)
-            button(mut v, t, "notes", if s.notes_on { "Hide notes" } else { "Show notes" }, Msg.ToggleNotes)
-            if reviewing(s) { button(mut v, t, "halt", "Stop review", Msg.StopReview) } else { button(mut v, t, "agent", if s.mode == "post" { "Review and post" } else { "Review with agent" }, Msg.Review) }
-            let n = draft_ids(s).len()
-            primary(mut v, t, "submit", if n == 0 { "Submit review ▾" } else { "Submit review  $n ▾" }, Msg.TogglePanel)
+        let named = if pr_at(s, s.repo, s.number) is .Some(i) { s.prs[i].custom.clone() } else { "" }
+        let flat = v.style(ui.Style.plain().with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS))
+        let label = v.style(words(.Body, t.muted))
+        v.row("group", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL }, gap: SPACE_6, align: .Center, style: flat, pad: ui.Insets { left: SPACE_12, right: SPACE_12 } }) { mut v =>
+            v.on_click(Msg.OpenMenu { menu: .Named })
+            v.text("l", if named.is_empty() { "Custom group" } else { named }, label)
+            icon(mut v, "i", ICON_FOLD_OPEN, GLYPH_BADGE, t.muted)
         }
+        button(mut v, t, "notes", if s.notes_on { "Hide notes" } else { "Show notes" }, Msg.ToggleNotes)
+        if reviewing(s) { button(mut v, t, "halt", "Stop review", Msg.StopReview) } else { agent_button(mut v, t, "agent-go", review_label(s), Msg.Review) }
+        let n = draft_ids(s).len()
+        let submit = if n == 0 { "Submit review" } else { "Submit review · $n" }
+        if s.panel || !(s.picked is .None) { button(mut v, t, "submit", submit, Msg.TogglePanel) } else { primary(mut v, t, "submit", submit, Msg.TogglePanel) }
     }
 }

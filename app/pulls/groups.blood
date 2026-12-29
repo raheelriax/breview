@@ -63,8 +63,22 @@ fn build_nav(prs: Vec<Pr>, group: Group, then: Group) -> Vec<Nav> {
     nav
 }
 
+// Rows under a folded heading are left out; its own heading stays.
+fn unfolded(nav: Vec<Nav>, shut: Vec<str>) -> Vec<Nav> {
+    let out: Vec<Nav> = []
+    let hidden: Option<u64> = .None
+    for n in nav {
+        if n is .Head { label, depth, .. } {
+            if hidden is .Some(at) && depth > at { continue }
+            hidden = if shut.contains(label) { .Some(depth) } else { .None }
+            out.push(n.clone())
+        } else if hidden is .None { out.push(n.clone()) }
+    }
+    out
+}
+
 fn rebuild_nav(mut s: State) {
-    s.nav = build_nav(s.prs, s.group, s.then)
+    s.nav = unfolded(build_nav(s.prs, s.group, s.then), s.shut)
     let list = empty_list(PR_ROW)
     for n in s.nav { let _ = list.push(match n { Nav.Head { .. } => HEAD_ROW, Nav.Item { .. } => PR_ROW }, false) }
     let at = s.nav_list.offset()
@@ -80,6 +94,9 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
         let e = std.json.decode<PrefsEvent>(line)?
         s.group = group_named(e.group)
         s.then = group_named(e.then)
+        s.hide_list = e.hide_list
+        s.hide_tree = e.hide_tree
+        relay(mut s)
     }
     if line.starts_with("{\"type\": \"prs\"") {
         let e = std.json.decode<PrsEvent>(line)?

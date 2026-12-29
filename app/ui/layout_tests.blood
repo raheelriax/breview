@@ -1,0 +1,120 @@
+namespace breview
+
+test "a narrow window hides the list, and opening it there is not remembered" {
+    let s = reviewed()
+    let cmds = ui.Cmds.new<Msg>()
+    assert side_width(s) == SIDE && tree_width(s) == TREE
+    update(mut s, Msg.Resized { w: 1100.0, h: 760.0 }, mut cmds)
+    assert side_width(s) == 0.0 && tree_width(s) == TREE_NARROW
+    update(mut s, Msg.ToggleList, mut cmds)
+    assert s.drawer && !s.hide_list && s.outbox.is_empty()
+    update(mut s, Msg.OpenPr { pr: 1 }, mut cmds)
+    assert !s.drawer
+}
+
+test "a list and tree hidden by hand are saved, and the diff gets their room" {
+    let s = reviewed()
+    let cmds = ui.Cmds.new<Msg>()
+    let before = diff_width(s)
+    update(mut s, Msg.ToggleList, mut cmds)
+    update(mut s, Msg.ToggleTree, mut cmds)
+    assert diff_width(s) > before + SIDE
+    let sent = std.json.decode<PrefsRequest>(s.outbox[1].body)?
+    assert sent.hide_list && sent.hide_tree
+}
+
+test "a picked group name is saved from the menu" {
+    let s = reviewed()
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.OpenMenu { menu: .Named }, mut cmds)
+    update(mut s, Msg.PickName { name: "Mine" }, mut cmds)
+    assert s.menu == Menu.Closed && s.prs[0].custom == "Mine" && s.outbox[0].path == "/custom"
+}
+
+test "esc asks before throwing away typed text" {
+    let s = reviewed()
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.Pick { row: 4, extend: false }, mut cmds)
+    write_text(mut s.box, "half a thought")
+    update(mut s, Msg.Leave, mut cmds)
+    assert s.leaving && value_of(s.box) == "half a thought"
+    update(mut s, Msg.Leave, mut cmds)
+    assert !s.leaving && s.picked is .None
+}
+
+test "removing a repository takes two clicks" {
+    let s = reviewed()
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.RemoveRepo { repo: "a/b" }, mut cmds)
+    assert s.changes.is_empty() && s.dropping == "a/b"
+    update(mut s, Msg.RemoveRepo { repo: "a/b" }, mut cmds)
+    assert s.changes.len() == 1
+}
+
+test "a click inside the submit panel does not close it, a click beside it does" {
+    let s = reviewed()
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    press(mut s, Msg.TogglePanel)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let at = w.rect_of(ui.key("root").child("over").child("panel").child("head")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    for (x, open) in [(at.x + 40.0, true), (200.0, false)] {
+        w.input_with(mut s, .Down { x: x, y: at.y + 8.0 }, draw, routed)
+        w.input_with(mut s, .Up { x: x, y: at.y + 8.0 }, draw, routed)
+        assert s.panel == open
+    }
+}
+
+test "C and A act on the line under the pointer, and only type inside the comment box" {
+    let s = reviewed()
+    let w = ui.Scene.open<Msg>(2048, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let lines = frame("split").child("diff").child("lines")
+    let at = w.rect_of(lines.index(s.slot_of[4])) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    w.input_with(mut s, .Key { key: .Char { ch: 'a' } }, draw, routed)
+    assert s.picked is .None
+    w.input_with(mut s, .Move { x: at.x + 300.0, y: at.y + 5.0 }, draw, routed)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Key { key: .Char { ch: 'a' } }, draw, routed)
+    assert s.tab == Tab.Ask && where(s) == "src/a.ts  line 5"
+    w.input_with(mut s, .Down { x: 0.0, y: 0.0 }, draw, routed)
+    w.input_with(mut s, .Key { key: .Char { ch: 'c' } }, draw, routed)
+    assert s.tab == Tab.Write
+}
+
+test "a long comment box stops growing and keeps the line being typed in view" {
+    let c = Composer {}
+    assert box_window(c) == (0, 1)
+    write_text(mut c, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20")
+    let (first, end) = box_window(c)
+    assert end == 20 && end - first == box_most() && box_height(c) <= BOX_MOST
+    for _k in 0..19 { box_key(mut c, .Up) }
+    assert box_window(c).0 == 0
+}
+
+test "an unfolded file fades in once, and scrolling ends it" {
+    let s = reviewed()
+    press(mut s, Msg.Fold { file: 0 })
+    assert !is_fresh(s, 2)
+    press(mut s, Msg.Fold { file: 0 })
+    assert is_fresh(s, 2) && !is_fresh(s, 8)
+    press(mut s, Msg.Scroll { pane: .Diff, dy: 1.0, dx: 0.0 })
+    assert !is_fresh(s, 2)
+}
+
+test "resting on an icon button shows its name" {
+    let s = reviewed()
+    let w = ui.Scene.open<Msg>(2048, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let button = ui.key("root").child("frame").child("list").child("side").child("top").child("settings")
+    assert w.rect_of(button.child("tip")) is .None
+    let at = w.rect_of(button) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    w.input_with(mut s, .Move { x: at.x + 5.0, y: at.y + 5.0 }, draw, routed)
+    for _k in 0..3 { let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
+    assert w.rect_of(button.child("tip")) is .Some(_)
+}

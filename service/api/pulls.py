@@ -7,10 +7,13 @@ from notes import share
 
 BATCH = 400
 
+STATES = {"A": "added", "D": "deleted", "R": "renamed"}
+
 
 class Pulls:
     def list_prs(self, _args, emit):
-        emit({"type": "prefs", "group": self.store.pref("group", "repo"), "then": self.store.pref("then", "none")})
+        emit({"type": "prefs", "group": self.store.pref("group", "repo"), "then": self.store.pref("then", "none"),
+              "hide_list": bool(self.store.pref("hide_list", "")), "hide_tree": bool(self.store.pref("hide_tree", ""))})
         self.emit_prs(emit)
         self.visit_folder()
         with ThreadPoolExecutor(8) as pool:
@@ -51,7 +54,7 @@ class Pulls:
         for file in files:
             mine = [t for t in threads if t["path"] in (file["path"], file["from"])]
             body = [diff.row("file", file["path"]), *diff.with_threads(file, mine)]
-            listed.append({"path": file["path"], "old": file["from"], "added": file["added"], "deleted": file["deleted"],
+            listed.append({"path": file["path"], "old": file["from"], "state": STATES.get(file.get("status"), "changed"), "added": file["added"], "deleted": file["deleted"],
                            "row": start, "digest": file["digest"], "viewed": viewed.get(file["path"]) == file["digest"],
                            "comments": len(mine)})
             rows += body
@@ -78,3 +81,5 @@ class Pulls:
     def set_prefs(self, args, _emit):
         for key in ("group", "then"):
             self.store.set_pref(key, str(args[key]))
+        for key in ("hide_list", "hide_tree"):
+            self.store.set_pref(key, "yes" if args.get(key) else "")

@@ -23,3 +23,16 @@ for name, _ in settings.BY_KEY["agent"]["options"]:
 
 sends = lambda **values: settings.unattended(settings.resolve({}, {"name": "o/r", **values}))
 assert not sends() and sends(after_review="post") and sends(share=True) and not sends(share=True, save_notes=False)
+
+whole = {"repos": [{"name": "a/b"}]}
+settings.change(whole, "", "theme", "light")
+assert whole["defaults"]["theme"] == "light"
+assert [i["value"] for i in settings.listing(whole, None) if i["key"] == "theme"] == ["light"]
+assert not [i for i in settings.listing(whole, whole["repos"][0]) if i["key"] == "theme"]
+for where, bad in (("a/b", "dark"), ("", "../x"), ("", "")):
+    try:
+        settings.change(whole, where, "theme", bad)
+        raise AssertionError((where, bad))
+    except ValueError:
+        pass
+assert whole["defaults"]["theme"] == "light"

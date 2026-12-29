@@ -9,7 +9,7 @@ namespace breview
 @derive(std.Json) struct Row { k: str, o: u64, n: u64, t: str }
 
 @derive(std.Json) pub struct File {
-    path: str, old: str, added: u64, deleted: u64, row: u64, digest: str, viewed: bool, comments: u64
+    path: str, old: str, state: str, added: u64, deleted: u64, row: u64, digest: str, viewed: bool, comments: u64
 }
 
 @derive(std.Json) pub struct Answer {
@@ -32,7 +32,7 @@ namespace breview
 @derive(std.Json) struct PrsEvent { r#type: str, prs: Vec<Pr> }
 @derive(std.Json) struct FilesEvent { r#type: str, files: Vec<File>, total: u64, head: str }
 @derive(std.Json) struct RowsEvent { r#type: str, rows: Vec<Row> }
-@derive(std.Json) struct PrefsEvent { r#type: str, group: str, then: str }
+@derive(std.Json) struct PrefsEvent { r#type: str, group: str, then: str, hide_list: bool, hide_tree: bool }
 @derive(std.Json) struct TextEvent { r#type: str, text: str }
 @derive(std.Json) pub struct Choice { value: str, label: str }
 
@@ -46,4 +46,4 @@ namespace breview
 @derive(std.Json) struct GuideRequest { action: str, agent: str, step: u64 }
 @derive(std.Json) struct OpenRequest { repo: str, number: u64 }
 @derive(std.Json) struct ViewedRequest { repo: str, number: u64, path: str, digest: str, on: bool }
-@derive(std.Json) struct PrefsRequest { group: str, then: str }
+@derive(std.Json) struct PrefsRequest { group: str, then: str, hide_list: bool, hide_tree: bool }

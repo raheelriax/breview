@@ -1,0 +1,27 @@
+namespace breview
+
+fn even(seconds: f32) -> motion.Token { bouncy(seconds, 0.0) }
+fn bouncy(seconds: f32, bounce: f32) -> motion.Token {
+    let s = motion.Spring { duration: seconds, bounce: bounce }
+    motion.Token { enter: s, exit: s }
+}
+
+fn hover_motion() -> motion.Token { even(0.08) }
+fn menu_motion() -> motion.Token { even(0.10) }
+fn swap_motion() -> motion.Token { even(0.12) }
+fn tab_motion() -> motion.Token { even(0.14) }
+fn panel_motion() -> motion.Token { even(0.16) }
+fn grow_motion() -> motion.Token { even(0.18) }
+fn knob_motion() -> motion.Token { bouncy(0.25, 0.20) }
+fn column_motion() -> motion.Token { bouncy(0.30, 0.15) }
+fn tip_motion() -> motion.Token { motion.Token { enter: motion.Spring { duration: 0.50, bounce: 0.0 }, exit: motion.Spring { duration: 0.10, bounce: 0.0 } } }
+fn pulse_motion() -> motion.Token { even(0.80) }
+
+const PULSE_LOW: f32 = 0.45
+const PULSE_EVERY: i64 = 800
+const SLOW_AFTER: i64 = 200
+const CALM_AFTER: i64 = 4000
+
+fn moving(s: ui.Style, how: motion.Token) -> ui.Style { s.with_transition(.Curve(how.enter)) }
+fn arriving(s: ui.Style, how: motion.Token) -> ui.Style { ui.Style { fade_enter: true, ..moving(s, how) } }
+fn passing(s: ui.Style, how: motion.Token) -> ui.Style { ui.Style { fade_exit: true, ..arriving(s, how) } }

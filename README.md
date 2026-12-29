@@ -28,12 +28,17 @@ the repositories added in Settings.
 
 Add other repositories under Settings to see them every time.
 
+## Keys
+
+Point at a line or a conversation and press C to comment or A to ask the agent. Cmd+Enter saves a comment, Enter asks, and Esc
+cancels. Tab moves between buttons. With Reduce Motion on in macOS when breview starts, nothing slides or pulses.
+
 ## Tabs
 
 Each pull request you open gets a tab. Click it, or use Cmd+1 to Cmd+9, Ctrl+Tab and Ctrl+Shift+Tab. A tab keeps your place in
 the diff and the comment you are typing.
 
-"Review with agent" runs per pull request, so several can be reviewed at once while you read another. The tab and the list show
+"Start review" runs per pull request, so several can be reviewed at once while you read another. The tab and the list show
 which ones are running, and a green tick marks one that finished while you were elsewhere. Closing a tab does not stop its
 review. All reviews together run at most six agents at a time. Tabs are not reopened after you quit.
 
@@ -42,6 +47,7 @@ review. All reviews together run at most six agents at a time. Tabs are not reop
 Everything is optional. "Settings" at the top left has a page for all repositories and one for each repository, whose own values
 win. "Use default" removes a repository's own value. The file is `~/.config/breview/config.json`.
 
+- Appearance: dark or light theme.
 - Notes: save them or not, show them in the diff, include ones from other pull requests, share them with your team.
 - Agent: what happens after a review, skills to follow, model, reuse saved answers, index the code.
 - Reviewing: ask before posting, fold viewed files, ticket pattern.
@@ -52,7 +58,7 @@ With saving off, new notes and answers are removed the next time the app starts.
 
 Off until you turn on "Share notes with your team" for a repository, or run `breview init` inside it.
 
-File summaries and findings from "Review with agent" are pushed after each review and fetched when you open a pull request.
+File summaries and findings from "Start review" are pushed after each review and fetched when you open a pull request.
 Teammates' notes are labelled with their name. Your questions, answers and unsent drafts are never shared.
 
 They live on `refs/blood-review/notes`, which is not a branch, so there are no pull requests, merges or CI runs. Sharing
@@ -67,7 +73,7 @@ Answers are saved per line and reused while the code is unchanged. Blue line num
 
 ## Notes in the diff
 
-"Review with agent" describes each changed file and pins notes to lines. After a push it only reviews files that changed.
+"Start review" describes each changed file and pins notes to lines. After a push it only reviews files that changed.
 Lock files are skipped, and the status line says so. Generated files and snapshots are reviewed last.
 
 Notes, your saved answers and GitHub comments sit in one conversation under the lines they are about. Long ones

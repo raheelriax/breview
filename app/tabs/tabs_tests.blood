@@ -59,18 +59,18 @@ test "reviews of two pull requests run side by side" {
     s.loading = false
     press(mut s, Msg.Review)
     press(mut s, Msg.OpenPr { pr: 1 })
-    assert !reviewing(s) && header_status(s) == ""
+    assert !reviewing(s) && agent_status(s).1 == ""
     s.lines = [s.parked[0].lines[0].clone()]
     press(mut s, Msg.Review)
     assert s.jobs.len() == 2 && s.jobs[0].running && s.jobs[1].running
     press(mut s, Msg.StopReview)
     assert s.jobs[0].running && !s.jobs[1].running && s.jobs[1].stop
     review_event(mut s, 0, "{\"type\": \"status\", \"text\": \"Reviewing 2 files\"}")?
-    assert header_status(s) == "Review stopped"
+    assert agent_status(s).1 == "Review stopped"
     end_review(mut s, 0)
-    assert tab_state(s, s.marks[0]).0 == "checkmark.circle"
+    assert tab_state(s, s.marks[0]).0 == ICON_DONE
     press(mut s, Msg.OpenTab { at: 0 })
-    assert header_status(s) == "Reviewing 2 files" && tab_state(s, s.marks[0]).0 == "arrow.triangle.pull"
+    assert agent_status(s).1 == "Reviewing 2 files" && tab_state(s, s.marks[0]).0 == ICON_PR_OPEN
 }
 
 test "tabs open by click and by keyboard, and the cross closes one" {
@@ -81,7 +81,7 @@ test "tabs open by click and by keyboard, and the cross closes one" {
     w.prefer(.Instant)
     let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    let left = side_width(s.width) + 6.0
+    let left = side_width(s) + SPACE_8
     w.input_with(mut s, .Down { x: left + 60.0, y: TABS / 2.0 }, draw, routed)
     w.input_with(mut s, .Up { x: left + 60.0, y: TABS / 2.0 }, draw, routed)
     assert tab_names(s) == "[1] 2 "

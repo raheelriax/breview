@@ -1,6 +1,8 @@
 namespace breview
 
 fn has_talk(s: State, line: u64) -> bool { line + 1 < s.lines.len() && s.lines[line + 1].kind == Kind.Author }
+fn is_fresh(s: State, line: u64) -> bool { if s.fresh is .Some(held) { line >= held.0 && line <= held.1 } else { false } }
+
 fn composing(s: State, line: u64) -> bool { if s.picked is .Some(held) { held.1 == line } else { false } }
 
 // Annotations under one line, file summaries first.
@@ -64,7 +66,7 @@ fn weave(mut s: State) {
     }
     let view = s.diff_list.view
     let count = slots.len()
-    let list = ui.VList.from(MAX_ROWS, 0, heights, Vec.filled<bool>(count, false), 800.0, DIFF_ROW * 10.0)
+    let list = ui.VList.from(MAX_ROWS, 0, heights, Vec.filled<bool>(count, false), LIST_START, DIFF_ROW * WHEEL_ROWS)
     list.view = view
     s.slots = move slots
     s.slot_of = move slot_of
@@ -83,6 +85,7 @@ fn show(mut s: State, from: u64, to: u64) {
     stop_editing(mut s)
     s.panel = false
     s.picked = .Some((from, to))
+    s.fresh = .Some((to, to))
     let f = file_at(s, to)
     if f < s.folded.len() { s.folded[f] = false }
     weave(mut s)

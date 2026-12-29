@@ -1,0 +1,10 @@
+namespace breview
+
+test "choosing a theme in Settings recolours the app at once, and an unknown one falls back to the first" {
+    let s = new_state()
+    assert s.theme.canvas == dark().canvas && theme_named("gone").canvas == dark().canvas
+    change_event(mut s, "{\"type\": \"settings\", \"repo\": \"\", \"repos\": [], \"items\": [{\"key\": \"theme\", \"section\": \"Appearance\", \"label\": \"Theme\", \"about\": \"\", \"value\": \"light\", \"own\": true, \"options\": []}]}")?
+    assert s.theme.canvas == light().canvas && s.items[0].options.len() == themes().len()
+    change_event(mut s, "{\"type\": \"settings\", \"repo\": \"a/b\", \"repos\": [], \"items\": []}")?
+    assert s.theme.canvas == light().canvas
+}

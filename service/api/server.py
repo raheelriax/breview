@@ -1,5 +1,5 @@
 """Local service. Every request is a POST that streams NDJSON events. Run: python main.py PORT_FILE [FOLDER [OWNER/REPO#NUMBER]]"""
-import hmac, json, os, secrets, select, socket, sys
+import hmac, json, os, secrets, select, socket, subprocess, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from agents import sdk
@@ -41,6 +41,11 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def motion():
+    asked = subprocess.run(["defaults", "read", "com.apple.universalaccess", "reduceMotion"], capture_output=True, text=True)
+    return "still" if asked.stdout.strip() == "1" else "full"
+
+
 def main():
     settings.CACHE.mkdir(parents=True, exist_ok=True)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -49,5 +54,5 @@ def main():
     store.forget_unsaved()
     server.service = Service(store, settings.CACHE, settings.CONFIG, *sys.argv[2:4])
     with os.fdopen(os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
-        out.write(f"{server.server_port}\n{server.token}\n")
+        out.write(f"{server.server_port}\n{server.token}\n{settings.read(settings.CONFIG).get('defaults', {}).get('theme', settings.BY_KEY['theme']['default'])}\n{motion()}\n")
     server.serve_forever()

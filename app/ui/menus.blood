@@ -1,0 +1,69 @@
+namespace breview
+
+fn menu_row(mut v: ui.View<Msg>, t: Theme, key: str, label: str, on: bool, move msg: Msg) {
+    let ink = v.style(words(.Body, t.text))
+    let st = v.style(row_look(t).with_hover_bg(rgb(t.control)))
+    v.row(key, ui.Box { h: .Fixed { pt: MENU_ROW }, gap: SPACE_8, align: .Center, style: st, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+        v.on_click(move msg)
+        v.text_box("l", label, .Fill, .Fixed { pt: LINE_BODY }, ink)
+        if on { icon(mut v, "c", ICON_CHECK, GLYPH_BADGE, t.accent) }
+    }
+}
+
+fn menu_head(mut v: ui.View<Msg>, t: Theme, key: str, label: str) {
+    let st = v.style(words(.CaptionStrong, t.muted))
+    v.row(key, ui.Box { h: .Fixed { pt: MENU_ROW }, align: .Center, pad: ui.Insets { left: SPACE_8 } }) { mut v => v.text("l", label, st) }
+}
+
+fn group_title(g: Group) -> str {
+    match g { Group.Repo => "Repository", Group.Author => "Author", Group.Ticket => "Ticket", Group.Custom => "Custom group", Group.None => "None" }
+}
+
+fn draw_grouping(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let dim = v.style(words(.Body, t.muted))
+    let ink = v.style(words(.Body, t.text))
+    let st = v.style(fill(t.surface).with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS))
+    v.row("grouping", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_4, align: .Center, style: st, pad: ui.Insets { left: SPACE_10, right: SPACE_10 } }) { mut v =>
+        v.on_click(Msg.OpenMenu { menu: .Grouping })
+        v.text("by", "Group by", dim)
+        v.text_box("what", "${group_title(s.group)}, then ${group_title(s.then)}", .Fill, .Fixed { pt: LINE_BODY }, ink)
+        icon(mut v, "i", ICON_FOLD_OPEN, GLYPH_BADGE, t.muted)
+    }
+    v.row("under", ui.Box { h: .Fixed { pt: SPACE_8 } }) { _v => }
+}
+
+fn draw_group_menu(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let box = v.style(arriving(floating(t), menu_motion()))
+    let first: Vec<Group> = [.Repo, .Author, .Ticket, .Custom]
+    let second: Vec<Group> = [.None, .Repo, .Author, .Ticket]
+    v.col("menu", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: SPACE_8, top: LIST_BAR + CONTROL + SPACE_4 } }) { mut v =>
+        v.col("box", ui.Box { w: .Fixed { pt: MENU_WIDTH }, style: box, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+            v.on_click(Msg.Stay)
+            menu_head(mut v, t, "by", "Group by")
+            for g in first { menu_row(mut v, t, "by-${group_name(g)}", group_title(g), s.group == g, Msg.GroupBy { group: g }) }
+            menu_head(mut v, t, "then", "Then by")
+            for g in second { menu_row(mut v, t, "then-${group_name(g)}", group_title(g), s.then == g, Msg.ThenBy { group: g }) }
+        }
+    }
+}
+
+fn draw_name_menu(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let box = v.style(arriving(floating(t), menu_motion()))
+    let field = v.style(words(.Body, if s.name.value.is_empty() { t.muted } else { t.text }).with_bg(rgb(t.canvas)).with_border(EDGE, rgb(t.accent)).with_radius(RADIUS).with_pad_xy(SPACE_8, SPACE_4))
+    let names: Vec<str> = []
+    for p in s.prs { if !p.custom.is_empty() && !names.contains(p.custom) && names.len() < MENU_NAMES { names.push(p.custom.clone()) } }
+    let now = if pr_at(s, s.repo, s.number) is .Some(i) { s.prs[i].custom.clone() } else { "" }
+    v.row("menu", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: HEADER_TOOLS - MENU_WIDTH, top: HEADER - SPACE_12 } }) { mut v =>
+        v.col("box", ui.Box { w: .Fixed { pt: MENU_WIDTH }, style: box, gap: SPACE_2, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+            v.on_click(Msg.Stay)
+            v.text_field("name", "Name a group", s.name, ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL }, style: field }) { move change => Msg.Naming(move change) }
+            v.on_key(.Enter, ui.Mods {}, Msg.SaveName)
+            v.on_key(.Escape, ui.Mods {}, Msg.CloseMenus)
+            for n in names { menu_row(mut v, t, "n-$n", n, n == now, Msg.PickName { name: n.clone() }) }
+            menu_row(mut v, t, "none", "No custom group", now.is_empty(), Msg.PickName { name: "" })
+        }
+    }
+}

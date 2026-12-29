@@ -8,6 +8,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
         s.scope = move e.repo
         s.scopes = move e.repos
         s.items = move e.items
+        for i in mut s.items { if i.key == THEME_SETTING { i.options = theme_choices(); s.theme = theme_named(i.value) } }
         s.typed = []
         for i in s.items { let f = ui.TextField {}; f.set(i.value); s.typed.push(move f) }
         s.notice = ""
@@ -24,6 +25,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
     }
     if line.starts_with("{\"type\": \"done\"") { return }
     let e = std.json.decode<TextEvent>(line)?
+    if e.r#type == "posted" { s.panel = false }
     s.notice = move e.text
 }
 
@@ -67,13 +69,26 @@ fn select(mut s: State, i: u64) {
     s.pr_status = "Fetching changes"
     s.want_open = true
     s.loading = true
+    s.slow = false
+    s.fresh = .None
     fit(mut s)
 }
 
 fn regroup(mut s: State) {
     s.nav_list = empty_list(PR_ROW)
     rebuild_nav(mut s)
-    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then) }) })
+    keep_prefs(mut s)
+}
+
+fn keep_prefs(mut s: State) {
+    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree }) })
+}
+
+fn save_name(mut s: State) {
+    for p in mut s.prs { if p.number == s.number && p.repo == s.repo { p.custom = s.name.value.trim().clone() } }
+    s.outbox.push(Post { path: "/custom", body: std.json.encode(CustomRequest { repo: s.repo.clone(), number: s.number, name: s.name.value.clone() }) })
+    s.menu = .Closed
+    rebuild_nav(mut s)
 }
 
 fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
@@ -82,19 +97,25 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             Pane.Prs => { let _ = s.nav_list.scroll_by(dy) },
             Pane.Files => { let _ = s.files_list.scroll_by(dy) },
             Pane.Diff => {
+                s.fresh = .None
                 let _ = s.diff_list.scroll_by(dy)
-                let moved = s.shift.to_f64() + dx.to_f64() / 7.0
-                s.shift = std.num.clamp(moved, 0.0, 400.0).to_u64()
+                let moved = s.shift.to_f64() + dx.to_f64() / WHEEL_CELL
+                s.shift = std.num.clamp(moved, 0.0, SHIFT_MAX).to_u64()
             },
         },
-        Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; s.height = h; fit(mut s); if wide { weave(mut s) } },
-        Msg.OpenPr { pr } => open_pr(mut s, pr),
+        Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; if !narrow(s) { s.drawer = false }; s.height = h; fit(mut s); if wide { weave(mut s) } },
+        Msg.OpenPr { pr } => { s.drawer = false; open_pr(mut s, pr) },
         Msg.OpenTab { at } => { if pr_at(s, s.marks[at].repo, s.marks[at].number) is .Some(i) { open_pr(mut s, i) } },
         Msg.CloseTab { at } => close_tab(mut s, at),
         Msg.StepTab { by } => step_tab(mut s, by),
         Msg.GoTo { file } => { let row = s.files[file].row; if row < s.slot_of.len() { let _ = s.diff_list.scroll_to(s.tops[s.slot_of[row]]) } },
-        Msg.Fold { file } => { s.folded[file] = !s.folded[file]; weave(mut s) },
-        Msg.Expand { line } => { if !s.opened.contains(line) { s.opened.push(line) }; weave(mut s) },
+        Msg.Fold { file } => {
+            s.folded[file] = !s.folded[file]
+            let end = if file + 1 < s.files.len() { s.files[file + 1].row } else { s.lines.len() }
+            s.fresh = if s.folded[file] { .None } else { .Some((s.files[file].row + 1, end)) }
+            weave(mut s)
+        },
+        Msg.Expand { line } => { if !s.opened.contains(line) { s.opened.push(line) }; s.fresh = .Some((line, line)); weave(mut s) },
         Msg.Viewed { file } => {
             s.files[file].viewed = !s.files[file].viewed
             s.folded[file] = s.files[file].viewed && s.folds
@@ -105,13 +126,15 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.GroupBy { group } => { s.group = group; regroup(mut s) },
         Msg.ThenBy { group } => { s.then = group; regroup(mut s) },
         Msg.Pick { row, extend } => { pick(mut s, row, extend); focus_box(s, mut cmds) },
-        Msg.Reply { line } => {
+        Msg.Reply { line, to } => {
+            s.tab = to
             let from = line
             for i in pinned(s, line) { from = std.num.min(from, s.spots[i].from) }
             show(mut s, from, line)
             focus_box(s, mut cmds)
         },
         Msg.Edit { which, change } => {
+            if s.leaving { s.leaving = false; s.notice = "" }
             if which == Which.Comment { edit_box(mut s.box, change) } else { edit_box(mut s.summary, change); s.confirm = false }
             if which == Which.Comment { settle(mut s) }
         },
@@ -123,7 +146,12 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Naming(change) => { let _ = s.name.apply_change(change) },
         Msg.AskAgain { question } => ask(mut s, question, true),
         Msg.Stop => { s.busy = false; s.want_stop = true },
-        Msg.Close => close_dock(mut s),
+        Msg.Close => { if s.leaving { s.notice = "" }; s.leaving = false; close_dock(mut s) },
+        Msg.Leave => {
+            if s.leaving || value_of(s.box).trim().is_empty() { return update(mut s, Msg.Close, mut cmds) }
+            s.leaving = true
+            s.notice = "Press esc again to discard this text"
+        },
         Msg.OpenNote { answer } => { let at = s.spots[answer]; show(mut s, at.from, at.to); focus_box(s, mut cmds) },
         Msg.ToggleNotes => { s.notes_on = !s.notes_on; weave(mut s) },
         Msg.Review => start_review(mut s),
@@ -155,14 +183,19 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.notice = ""
             if s.settings { let at = s.repo.clone(); setting(mut s, "show", at, "", "") }
         },
-        Msg.Scope { repo } => setting(mut s, "show", repo, "", ""),
+        Msg.Scope { repo } => { s.dropping = ""; s.notice = ""; setting(mut s, "show", repo, "", "") },
         Msg.Set { item, value } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "set", at, key, value) },
         Msg.Default { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "reset", at, key, "") },
         Msg.Typing { item, change } => { let _ = s.typed[item].apply_change(change) },
         Msg.SaveText { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); let text = s.typed[item].value.clone(); setting(mut s, "set", at, key, text) },
         Msg.RepoName(change) => { let _ = s.new_repo.apply_change(change) },
-        Msg.AddRepo => { let name = s.new_repo.value.trim().clone(); if !name.is_empty() { s.new_repo.set(""); setting(mut s, "add", "", "", name) } },
-        Msg.RemoveRepo => { let at = s.scope.clone(); setting(mut s, "remove", at, "", "") },
+        Msg.AddRepo => { let name = s.new_repo.value.trim().clone(); if !name.is_empty() { s.adding = false; s.new_repo.set(""); setting(mut s, "add", "", "", name) } },
+        Msg.RemoveRepo { repo } => {
+            if s.dropping != repo { s.dropping = repo; s.notice = "Removes the repository and its settings from breview. Saved notes stay on this Mac."; return }
+            s.dropping = ""
+            setting(mut s, "remove", repo, "", "")
+        },
+        Msg.NameRepo { on } => { s.adding = on; s.dropping = ""; s.new_repo.set("") },
         Msg.Guide => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "show", "", 0) },
         Msg.CheckSteps => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "show", "", 0) },
         Msg.ChooseAgent { name } => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "choose", name, 0) },
@@ -177,11 +210,32 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         },
         Msg.StopReview => stop_review(mut s),
         Msg.SaveName => {
-            for p in mut s.prs { if p.number == s.number && p.repo == s.repo { p.custom = s.name.value.trim().clone() } }
-            s.outbox.push(Post { path: "/custom", body: std.json.encode(CustomRequest { repo: s.repo.clone(), number: s.number, name: s.name.value.clone() }) })
-            rebuild_nav(mut s)
+            save_name(mut s)
             cmds.focus(ui.Id.none())
         },
+        Msg.OpenMenu { menu } => {
+            s.menu = if s.menu == menu { .Closed } else { menu }
+            if s.menu == Menu.Named { cmds.focus(ui.key("root").child("menu").child("box").child("name")) }
+        },
+        Msg.Stay => {},
+        Msg.Beat => s.beat = !s.beat,
+        Msg.Slow => s.slow = true,
+        Msg.Calm => s.confirm = false,
+        Msg.CloseMenus => { s.menu = .Closed; s.drawer = false },
+        Msg.ToggleList => {
+            s.menu = .Closed
+            if narrow(s) { s.drawer = !s.drawer } else { s.hide_list = !s.hide_list; keep_prefs(mut s); relay(mut s) }
+        },
+        Msg.ToggleTree => { s.hide_tree = !s.hide_tree; keep_prefs(mut s); relay(mut s) },
+        Msg.FoldGroup { label } => {
+            let kept: Vec<str> = []
+            let was = s.shut.contains(label)
+            for l in s.shut { if l != label { kept.push(l.clone()) } }
+            if !was { kept.push(label.clone()) }
+            s.shut = move kept
+            rebuild_nav(mut s)
+        },
+        Msg.PickName { name } => { s.name.set(name); save_name(mut s) },
         Msg.Refresh => { s.want_list = true; s.list_status = "Refreshing" },
     }
 }
