@@ -1,10 +1,12 @@
 #!/bin/bash
 # Usage: breview [OWNER/REPO#NUMBER], or "breview init" inside a repository to share its notes
+# "breview install" adds it to the Applications folder, so Spotlight can open it
 # Shows the repositories added in Settings, plus the one in the current folder
 set -euo pipefail
 here=$(cd "$(dirname "$(realpath "$0")")" && pwd)
 export PATH="$HOME/.blood/bin:$PATH"
 python="$here/service/.venv/bin/python"
+if [ "${1:-}" = install ]; then exec "$here/install.sh"; fi
 command -v blood >/dev/null || { echo "breview is written in Blood. Install it first: curl -fsSL https://blood-lang.org/install.sh | sh" >&2; exit 1; }
 if ! cmp -s "$here/service/requirements.txt" "$here/service/.venv/installed"; then
   echo "Setting up breview, this takes a minute the first time"
@@ -20,7 +22,7 @@ if ! cmp -s "$here/service/requirements.txt" "$here/service/.venv/installed"; th
   cd "$OLDPWD"
 fi
 if [ "${1:-}" = init ]; then shift; exec "$python" "$here/service/main.py" init "$PWD" "$@"; fi
-bundle="$here/build/breview.app/Contents"
+bundle="$here/build.noindex/breview.app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources"
 cp "$here/assets/Info.plist" "$bundle/"
 cp "$here/assets/breview.icns" "$bundle/Resources/"

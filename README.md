@@ -19,6 +19,13 @@ Then start it. No setup is needed for a repository: the one in the current folde
     breview
     breview OWNER/REPO#NUMBER
 
+To open it from Spotlight, run this once, then press Cmd+Space and type breview:
+
+    breview install
+
+Run it again if you move this folder, or if breview can no longer find a tool you reinstalled. Opened this way, it shows
+the repositories added in Settings.
+
 Add other repositories under Settings to see them every time.
 
 ## Settings
