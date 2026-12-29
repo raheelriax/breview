@@ -1,5 +1,5 @@
 """Reviews by the agent."""
-import asyncio, hashlib, subprocess, threading, time
+import asyncio, hashlib, json, subprocess, threading, time
 
 from agents import cli, review, sdk
 from config import commands, settings
@@ -12,10 +12,15 @@ RULES = "Report each note as soon as you find it, with file, line and type. Do n
 
 class Reviews:
     def values(self, repo, number) -> dict:
-        """What {link} and the others stand for. With no number, an example."""
+        """What {link} and the others stand for. With no number, an example. The author of a pull request picks its title and
+        branches, so the prompt only points to them and the agent gets the text itself as data."""
         pr = next((p for p in self.store.prs() if p["repo"] == repo["name"] and p["number"] == number), {})
         return {"link": pr.get("url") or f"https://github.com/{repo['name']}/pull/{number or 123}", "number": number or 123,
-                "title": pr.get("title", "Title of the pull request"), "branch": pr.get("branch", "feature"), "base": pr.get("base", "main")}
+                **{key: f"({key} in the pull request data)" for key in ("title", "branch", "base")}}
+
+    def about(self, repo, number) -> str:
+        pr = next((p for p in self.store.prs() if p["repo"] == repo["name"] and p["number"] == number), {})
+        return json.dumps({key: str(pr.get(key, ""))[:300] for key in ("title", "branch", "base")}, ensure_ascii=False)
 
     def default_prompt(self) -> str:
         return settings.read(self.config).get("defaults", {}).get("prompt", "")
@@ -29,7 +34,7 @@ class Reviews:
         used = text.strip() or self.default_prompt()
         name, where = commands.check(used, repo.get("path"))
         emit({"type": "prompt", "repo": args["repo"], "number": number, "fresh": args["text"] is None, "text": text, "saved": repo["prompt"], "own": bool(entry.get("prompt", "").strip()),
-              "command": name, "place": where, "first": commands.fill(used, self.values(repo, number)), "rules": RULES})
+              "command": name, "place": where, "first": commands.fill(used, self.values(repo, number)) + (f"\n\nPull request data:\n{self.about(repo, number)}" if number else ""), "rules": RULES})
 
     def review(self, args, emit):
         repo, number = self.repos[args["repo"]], int(args["number"])
@@ -56,7 +61,7 @@ class Reviews:
         root, indexed = self.workspaces.prepare(clone, name, number, emit, cli.indexable(repo))
         emit({"type": "started", "text": f"Reviewing {len(todo)} files"})
         known = [a for a in self.notes(repo, number, tree, head, {f["path"] for f in todo}) if not (a["source"] and a["outdated"])]
-        title = next((p["title"] for p in self.store.prs() if (p["repo"], p["number"]) == (name, number)), "")
+        title = self.about(repo, number)
         names, _ = client.changes(clone, number, [])
         shown, began = 0.0, time.time()
 

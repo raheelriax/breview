@@ -20,7 +20,7 @@ ALL = (
     setting("other_prs", "Notes", "Notes from other pull requests", "Current leaves out file summaries written before the file changed.", "current",
             (("all", "All"), ("current", "Current"), ("none", "None"))),
     setting("share", "Notes", "Share notes with your team", "Pushes review notes to a hidden ref in this repository and shows your teammates' notes. Needs saved notes. Turning it off does not remove what was already shared.", False, repo_only=True),
-    setting("auto_review", "Agent", "Start an agent review when a tab opens", "Ask shows the prompt first. On starts at once with the saved prompt, but asks when findings are posted without a check. A pull request that was already reviewed is left alone.", "off",
+    setting("auto_review", "Agent", "Start an agent review when a tab opens", "Ask shows the prompt first. On starts at once with the saved prompt, but asks when findings are posted or shared without a check. A pull request that was already reviewed is left alone.", "off",
             (("off", "Off"), ("ask", "Ask"), ("on", "On"))),
     setting("after_review", "Agent", "After an agent review", "Notes only, a draft for you to check, or posted to GitHub as comments that nobody has checked.", "draft",
             (("notes", "Notes only"), ("draft", "Draft"), ("post", "Post"))),

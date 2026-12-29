@@ -2,6 +2,7 @@
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
+from config import settings
 from github import client, diff
 from notes import share
 
@@ -77,7 +78,7 @@ class Pulls:
         """Whether opening this pull request starts an agent review. Findings that post themselves are never started unasked."""
         if pr["state"].lower() != "open" or self.store.reviewed(repo["name"], pr["number"]):
             return "off"
-        return "ask" if repo["auto_review"] == "on" and repo["after_review"] == "post" else repo["auto_review"]
+        return "ask" if repo["auto_review"] == "on" and settings.unattended(repo) else repo["auto_review"]
 
     def set_custom(self, args, _emit):
         self.store.set_custom(args["repo"], int(args["number"]), str(args["name"])[:60])
