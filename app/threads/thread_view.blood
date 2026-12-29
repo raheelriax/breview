@@ -150,9 +150,10 @@ fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow, soft: bool) {
     let bar = v.style(fill(t.border))
     let mono = v.style(words(.CodeBlock, t.text))
     let heavy = v.style(words(.CodeStrong, t.text))
+    let hang = if r.under.is_empty() { 0.0 } else { v.measure_text(r.under, font_of(.Body)) }
     let base = if r.block { fill(t.control) } else { ui.Style.plain() }
     let look = v.style(if soft { arriving(base, swap_motion()) } else { base })
-    v.row(key, ui.Box { h: .Fixed { pt: CARD_ROW }, align: .Center, style: look, pad: ui.Insets { left: if r.block { SPACE_10 } else { r.hang } } }) { mut v =>
+    v.row(key, ui.Box { h: .Fixed { pt: CARD_ROW }, align: .Center, style: look, pad: ui.Insets { left: if r.block { SPACE_10 } else { hang } } }) { mut v =>
         if r.quote { v.row("bar", ui.Box { w: .Fixed { pt: SPACE_12 }, h: .Fill }) { mut v => v.row("line", ui.Box { w: .Fixed { pt: SPACE_2 }, h: .Fill, style: bar }) { _v => } } }
         for k in 0..r.spans.len() {
             let x = r.spans[k]

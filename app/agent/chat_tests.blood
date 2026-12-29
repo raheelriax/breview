@@ -72,3 +72,9 @@ test "the chat comes first until there are notes, or the user picks a view" {
     weave(mut s)
     assert s.agent_view == AgentView.Chat
 }
+
+test "a full stop stays with the code before it" {
+    for room in 60..200 {
+        for r in markdown("- See `retry.ts:44`.", room.to_f32()) { assert r.spans.is_empty() || r.spans[0].t != "." }
+    }
+}
