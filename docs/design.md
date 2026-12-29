@@ -124,7 +124,7 @@ its thread, and a follow-up carries the whole thread.
 ## Look
 
 - The layout, colours and wording follow GitHub's pull request page. All colours come from one `Theme` value, so a new theme is a
-  new function in `app/ui/theme.blood`.
+  new function in `app/theme/`.
 - A conversation is one row of the diff list. `thread_height` must match what `draw_thread` draws, because the list places rows by
   the heights it is given.
 - Blood has no multi-line editor for this kind of window, so the comment box is plain lines around one live text field.
