@@ -12,7 +12,7 @@ NAME = re.compile(r"notes/(\d{1,9})/([A-Za-z0-9][A-Za-z0-9-]{0,38})\.json")
 KINDS, SIDES = ("about", "explain", "concern", "bug"), ("new", "old", "file")
 LIMIT, TRIES = 2_000_000, 4
 AUTH = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
-README = "Agent review notes shared by breview. The app writes these files; each person has one per pull request.\n"
+README = "Agent review notes shared by BReview. The app writes these files; each person has one per pull request.\n"
 LOCK = threading.Lock()
 
 

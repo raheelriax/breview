@@ -1,4 +1,4 @@
-# breview: design
+# BReview: design
 
 Desktop app for reviewing GitHub pull requests with an agent beside the diff. Tag the agent on a
 file, line or range, ask what the code does, and get an answer based on the whole repository.
@@ -187,3 +187,13 @@ fallback if cross-repo tracing becomes important.
 ## Next
 
 More themes, and hosts other than GitHub.
+
+## Releasing
+
+1. Raise the version in `assets/Info.plist` and `app/package.blood`, and merge that.
+2. On `main`, run `./release.sh`. It packs the last commit into `build.noindex/release`: the archive and `breview.rb`.
+3. `gh release create vVERSION build.noindex/release/breview-VERSION-arm64.tar.gz --generate-notes`
+4. Copy `breview.rb` to `Formula/` in `raheelriax/homebrew-tap` and push it.
+
+The app is not signed with an Apple developer certificate. That is why it is a formula and not a cask: macOS blocks unsigned
+apps from casks, but not files that a formula installs.

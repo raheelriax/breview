@@ -51,11 +51,11 @@ def steps(name: str, model: str) -> list[dict]:
     choose = lambda about, command, check: step("Choose the model", about, command, check, LINKS[name])
     agents = {
         "claude": [
-            step("Install Claude Code", "breview uses it to talk to Claude.", "curl -fsSL https://claude.ai/install.sh | bash", installed("claude"), LINKS["claude"]),
+            step("Install Claude Code", "BReview uses it to talk to Claude.", "curl -fsSL https://claude.ai/install.sh | bash", installed("claude"), LINKS["claude"]),
             step("Sign in to Claude", "Opens your browser. Use the account that has your Pro, Max, Team or Enterprise plan.", "claude auth login", signed_in),
         ],
         "codex": [
-            step("Install Codex", "OpenAI's coding agent. breview runs it in its read-only sandbox.", "npm install -g @openai/codex", installed("codex"), LINKS["codex"]),
+            step("Install Codex", "OpenAI's coding agent. BReview runs it in its read-only sandbox.", "npm install -g @openai/codex", installed("codex"), LINKS["codex"]),
             step("Sign in to ChatGPT", "Opens your browser. Choose Sign in with ChatGPT to use your plan.", "codex login", lambda: ran("codex", "login", "status") is not None),
         ],
         "opencode": [
@@ -73,8 +73,8 @@ def steps(name: str, model: str) -> list[dict]:
     }
     index = [step("Install codegraph", "Optional. Helps the agent find what calls a piece of code.", "npm install -g @colbymchenry/codegraph", installed("codegraph"), optional=True)]
     return [
-        step("Install the GitHub CLI", "breview reads and posts reviews through it.", "brew install gh", installed("gh"), "https://cli.github.com"),
-        step("Sign in to GitHub", "Opens your browser. breview never sees your password.", "gh auth login", lambda: ran("gh", "auth", "token") is not None),
+        step("Install the GitHub CLI", "BReview reads and posts reviews through it.", "brew install gh", installed("gh"), "https://cli.github.com"),
+        step("Sign in to GitHub", "Opens your browser. BReview never sees your password.", "gh auth login", lambda: ran("gh", "auth", "token") is not None),
         *agents[name], *(index if name in ("claude", "ollama") else []),
     ]
 

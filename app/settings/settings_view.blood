@@ -50,7 +50,7 @@ fn scope_row(s: State, mut v: ui.View<Msg>, key: str, label: str, repo: str) {
         v.on_click(Msg.Scope { repo: repo.clone() })
         v.text_box("n", label, .Fill, .Fixed { pt: LINE_BODY }, ink)
         if !repo.is_empty() {
-            icon_button(mut v, t, "drop", ICON_TRASH, "Remove from breview", Msg.RemoveRepo { repo: repo.clone() })
+            icon_button(mut v, t, "drop", ICON_TRASH, "Remove from BReview", Msg.RemoveRepo { repo: repo.clone() })
         }
     }
 }

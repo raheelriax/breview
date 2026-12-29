@@ -157,7 +157,7 @@ fn draw_appearance(s: State, mut v: ui.View<Msg>) {
     v.scroll("looks", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: SPACE_32, bottom: SPACE_32 } }) { mut v =>
         if !s.picking.is_empty() { v.on_click(Msg.CloseMenus) }
         v.text("t", "Appearance", v.style(words(.PageTitle, t.text)))
-        v.text("about", "How breview looks on this Mac.", v.style(words(.Body, t.muted)))
+        v.text("about", "How BReview looks on this Mac.", v.style(words(.Body, t.muted)))
         for i in 0..s.items.len() {
             if s.items[i].key == "theme" {
                 v.row("s$i", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", "Colours", head) }
@@ -165,7 +165,7 @@ fn draw_appearance(s: State, mut v: ui.View<Msg>) {
             }
         }
         v.row("s", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", "Pictures", head) }
-        draw_picture_row(s, mut v, "me", "My picture", "Shown beside your comments in breview only. GitHub keeps your GitHub picture.")
+        draw_picture_row(s, mut v, "me", "My picture", "Shown beside your comments in BReview only. GitHub keeps your GitHub picture.")
         draw_picture_row(s, mut v, "agent", "Agent picture", "Shown beside everything the agent writes. Only you see your choice.")
         v.row("p", ui.Box { pad: ui.Insets { top: SPACE_32, bottom: SPACE_8 } }) { mut v => v.text("t", "Preview", v.style(words(.BodyStrong, t.muted))) }
         draw_sample(s, mut v)

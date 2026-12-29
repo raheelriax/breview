@@ -1,4 +1,4 @@
-# Setting up breview
+# Setting up BReview
 
 The app shows these steps the first time it opens and checks each one for you. To see them again, open Settings and
 press Setup guide.
@@ -8,7 +8,7 @@ press Setup guide.
     brew install gh
     gh auth login
 
-breview reads and posts reviews through the GitHub CLI. It never sees your password.
+BReview reads and posts reviews through the GitHub CLI. It never sees your password.
 
 ## 2. One agent
 

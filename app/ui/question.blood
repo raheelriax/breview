@@ -46,7 +46,7 @@ fn wording(s: State) -> Wording {
             if n == 0 { return Wording { title: "Quit and stop the answer?", about: "The agent is still writing. Your pending comments are kept.", yes: "Quit and stop", no: "Keep waiting" } }
             Wording { title: "Quit and stop ${counted(n, "review")}?", about: "${if n == 1 { "This review is" } else { "These reviews are" }} still running. Notes already written and your pending comments are kept.", yes: "Quit and stop", no: "Keep reviewing" }
         },
-        Question.RemoveRepo { repo } => Wording { title: "Remove $repo?", about: "Its pull requests and settings leave breview. Nothing changes on GitHub.", yes: "Remove", no: "Keep it" },
+        Question.RemoveRepo { repo } => Wording { title: "Remove $repo?", about: "Its pull requests and settings leave BReview. Nothing changes on GitHub.", yes: "Remove", no: "Keep it" },
         Question.DropPrompt { .. } => Wording { title: "Delete this repository’s prompt?", about: "${s.scope} goes back to the default prompt. The text cannot be brought back.", yes: "Use default", no: "Keep my prompt" },
         Question.Discard => Wording { title: "Discard this comment?", about: "The text has not been saved.", yes: "Discard", no: "Keep writing" },
         Question.ClearChat => Wording { title: "Clear this chat?", about: "Its questions and answers are deleted from this Mac. Notes and comments stay.", yes: "Clear chat", no: "Keep it" },

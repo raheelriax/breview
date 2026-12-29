@@ -90,7 +90,7 @@ fn draw_guide(s: State, mut v: ui.View<Msg>) {
     for x in s.steps { if x.state == "todo" { left += 1 } }
     v.col("guide", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         v.scroll("steps", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: PAGE_TOP, bottom: SPACE_32 } }) { mut v =>
-            v.text("t", if s.settings { "Setup guide" } else { "Set up breview" }, title)
+            v.text("t", if s.settings { "Setup guide" } else { "Set up BReview" }, title)
             v.text("about", if !s.notice.is_empty() { s.notice.clone() } else if left == 0 { "Everything is ready." } else { "Choose an agent, then finish the steps." }, dim)
             draw_agents(s, mut v)
             for i in 0..s.steps.len() { draw_step(s, mut v, i) }
@@ -100,7 +100,7 @@ fn draw_guide(s: State, mut v: ui.View<Msg>) {
                 if s.settings { return }
                 if left == 0 { primary(mut v, t, "close", "Start reviewing", Msg.CloseGuide) } else { idle_button(mut v, t, "close", "Start reviewing", .Hug) }
             }
-            v.row("using", ui.Box { pad: ui.Insets { bottom: SPACE_10 } }) { mut v => v.text("t", "Using breview", head) }
+            v.row("using", ui.Box { pad: ui.Insets { bottom: SPACE_10 } }) { mut v => v.text("t", "Using BReview", head) }
             draw_tips(mut v, t)
         }
     }

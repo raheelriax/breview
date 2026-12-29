@@ -2,7 +2,7 @@
 
 <img src="assets/logo.png" alt="" width="112">
 
-# breview
+# BReview
 
 **Your review and the agent's, side by side in one diff.**
 
@@ -13,17 +13,17 @@ You read the code, question it, and decide what gets posted.
 
 </div>
 
-![A pull request in breview: the diff in the middle, an agent note under the line it is about, and the list of notes beside it](docs/images/notes.png)
+![A pull request in BReview: the diff in the middle, an agent note under the line it is about, and the list of notes beside it](docs/images/notes.png)
 
 ## Two reviews, one screen
 
 Reading a big pull request alone is slow, and it is easy to miss things. Handing it to an agent is fast, but then you have a
-list of findings about code you never read. breview puts both in the same place, so each covers for the other.
+list of findings about code you never read. BReview puts both in the same place, so each covers for the other.
 
 | | You | The agent |
 |---|---|---|
 | **Good at** | Judgement, intent, what the team agreed on | Reading every file, finding callers, checking the details |
-| **In breview** | Read the diff, comment, approve or request changes | Explains each file, flags bugs and concerns on the exact lines |
+| **In BReview** | Read the diff, comment, approve or request changes | Explains each file, flags bugs and concerns on the exact lines |
 | **On GitHub** | You decide what is posted | Findings wait in your draft until you submit |
 
 Agent notes, your questions, your comments and your teammates' GitHub comments sit in **one conversation under the lines they
@@ -44,7 +44,7 @@ New commits? Start the review again and it only looks at the files that changed.
 
 ![The chat about a whole pull request, with links to the files to read first](docs/images/chat.png)
 
-These are real: breview reviewing one of its own pull requests.
+These are real: BReview reviewing one of its own pull requests.
 
 ## Why you might like it
 
@@ -61,15 +61,16 @@ These are real: breview reviewing one of its own pull requests.
 - **The agent only reads.** It cannot edit your code or approve a pull request. Want its findings posted without a check?
   That is a setting, and it is off.
 
-breview has no server of its own. It runs on your Mac and talks to GitHub and to the agent you pick.
+BReview has no server of its own. It runs on your Mac and talks to GitHub and to the agent you pick.
 
 ## Get started
 
-You need a Mac with Apple Silicon, [Blood](https://blood-lang.org) and Python 3.11 or newer.
+You need a Mac with Apple Silicon, macOS 15 or newer, and [Homebrew](https://brew.sh).
 
-    git clone https://github.com/raheelriax/breview.git
-    ln -s "$PWD/breview/run.sh" ~/.local/bin/breview
-    breview
+    brew install raheelriax/tap/breview
+    breview install
+
+The second line adds BReview to your Applications folder: press Cmd+Space and type BReview.
 
 The first start sets up the rest and opens a guide for connecting GitHub and your agent. The same steps are in
 [docs/setup.md](docs/setup.md).
@@ -78,12 +79,20 @@ Run `breview` inside a repository to see its pull requests, or go straight to on
 
     breview OWNER/REPO#NUMBER
 
-To open it from Spotlight, run `breview install` once, then press Cmd+Space and type breview. Run it again if you move the
-folder, or if breview can no longer find a tool you reinstalled. Repositories you add in Settings are always listed.
+Run `breview install` again if BReview can no longer find a tool you reinstalled. Repositories you add in Settings are always
+listed. `brew upgrade breview` gets the newest version.
 
 Everything else, from keys and settings to sharing notes, is in the [guide](docs/guide.md).
 
 ## Develop
+
+You need [Blood](https://blood-lang.org) and Python 3.11 or newer.
+
+    git clone https://github.com/raheelriax/breview.git
+    ln -s "$PWD/breview/run.sh" ~/.local/bin/breview
+    breview
+
+The checks:
 
     (cd service && .venv/bin/python -m tests)
     (cd app && blood check && blood test)
