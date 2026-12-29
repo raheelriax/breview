@@ -95,3 +95,7 @@ Two settings decide what an agent review does:
     (cd app && blood check && blood test)
 
 `python -m tests review sharing` runs only those files. How the code is laid out is in [docs/design.md](docs/design.md#layout).
+
+## License
+
+[MIT](LICENSE)
