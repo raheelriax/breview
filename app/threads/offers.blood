@@ -64,8 +64,7 @@ fn room_for_offers(mut s: State) {
     let count = offers(s, .Comment).len()
     if count == 0 { return }
     if s.picked is .Some(held) {
-        let i = s.slot_of[held.1] + 1
-        if i >= s.slots.len() { return }
+        let i = thread_slot(s, held.1) ?? { return }
         let need = offers_top(s.box) + offers_tall(count) + SPACE_8
         let top = s.tops[i] + slot_units(s, i) - ui.engine.units(GAP + EDGE + BOX_FOOT + mid_height(s, .Comment))
         let end = top + ui.engine.units(need)

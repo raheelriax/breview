@@ -28,9 +28,9 @@ fn kind_tag(a: Answer) -> str {
     "Answer"
 }
 
-fn note_meta(a: Answer) -> str {
+fn note_meta(a: Answer, sided: bool) -> str {
     let parts: Vec<str> = []
-    if a.outdated { parts.push("Outdated"); parts.push("the line has changed") } else if a.first > 0 { parts.push(if a.first == a.last { "line ${a.first}" } else { "lines ${a.first}–${a.last}" }) }
+    if a.outdated { parts.push("Outdated"); parts.push("the line has changed") } else if a.first > 0 { parts.push("${if !sided { "" } else if a.side == "old" { "old " } else { "new " }}${if a.first == a.last { "line ${a.first}" } else { "lines ${a.first}–${a.last}" }}") }
     if a.source > 0 { parts.push("from #${a.source}") }
     if !a.when.is_empty() { parts.push(a.when.clone()) }
     let out = ""
@@ -68,7 +68,7 @@ fn entries(s: State, line: u64) -> Vec<Entry> {
         let asked = a.kind == "answer"
         let (rows, hidden) = trimmed(markdown(a.answer, if mine { pending_text(s) } else { card_text(s) }), if open || mine { whole } else { PREVIEW })
         let who = if mine { "You" } else if a.author.is_empty() { "Agent" } else { "${a.author}'s agent" }
-        out.push(Entry { key: a.id.clone(), look: if mine { .Pending } else if asked { .Question } else { .Agent }, who: who, tag: kind_tag(a), ask: a.question.clone(), when: if mine { a.when.clone() } else { note_meta(a) },
+        out.push(Entry { key: a.id.clone(), look: if mine { .Pending } else if asked { .Question } else { .Agent }, who: who, tag: kind_tag(a), ask: a.question.clone(), when: if mine { a.when.clone() } else { note_meta(a, is_split(s, line)) },
             rows: move rows, hidden: hidden, at: .Some(n), act: if mine { .Draft } else if a.outdated { .Nothing } else if asked { .Again } else { .Add } })
     }
     if live_here(s, line) {
@@ -335,7 +335,7 @@ fn draw_thread(s: State, mut v: ui.View<Msg>, line: u64) {
     let writing = composing(s, line)
     let said = entries(s, line)
     let edge = ui.Insets { left: EDGE, right: EDGE, top: EDGE, bottom: EDGE }
-    v.col("t$line", ui.Box { h: .Fixed { pt: thread_height(s, line) }, gap: GAP, style: back, pad: ui.Insets { left: NUMBERS, right: SPACE_8, top: GAP, bottom: GAP } }) { mut v =>
+    v.col("t$line", ui.Box { h: .Fixed { pt: thread_height(s, line) }, gap: GAP, style: back, pad: ui.Insets { left: if is_split(s, line) { HALF_GUTTER } else { NUMBERS }, right: SPACE_8, top: GAP, bottom: GAP } }) { mut v =>
         if !said.is_empty() || !writing {
             v.col("card", ui.Box { w: .Fixed { pt: card_width(s) }, h: .Fixed { pt: talk_height(s, line) + EDGE * 2.0 + (if writing { 0.0 } else { CARD_FOOT }) }, style: card, pad: edge }) { mut v =>
                 for k in 0..said.len() { draw_entry(s, mut v, said[k], line, k == 0) }

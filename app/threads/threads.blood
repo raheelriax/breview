@@ -23,7 +23,7 @@ fn weave(mut s: State) {
     let at = s.diff_list.offset()
     let top = slot_at(s, at)
     while top > 0 && s.slots[top] is .Thread { .. } { top -= 1 }
-    let held: u64 = if !s.slots.is_empty() && s.slots[top] is .Code { line } { line } else { 0 }
+    let held: u64 = if s.slots.is_empty() { 0 } else { slot_line(s.slots[top]) }
     let shift = if s.slots.is_empty() { 0 } else { at - s.tops[top] }
     let spots: Vec<Spot> = []
     for a in s.answers { spots.push(locate(s, a)) }
@@ -40,37 +40,14 @@ fn weave(mut s: State) {
     }
     s.noted = move noted
     s.note_counts = move counts
-    let slots: Vec<Slot> = []
-    let slot_of: Vec<u64> = []
-    let heights: Vec<i64> = []
-    let tops: Vec<i64> = []
-    let end: i64 = 0
-    for l in 0..s.lines.len() {
-        let k = s.lines[l].kind
-        if k == Kind.Author || k == Kind.Comment || file_hidden(s, l) || (k != Kind.File && file_folded(s, l)) {
-            slot_of.push(if slots.is_empty() { 0 } else { slots.len() - 1 })
-            continue
-        }
-        slot_of.push(slots.len())
-        let h = ui.engine.units(line_height(k))
-        slots.push(Slot.Code { line: l })
-        heights.push(h)
-        tops.push(end)
-        end += h
-        if file_folded(s, l) || !(talks[l] || has_talk(s, l) || composing(s, l)) { continue }
-        let tall = ui.engine.units(thread_height(s, l))
-        slots.push(Slot.Thread { line: l })
-        heights.push(tall)
-        tops.push(end)
-        end += tall
-    }
+    let laid = lay_out(s, talks)
     let view = s.diff_list.view
-    let count = slots.len()
-    let list = ui.VList.from(MAX_ROWS, 0, heights, Vec.filled<bool>(count, false), LIST_START, DIFF_ROW * WHEEL_ROWS)
+    let count = laid.slots.len()
+    let list = ui.VList.from(MAX_ROWS, 0, laid.heights, Vec.filled<bool>(count, false), LIST_START, DIFF_ROW * WHEEL_ROWS)
     list.view = view
-    s.slots = move slots
-    s.slot_of = move slot_of
-    s.tops = move tops
+    s.slots = move laid.slots
+    s.slot_of = move laid.slot_of
+    s.tops = move laid.tops
     s.diff_list = move list
     if !s.slot_of.is_empty() { let _ = s.diff_list.scroll_to(s.tops[s.slot_of[held]] + shift) }
 }
@@ -97,12 +74,17 @@ fn show(mut s: State, from: u64, to: u64) {
 // Scrolls just enough to show a line and the conversation under it.
 fn reveal(mut s: State, line: u64) {
     let i = s.slot_of[line]
-    let under = i + 1 < s.slots.len() && s.slots[i + 1] is .Thread { .. }
-    let last = if under { i + 1 } else { i }
+    let last = thread_slot(s, line) ?? i
     let bottom = s.tops[last] + slot_units(s, last)
     let view = s.diff_list.view
     if bottom > s.diff_list.offset() + view { let _ = s.diff_list.scroll_to(std.num.min(bottom - view, s.tops[i])) }
     if s.tops[i] < s.diff_list.offset() { let _ = s.diff_list.scroll_to(s.tops[i]) }
+}
+
+fn both_sides(s: State, from: u64, to: u64) -> bool {
+    let (old, new) = (false, false)
+    for l in from..to + 1 { if s.lines[l].kind == Kind.Del { old = true }; if s.lines[l].kind == Kind.Add { new = true } }
+    old && new
 }
 
 fn pick(mut s: State, row: u64, extend: bool) {
@@ -115,6 +97,7 @@ fn pick(mut s: State, row: u64, extend: bool) {
             if is_code(s.lines[held.0].kind) && file_row(s, held.0) == file_row(s, row) {
                 from = std.num.min(held.0, row)
                 to = std.num.max(held.1, row)
+                if splitting(s) && both_sides(s, from, to) { from = row; to = row }
             }
         }
     }

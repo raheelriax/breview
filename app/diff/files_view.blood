@@ -2,7 +2,7 @@ namespace breview
 
 fn current_file(s: State) -> u64 {
     if s.slots.is_empty() { return 0 }
-    match s.slots[slot_at(s, s.diff_list.offset())] { Slot.Code { line } => file_at(s, line), Slot.Thread { line } => file_at(s, line) }
+    file_at(s, slot_line(s.slots[slot_at(s, s.diff_list.offset())]))
 }
 
 fn file_mark(t: Theme, f: File) -> (str, u32) {

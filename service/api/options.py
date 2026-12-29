@@ -77,8 +77,10 @@ class Options:
                     config["repos"] = [r for r in config.get("repos", []) if r["name"] != name]
                     self.visiting = [v for v in self.visiting if v["name"] != name]
                     name = ""
-                elif action in ("set", "reset"):
-                    settings.change(config, name, key, args["value"] if action == "set" else None)
+                elif action in ("set", "reset", "choose"):
+                    if action == "choose" and key not in (settings.entry(config, name) or {}):
+                        name = ""
+                    settings.change(config, name, key, None if action == "reset" else args["value"])
                     self.keep_path(config, name)
                     if key == "share" and settings.entry(config, name).get("share"):
                         self.start_sharing(config, name)

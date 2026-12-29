@@ -28,6 +28,7 @@ pub enum Msg {
     LeaveSearch
     FocusSearch
     GoHome
+    ShowSplit { on: bool }
     Sure
     Keep
     Quit

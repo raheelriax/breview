@@ -4,8 +4,8 @@ namespace breview
 pub struct Piece { text: str, ink: u64 }
 pub struct Line { kind: Kind, old: u64, new: u64, pieces: Vec<Piece> }
 
-// What each row of the diff shows: a diff line, or the conversation under one.
-@derive(Copy, Eq) pub enum Slot { Code { line: u64 }, Thread { line: u64 } }
+// What each row of the diff shows: a diff line, two side by side, or the conversation under one.
+@derive(Copy, Eq) pub enum Slot { Code { line: u64 }, Pair { old: Option<u64>, new: Option<u64> }, Thread { line: u64 } }
 
 fn fit(mut s: State) {
     s.nav_list.view = ui.engine.units(std.num.max(s.height - TOP, LIST_MIN))
@@ -111,6 +111,7 @@ fn file_folded(s: State, line: u64) -> bool {
 fn slot_units(s: State, i: u64) -> i64 {
     match s.slots[i] {
         Slot.Code { line } => ui.engine.units(line_height(s.lines[line].kind)),
+        Slot.Pair { .. } => ui.engine.units(DIFF_ROW),
         Slot.Thread { line } => ui.engine.units(thread_height(s, line)),
     }
 }
@@ -154,6 +155,7 @@ fn open_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"rows\"") {
         let e = std.json.decode<RowsEvent>(line)?
         for r in e.rows { add_row(mut s, r) }
+        if splitting(s) { weave(mut s) }
         return
     }
     if line.starts_with("{\"type\": \"answers\"") { take_answers(mut s, line)?; return }
@@ -165,8 +167,8 @@ fn open_event(mut s: State, line: str) fails { std.json.Bad } {
 // The box grew or shrank by a line.
 fn settle(mut s: State) {
     if s.picked is .Some(held) {
-        let i = s.slot_of[held.1] + 1
-        if i >= s.slots.len() || laid_height(s, i) == ui.engine.units(thread_height(s, held.1)) { return }
+        let i = thread_slot(s, held.1) ?? { return }
+        if laid_height(s, i) == ui.engine.units(thread_height(s, held.1)) { return }
         weave(mut s)
         reveal(mut s, held.1)
     }

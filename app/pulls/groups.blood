@@ -75,7 +75,9 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
         s.prs = move e.prs
         s.list_status = "${s.prs.len()} pull requests"
         rebuild_nav(mut s)
-        for p in s.prs { if p.number == s.number && p.repo == s.repo { s.mode = p.mode.clone(); s.asks = p.confirm; s.folds = p.fold } }
+        let split = s.split
+        for p in s.prs { if p.number == s.number && p.repo == s.repo { s.mode = p.mode.clone(); s.asks = p.confirm; s.folds = p.fold; split = p.split } }
+        if split != s.split { s.split = split; relay(mut s) }
         for i in 0..s.prs.len() {
             if "${s.prs[i].repo}#${s.prs[i].number}" == s.start { s.start = ""; open_pr(mut s, i); break }
         }
