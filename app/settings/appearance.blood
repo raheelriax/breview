@@ -41,11 +41,11 @@ fn pick_row(mut v: ui.View<Msg>, t: Theme, key: str, label: str, chosen: bool, m
 }
 
 fn picker_height(s: State, who: str) -> f32 {
-    let rows: f32 = 2.0
-    if who == "me" { rows += 2.0 } else { rows += 1.0 }
-    if image_of(s, "own:$who") is .Some(_) { rows += 1.0 }
-    let rules: f32 = if who == "me" { 2.0 } else { 1.0 }
-    rows * MENU_ROW + rules * (SPACE_8 + EDGE) + MARK_ROWS.to_f32() * (MARK_CELL + SPACE_4) + SPACE_12
+    let mine = who == "me"
+    let own = image_of(s, "own:$who") is .Some(_)
+    let rows: u64 = 2 + (if mine { 2 } else { 1 }) + (if own { 1 } else { 0 })
+    let rules: u64 = if mine { 2 } else { 1 }
+    rows.to_f32() * MENU_ROW + rules.to_f32() * (SPACE_8 + EDGE) + MARK_ROWS.to_f32() * (MARK_CELL + SPACE_4) + SPACE_12
 }
 
 fn draw_picker(s: State, mut v: ui.View<Msg>, who: str) {
