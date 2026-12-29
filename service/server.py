@@ -4,12 +4,16 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import agent, diff, github, posting, review, settings, share
+import agent, cli, diff, github, guide, posting, review, settings, share
 from store import Store, same_place, same_question
 
 BATCH = 400
 ASKED = re.compile(rf"({settings.REPO.pattern})#\d+")
 CACHE = Path("~/.cache/breview").expanduser()
+
+
+def indexable(repo: dict) -> bool:
+    return repo["use_index"] and repo["agent"] not in cli.NAMES
 
 
 class Service:
@@ -39,6 +43,31 @@ class Service:
         if name and name.lower() not in (r.lower() for r in self.repos):
             self.visiting.append({"name": name, "path": root})
             self.load()
+
+    def guide(self, args, emit):
+        """The setup steps for one agent. It opens by itself until it has been closed once."""
+        action, name = args["action"], args["agent"]
+        with self.changing:
+            config = settings.read(self.config)
+            if action in ("close", "choose"):
+                if action == "close":
+                    config["guided"] = True
+                else:
+                    settings.change(config, "", "agent", name)
+                settings.save(config, self.config)
+                self.load()
+        everywhere = settings.resolve(config, {"name": "all repositories"})
+        if action in ("copy", "open"):
+            step = guide.steps(*settings.brain(everywhere))[int(args["step"])]
+            if action == "copy":
+                subprocess.run(["pbcopy"], input=step["command"].encode(), check=True, timeout=5)
+            else:
+                subprocess.run(["open", step["link"]], check=True, timeout=5)
+            return
+        if action == "close" or action == "start" and config.get("guided"):
+            return
+        emit({"type": "guide", "agent": everywhere["agent"], "agents": [{"value": v, "label": label} for v, label in settings.BY_KEY["agent"]["options"]],
+              "steps": guide.listing(*settings.brain(everywhere))})
 
     def settings(self, args, emit):
         """Shows the settings of one repository, or of all with an empty name, after making the change asked for."""
@@ -256,7 +285,7 @@ class Service:
             self.emit_answers(clone, name, number, emit)
             emit({"type": "status", "text": review.outcome(0, 0, len(skipped)) + drafted})
             return
-        root, indexed = self.workspaces.prepare(clone, name, number, emit, repo["use_index"])
+        root, indexed = self.workspaces.prepare(clone, name, number, emit, indexable(repo))
         emit({"type": "status", "text": f"Reviewing {len(todo)} files"})
         known = [a for a in self.notes(repo, number, tree, head, {f["path"] for f in todo}) if not (a["source"] and a["outdated"])]
         title = next((p["title"] for p in self.store.prs() if (p["repo"], p["number"]) == (name, number)), "")
@@ -273,7 +302,7 @@ class Service:
         work = review.review(root, indexed, title, names, todo, known, seen,
                              lambda paths: self.store.start_review(name, number, paths), save,
                              lambda key, digest: self.store.finish_review(name, number, {key: digest}, repo["save_notes"]), emit,
-                             *review.guides(repo["skills"], browse=repo["after_review"] != "post"), repo["model"])
+                             *review.guides(repo["skills"], browse=repo["after_review"] != "post"), settings.brain(repo))
         try:
             done = asyncio.run(agent.until_stopped(work, emit.closed))
             drafted = self.after_review(repo, number, tree, head, len(done) == len(todo), began)
@@ -293,7 +322,7 @@ class Service:
 
     def prepare(self, args, _emit):
         repo = self.repos[args["repo"]]
-        work = lambda: self.workspaces.prepare(github.bare_clone(repo, self.cache), repo["name"], int(args["number"]), index=repo["use_index"])
+        work = lambda: self.workspaces.prepare(github.bare_clone(repo, self.cache), repo["name"], int(args["number"]), index=indexable(repo))
         threading.Thread(target=work, daemon=True).start()
 
     def ask(self, args, emit):
@@ -305,19 +334,20 @@ class Service:
         head, tree = github.tree(clone, number)
         here = [a for a in self.store.answers(repo["name"], number, tree, head) if same_place(a, args)]
         thread = [a for a in self.notes(repo, number, tree, head, {args["path"]}) if a["id"] in args["thread"]]
-        same = [a for a in here if (a["asked"], a["code"], a["model"]) == (question, args["code"], repo["model"])]
+        label = ":".join(settings.brain(repo)).removeprefix("claude:")
+        same = [a for a in here if (a["asked"], a["code"], a["model"]) == (question, args["code"], label)]
         saved = same[-1] if same else None
         if saved and not saved["outdated"] and not args["fresh"] and repo["reuse_answers"]:
             emit({"type": "text", "text": saved["answer"]})
         else:
-            root, indexed = self.workspaces.prepare(clone, repo["name"], number, emit, repo["use_index"])
+            root, indexed = self.workspaces.prepare(clone, repo["name"], number, emit, indexable(repo))
             emit({"type": "status", "text": "Thinking" if indexed else "Thinking, without the code index"})
             earlier = [a for a in thread if same_question(a["question"]) != question]
             names, patch = github.changes(clone, number, [args["path"]])
             prompt = agent.prompt_for(args, earlier, saved["answer"] if saved and saved["outdated"] else None, names, patch)
-            answer, files, searched = asyncio.run(agent.until_stopped(agent.ask_claude(root, indexed, prompt, emit, repo["model"]), emit.closed))
+            answer, files, searched = asyncio.run(agent.until_stopped(agent.ask(root, indexed, prompt, emit, settings.brain(repo)), emit.closed))
             basis = {name: tree.get(name, "missing") for name in {args["path"], *files}}
-            self.store.save_answer(args, repo["model"], answer, basis, head if searched else None, repo["save_notes"])
+            self.store.save_answer(args, label, answer, basis, head if searched else None, repo["save_notes"])
         self.emit_answers(clone, repo["name"], number, emit)
 
     def set_custom(self, args, _emit):
@@ -342,7 +372,7 @@ class Handler(BaseHTTPRequestHandler):
         routes = {"/prs": service.list_prs, "/open": service.open_pr, "/viewed": service.set_viewed,
                   "/prefs": service.set_prefs, "/custom": service.set_custom, "/prepare": service.prepare,
                   "/ask": service.ask, "/review": service.review,
-                  "/draft": service.draft, "/settings": service.settings, "/submit": service.submit}
+                  "/draft": service.draft, "/settings": service.settings, "/guide": service.guide, "/submit": service.submit}
         if not hmac.compare_digest(self.headers.get("Authorization", ""), f"Bearer {token}") or self.path not in routes:
             self.send_error(403)
             return

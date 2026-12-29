@@ -8,8 +8,8 @@ REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 SWITCH = (("on", "On"), ("off", "Off"))
 
 
-def setting(key, section, label, about, default, options=SWITCH, repo_only=False):
-    return {"key": key, "section": section, "label": label, "about": about, "default": default, "options": options, "repo_only": repo_only}
+def setting(key, section, label, about, default, options=SWITCH, repo_only=False, agent=None):
+    return {"agent": agent, "key": key, "section": section, "label": label, "about": about, "default": default, "options": options, "repo_only": repo_only}
 
 
 ALL = (
@@ -21,15 +21,21 @@ ALL = (
     setting("after_review", "Agent", "After an agent review", "Notes only, a draft for you to check, or posted to GitHub as comments that nobody has checked.", "draft",
             (("notes", "Notes only"), ("draft", "Draft"), ("post", "Post"))),
     setting("skills", "Agent", "Skills", "Files or skill folders the agent follows while reviewing, separated by commas. Leave empty for none.", (), ()),
-    setting("model", "Agent", "Model", "Used for reviews and questions.", "claude-sonnet-5-6",
-            (("claude-haiku-5-5", "Haiku 5.5"), ("claude-sonnet-5-6", "Sonnet 5.6"), ("claude-opus-5-6", "Opus 5.6"))),
+    setting("agent", "Agent", "Agent", "Who answers questions and writes reviews. The setup guide shows how to connect each one.", "claude",
+            (("claude", "Claude"), ("codex", "Codex"), ("opencode", "OpenCode"), ("ollama", "Ollama"))),
+    setting("model", "Agent", "Claude model", "Used for reviews and questions.", "claude-sonnet-5-6",
+            (("claude-haiku-5-5", "Haiku 5.5"), ("claude-sonnet-5-6", "Sonnet 5.6"), ("claude-opus-5-6", "Opus 5.6")), agent="claude"),
+    setting("codex_model", "Agent", "Codex model", "Leave empty to use the one Codex picks.", "", (), agent="codex"),
+    setting("opencode_model", "Agent", "OpenCode model", "As provider/model. Run opencode models to list them.", "", (), agent="opencode"),
+    setting("ollama_model", "Agent", "Ollama model", "A model that supports tools. Names with cloud in them run on Ollama's servers, not on this Mac.", "", (), agent="ollama"),
     setting("reuse_answers", "Agent", "Reuse saved answers", "The same question on unchanged code gets the saved answer without asking the agent again.", True),
-    setting("use_index", "Agent", "Index the code", "Helps the agent find callers. When off, it searches the files instead and nothing is indexed.", True),
+    setting("use_index", "Agent", "Index the code", "Helps Claude and Ollama find callers; the others search the files. When off, it searches the files instead and nothing is indexed.", True),
     setting("confirm_submit", "Reviewing", "Ask before posting a review", "Submit review needs a second click.", True),
     setting("fold_viewed", "Reviewing", "Fold viewed files", "Marking a file as Viewed also folds it.", True),
     setting("ticket", "Reviewing", "Ticket pattern", "A regular expression that finds ticket IDs, used to group by ticket.", r"[A-Z][A-Z0-9]+-\d+", ()),
 )
 BY_KEY = {s["key"]: s for s in ALL}
+MODEL = re.compile(r"([A-Za-z0-9][A-Za-z0-9._:/@-]*)?")
 
 
 def check(key: str, value, where: str):
@@ -41,6 +47,8 @@ def check(key: str, value, where: str):
         good, wanted = value in [o for o, _ in s["options"]], "one of: " + ", ".join(o for o, _ in s["options"])
     elif key == "skills":
         good, wanted = isinstance(value, (list, tuple)) and all(isinstance(v, str) for v in value), "a list of paths"
+    elif s["agent"]:
+        good, wanted = isinstance(value, str) and bool(MODEL.fullmatch(value)), "a model name"
     else:
         good, wanted = isinstance(value, str) and compiles(value), "a regular expression"
     if not good:
@@ -80,6 +88,12 @@ def resolve(config: dict, repo: dict) -> dict:
     return out
 
 
+def brain(repo: dict) -> tuple[str, str]:
+    """The agent and its model."""
+    name = repo["agent"]
+    return name, repo["model" if name == "claude" else f"{name}_model"]
+
+
 def change(config: dict, name: str, key: str, text: str | None):
     """Sets one value from the app, or with None goes back to the default. An empty name means all repositories."""
     s = BY_KEY[key]
@@ -116,4 +130,4 @@ def listing(config: dict, repo: dict | None) -> list[dict]:
     own = repo or config.get("defaults", {})
     return [{**{k: s[k] for k in ("key", "section", "label", "about")}, "value": shown(values[s["key"]]), "own": s["key"] in own,
              "options": [{"value": v, "label": label} for v, label in s["options"]]}
-            for s in ALL if repo or not s["repo_only"]]
+            for s in ALL if (repo or not s["repo_only"]) and s["agent"] in (None, values["agent"])]

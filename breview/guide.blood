@@ -1,0 +1,89 @@
+namespace breview
+
+fn tour() -> Vec<(str, str, str)> { [
+    ("list.bullet", "Pick a pull request", "The list on the left can be grouped by repository, author, ticket or your own groups. Viewed files are remembered."),
+    ("text.bubble", "Ask about any line", "Click a line in the diff, type a question and press Ask. The answer stays pinned there and is reused next time."),
+    ("sparkles", "Review with agent", "The agent explains each file and pins notes to lines. Nothing is posted unless you choose that in Settings."),
+    ("checkmark.circle", "Submit your review", "Your comments and the notes you add wait as a draft. Check them, then press Submit review."),
+] }
+
+fn step_mark(t: Theme, state: str, number: u64) -> (str, u32, u32) {
+    if state == "done" { ("✓", 0xffffff, t.accent_bg) } else { ("$number", if state == "todo" { t.text } else { t.muted }, t.button) }
+}
+
+fn draw_step(s: State, mut v: ui.View<Msg>, i: u64) {
+    let t = s.theme
+    let x = s.steps[i]
+    let (mark, ink, fill) = step_mark(t, x.state, i + 1)
+    let circle = v.style(ui.Style.plain().with_bg(rgb(fill)).with_border(1.0, rgb(t.border)).with_radius(12.0))
+    let sign = v.style(words(12.0, ui.FACE_SEMIBOLD, ink))
+    let name = v.style(words(13.0, ui.FACE_SEMIBOLD, if x.state == "done" { t.muted } else { t.text }))
+    let dim = v.style(words(12.0, ui.FACE_REGULAR, t.muted))
+    let code = v.style(words(12.0, ui.FACE_MONO, t.text))
+    let frame = v.style(ui.Style.plain().with_bg(rgb(t.inset)).with_border(1.0, rgb(t.border)).with_radius(6.0))
+    v.row("p$i", ui.Box { gap: 14.0, pad: ui.Insets { top: 9.0, bottom: 9.0, right: 8.0 } }) { mut v =>
+        v.row("mark", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center, style: circle }) { mut v => v.text("n", mark, sign) }
+        v.col("words", ui.Box { w: .Fill, gap: 5.0, pad: ui.Insets { top: 3.0 } }) { mut v =>
+            v.text("l", if x.state == "optional" { "${x.title} (optional)" } else { x.title }, name)
+            if x.state != "done" {
+                v.text_box("a", x.about, .Fill, .Hug, dim)
+                v.row("do", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                    if !x.command.is_empty() {
+                        v.row("code", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, style: frame, pad: ui.Insets { left: 10.0, right: 10.0 } }) { mut v => v.text("c", x.command, code) }
+                        button(mut v, t, "copy", if s.copied == i + 1 { "Copied" } else { "Copy" }, Msg.CopyStep { step: i })
+                    }
+                    if !x.link.is_empty() { quiet(mut v, t, "link", "Open page", false, Msg.OpenStep { step: i }) }
+                }
+            }
+        }
+    }
+}
+
+fn draw_guide(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let title = v.style(words(20.0, ui.FACE_SEMIBOLD, t.text))
+    let head = v.style(words(15.0, ui.FACE_SEMIBOLD, t.text))
+    let name = v.style(words(13.0, ui.FACE_SEMIBOLD, t.text))
+    let dim = v.style(words(12.0, ui.FACE_REGULAR, t.muted))
+    let warn = v.style(words(12.0, ui.FACE_REGULAR, t.yellow))
+    let rule = v.style(ui.Style.plain().with_bg(rgb(t.border)))
+    let frame = v.style(ui.Style.plain().with_bg(rgb(t.inset)).with_border(1.0, rgb(t.border)).with_radius(6.0))
+    let left: u64 = 0
+    for x in s.steps { if x.state == "todo" { left += 1 } }
+    v.col("guide", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 20.0, right: 20.0, top: 30.0 } }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, gap: 12.0, align: .Center }) { mut v =>
+            v.text("t", "Set up breview", title)
+            v.text_box("notice", s.notice, .Fill, .Fixed { pt: LINE }, warn)
+            button(mut v, t, "again", "Check again", Msg.CheckSteps)
+            if left == 0 { primary(mut v, t, "close", "Start reviewing", Msg.CloseGuide) } else { button(mut v, t, "close", "Close", Msg.CloseGuide) }
+        }
+        v.row("rule", ui.Box { h: .Fixed { pt: 1.0 }, style: rule }) { _v => }
+        v.scroll("steps", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("who", ui.Box { gap: 8.0, pad: ui.Insets { top: 18.0, bottom: 8.0 } }) { mut v =>
+                v.text("t", "Which agent do you want to use?", head)
+                v.row("choices", ui.Box { w: .Hug, h: .Fixed { pt: 30.0 }, gap: 2.0, align: .Center, style: frame, pad: ui.Insets { left: 3.0, right: 3.0 } }) { mut v =>
+                    for a in s.agents { quiet(mut v, t, a.value, a.label, s.agent == a.value, Msg.ChooseAgent { name: a.value.clone() }) }
+                }
+                v.text("a", "You can change this later in Settings.", dim)
+            }
+            v.row("status", ui.Box { pad: ui.Insets { top: 12.0, bottom: 6.0 } }) { mut v =>
+                v.text("left", if left == 0 { "Everything is ready" } else if left == 1 { "1 step left. Run its command in a terminal, then press Check again." } else { "$left steps left. Run each command in a terminal, then press Check again." }, head)
+            }
+            for i in 0..s.steps.len() { draw_step(s, mut v, i) }
+            v.col("tour", ui.Box { gap: 10.0, pad: ui.Insets { top: 22.0, bottom: 30.0 } }) { mut v =>
+                v.text("t", "Your first review", head)
+                v.row("r", ui.Box { h: .Fixed { pt: 1.0 }, style: rule }) { _v => }
+                let tips = tour()
+                for i in 0..tips.len() {
+                    v.row("t$i", ui.Box { gap: 14.0, pad: ui.Insets { top: 5.0, bottom: 5.0 } }) { mut v =>
+                        icon(mut v, "i", tips[i].0, 18.0, t.accent)
+                        v.col("words", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                            v.text("l", tips[i].1, name)
+                            v.text_box("a", tips[i].2, .Fill, .Hug, dim)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

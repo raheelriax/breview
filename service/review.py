@@ -2,7 +2,7 @@
 import asyncio, re
 from pathlib import Path
 
-import agent
+import agent, cli
 
 SKIPPED = re.compile(r"(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|uv\.lock|Cargo\.lock)$")
 LAST = re.compile(r"\.generated\.|/generated/|\.min\.(js|css)$|\.snap$")
@@ -117,6 +117,12 @@ def checked(files: dict, args: dict) -> dict:
     return {"path": file["path"], "side": side, "first": first, "last": last, "code": code, "kind": args["kind"], "text": text}
 
 
+def described(files: dict, args: dict) -> dict:
+    if args["path"] not in files or not args["about"].strip():
+        raise ValueError("path must be one of your files, and about must not be empty")
+    return {"path": args["path"], "side": "file", "first": 0, "last": 0, "code": "", "kind": "about", "text": args["about"].strip()[:1200]}
+
+
 def tools(files: dict, save):
     from claude_agent_sdk import create_sdk_mcp_server, tool
 
@@ -129,11 +135,7 @@ def tools(files: dict, save):
 
     @tool("describe_file", "Say what one of your files is for and what the pull request changes in it", {"path": str, "about": str})
     async def describe_file(args):
-        def work():
-            if args["path"] not in files or not args["about"].strip():
-                raise ValueError("path must be one of your files, and about must not be empty")
-            return {"path": args["path"], "side": "file", "first": 0, "last": 0, "code": "", "kind": "about", "text": args["about"].strip()[:1200]}
-        return reply(work)
+        return reply(lambda: described(files, args))
 
     @tool("add_note", "Pin a note to lines of one of your files. side is new or old; kind is explain, concern or bug",
           {"path": str, "side": str, "first": int, "last": int, "kind": str, "text": str})
@@ -143,7 +145,7 @@ def tools(files: dict, save):
     return {"review": create_sdk_mcp_server("review", tools=[describe_file, add_note])}
 
 
-async def review(root: Path, indexed: bool, title: str, names: str, files: list[dict], known: list[dict], seen: dict, start, save, finish, emit, system: str = SYSTEM, folders: tuple = (), model: str = agent.MODEL) -> set:
+async def review(root: Path, indexed: bool, title: str, names: str, files: list[dict], known: list[dict], seen: dict, start, save, finish, emit, system: str = SYSTEM, folders: tuple = (), brain: tuple = agent.CLAUDE) -> set:
     gate, started, failures, finished = asyncio.Semaphore(AT_ONCE), set(), [], set()
     left, todo = {}, []
     for file in files:
@@ -172,7 +174,13 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
 
             earlier = [k for k in known if k["path"] in mine]
             try:
-                await agent.run_agent(root, indexed, prompt_for(title, names, batch, earlier), status, system, 80, tools(mine, keep), TOOLS, folders, model)
+                prompt = prompt_for(title, names, batch, earlier)
+                if brain[0] in cli.NAMES:
+                    reply = await cli.run(brain, root, prompt, status, f"{system}\n\n{cli.FORM}", folders)
+                    for note in cli.notes_in(reply, lambda item: described(mine, item) if item["kind"] == "about" else checked(mine, item)):
+                        keep(note)
+                else:
+                    await agent.run_agent(root, indexed, prompt, status, system, 80, tools(mine, keep), TOOLS, folders, brain)
             except RuntimeError as error:
                 failures.append(str(error))
                 return

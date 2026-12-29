@@ -645,6 +645,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         }
         v.col("rule", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fill, style: rule }) { _v => }
         v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            if s.guiding { draw_guide(s, mut v); return }
             if s.settings { draw_settings(s, mut v); return }
             draw_header(s, mut v)
             v.row("split", ui.Box { h: .Fill }) { mut v =>

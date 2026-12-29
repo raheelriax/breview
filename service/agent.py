@@ -1,12 +1,14 @@
-"""Read-only agent answers about a pull request, using the signed-in Claude subscription."""
+"""Read-only agent answers about a pull request. Claude and Ollama run here through the Agent SDK, the others in cli.py."""
 import asyncio, os, re, shutil, subprocess, threading
 from collections import defaultdict
 from contextlib import aclosing
 from pathlib import Path
 
+import cli
 from github import run
 
-MODEL = "claude-sonnet-5-6"
+CLAUDE = ("claude", "claude-sonnet-5-6")
+OLLAMA = "http://127.0.0.1:11434"
 CODEGRAPH = "mcp__codegraph__codegraph_explore"
 LAYOUT = "2"
 TOOLS = ["Read", "Grep", "Glob"]
@@ -165,10 +167,14 @@ async def until_stopped(work, stopped):
     return task.result()
 
 
-async def run_agent(root: Path, indexed: bool, prompt: str, emit, system: str, turns: int, extra=None, extra_tools=(), also=(), model: str = MODEL) -> tuple[str, set, bool]:
+async def run_agent(root: Path, indexed: bool, prompt: str, emit, system: str, turns: int, extra=None, extra_tools=(), also=(), brain: tuple = CLAUDE) -> tuple[str, set, bool]:
     from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, HookMatcher, ResultMessage, StreamEvent, ToolUseBlock, query
 
     os.environ.pop("ANTHROPIC_API_KEY", None)
+    name, model = brain
+    if name == "ollama" and not model:
+        raise RuntimeError("Choose an Ollama model in Settings first")
+    env = {"ANTHROPIC_BASE_URL": OLLAMA, "ANTHROPIC_AUTH_TOKEN": "ollama", "ANTHROPIC_API_KEY": "", "ANTHROPIC_SMALL_FAST_MODEL": model, "ANTHROPIC_DEFAULT_HAIKU_MODEL": model} if name == "ollama" else {}
     files, searched, parts, final = set(), False, [], None
 
     async def guard(data, _id, _context):
@@ -181,7 +187,7 @@ async def run_agent(root: Path, indexed: bool, prompt: str, emit, system: str, t
     if indexed:
         servers["codegraph"] = {"command": "codegraph", "args": ["serve", "--mcp", "--path", str(root)], "alwaysLoad": True, "env": INDEX_ENV}
     options = ClaudeAgentOptions(
-        cwd=root, add_dirs=list(also), model=model, tools=TOOLS, allowed_tools=[*TOOLS, CODEGRAPH, *extra_tools], permission_mode="dontAsk",
+        cwd=root, env=env, add_dirs=list(also), model=model, tools=TOOLS, allowed_tools=[*TOOLS, CODEGRAPH, *extra_tools], permission_mode="dontAsk",
         setting_sources=[], strict_mcp_config=True, system_prompt=system, max_turns=turns, include_partial_messages=True,
         hooks={"PreToolUse": [HookMatcher(hooks=[guard])]}, mcp_servers=servers)
     async with aclosing(query(prompt=prompt, options=options)) as messages:
@@ -214,8 +220,12 @@ async def run_agent(root: Path, indexed: bool, prompt: str, emit, system: str, t
     return "".join(parts).strip(), files, searched
 
 
-async def ask_claude(root: Path, indexed: bool, prompt: str, emit, model: str = MODEL) -> tuple[str, set, bool]:
-    answer, files, searched = await run_agent(root, indexed, prompt, emit, SYSTEM, 16, model=model)
+async def ask(root: Path, indexed: bool, prompt: str, emit, brain: tuple = CLAUDE) -> tuple[str, set, bool]:
+    if brain[0] in cli.NAMES:
+        answer = await cli.run(brain, root, prompt, emit, SYSTEM)
+        emit({"type": "text", "text": answer})
+        return answer, set(), True
+    answer, files, searched = await run_agent(root, indexed, prompt, emit, SYSTEM, 16, brain=brain)
     if not answer:
         raise RuntimeError("The agent stopped without an answer")
     return answer, files, searched

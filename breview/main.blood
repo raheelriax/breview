@@ -32,6 +32,9 @@ namespace breview
 @derive(std.Json) pub struct Item { key: str, section: str, label: str, about: str, value: str, own: bool, options: Vec<Choice> }
 @derive(std.Json) struct SettingsEvent { r#type: str, repo: str, repos: Vec<str>, items: Vec<Item> }
 @derive(std.Json) struct SettingsRequest { action: str, repo: str, key: str, value: str, open_repo: str, open_number: u64 }
+@derive(std.Json) pub struct Step { title: str, about: str, command: str, link: str, state: str }
+@derive(std.Json) struct GuideEvent { r#type: str, agent: str, agents: Vec<Choice>, steps: Vec<Step> }
+@derive(std.Json) struct GuideRequest { action: str, agent: str, step: u64 }
 @derive(std.Json) struct OpenRequest { repo: str, number: u64 }
 @derive(std.Json) struct ViewedRequest { repo: str, number: u64, path: str, digest: str, on: bool }
 @derive(std.Json) struct PrefsRequest { group: str, then: str }
@@ -98,6 +101,12 @@ pub enum Msg {
     RepoName(ui.FieldChange)
     AddRepo
     RemoveRepo
+    Guide
+    CloseGuide
+    CheckSteps
+    ChooseAgent { name: str }
+    CopyStep { step: u64 }
+    OpenStep { step: u64 }
 }
 
 pub struct State {
@@ -174,6 +183,11 @@ pub struct State {
     items: Vec<Item> = []
     typed: Vec<ui.TextField> = []
     new_repo: ui.TextField = ui.TextField {}
+    guiding: bool = false
+    agent: str = ""
+    agents: Vec<Choice> = []
+    steps: Vec<Step> = []
+    copied: u64 = 0
     asks: bool = true
     folds: bool = true
 }
@@ -579,6 +593,15 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
         s.notice = ""
         return
     }
+    if line.starts_with("{\"type\": \"guide\"") {
+        let e = std.json.decode<GuideEvent>(line)?
+        s.agent = move e.agent
+        s.agents = move e.agents
+        s.steps = move e.steps
+        s.guiding = true
+        s.notice = ""
+        return
+    }
     if line.starts_with("{\"type\": \"done\"") { return }
     let e = std.json.decode<TextEvent>(line)?
     s.notice = move e.text
@@ -589,6 +612,10 @@ fn setting(mut s: State, action: str, repo: str, key: str, value: str) {
     s.changes.push(Post { path: "/settings", body: std.json.encode(SettingsRequest {
         action: action.clone(), repo: repo.clone(), key: key.clone(), value: value.clone(), open_repo: s.repo.clone(), open_number: s.number,
     }) })
+}
+
+fn guide(mut s: State, action: str, agent: str, step: u64) {
+    s.changes.push(Post { path: "/guide", body: std.json.encode(GuideRequest { action: action.clone(), agent: agent.clone(), step: step }) })
 }
 
 fn has_talk(s: State, line: u64) -> bool { line + 1 < s.lines.len() && s.lines[line + 1].kind == Kind.Author }
@@ -859,6 +886,7 @@ fn select(mut s: State, i: u64) {
     s.notice = ""
     s.head = ""
     s.settings = false
+    s.guiding = false
     s.mode = s.prs[i].mode.clone()
     s.asks = s.prs[i].confirm
     s.folds = s.prs[i].fold
@@ -1000,6 +1028,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Submit => submit(mut s),
         Msg.Settings => {
             s.settings = !s.settings
+            s.guiding = false
             s.notice = ""
             if s.settings { let at = s.repo.clone(); setting(mut s, "show", at, "", "") }
         },
@@ -1011,6 +1040,18 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.RepoName(change) => { let _ = s.new_repo.apply_change(change) },
         Msg.AddRepo => { let name = s.new_repo.value.trim().clone(); if !name.is_empty() { s.new_repo.set(""); setting(mut s, "add", "", "", name) } },
         Msg.RemoveRepo => { let at = s.scope.clone(); setting(mut s, "remove", at, "", "") },
+        Msg.Guide => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "show", "", 0) },
+        Msg.CheckSteps => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "show", "", 0) },
+        Msg.ChooseAgent { name } => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "choose", name, 0) },
+        Msg.CopyStep { step } => { s.copied = step + 1; guide(mut s, "copy", "", step) },
+        Msg.OpenStep { step } => guide(mut s, "open", "", step),
+        Msg.CloseGuide => {
+            s.guiding = false
+            s.settings = false
+            s.notice = ""
+            guide(mut s, "close", "", 0)
+            s.want_list = true
+        },
         Msg.StopReview => { s.reviewing = false; s.want_review_stop = true; s.review_status = "Review stopped" },
         Msg.SaveName => {
             for p in mut s.prs { if p.number == s.number && p.repo == s.repo { p.custom = s.name.value.trim().clone() } }
@@ -1080,6 +1121,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow } {
         let auth = std.sys.Fs.read_text(std.os.args()[0])?.lines()
         let port = std.num.parse_u64(auth[0])?.to_u16()
         let s = new_state()
+        guide(mut s, "start", "", 0)
         if std.os.args().len() > 1 { s.start = std.os.args()[1].clone() }
         let list_conn: Option<std.os.Fd> = .None
         defer { if move list_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
@@ -1192,7 +1234,7 @@ priv fn outline(nav: Vec<Nav>, prs: Vec<Pr>) -> str {
 }
 
 priv fn sample_prs() -> Vec<Pr> {
-    [pr(1, "fe", "ana", ["CN-1", "CN-2"], "open"), pr(2, "be", "bo", ["CN-1"], "open"), pr(3, "fe", "bo", [], "open"), pr(4, "fe", "ana", ["CN-1"], "merged")]
+    [pr(1, "fe", "ana", ["AB-1", "AB-2"], "open"), pr(2, "be", "bo", ["AB-1"], "open"), pr(3, "fe", "bo", [], "open"), pr(4, "fe", "ana", ["AB-1"], "merged")]
 }
 
 test "groups by repo, then author, with merged ones archived" {
@@ -1202,7 +1244,7 @@ test "groups by repo, then author, with merged ones archived" {
 
 test "a ticket group spans repos and a PR appears under each ticket" {
     let prs = sample_prs()
-    assert outline(build_nav(prs, .Ticket, .None), prs) == "0:CN-1(2) #1 #2 0:CN-2(1) #1 0:No ticket(1) #3 0:Archived(1) #4 "
+    assert outline(build_nav(prs, .Ticket, .None), prs) == "0:AB-1(2) #1 #2 0:AB-2(1) #1 0:No ticket(1) #3 0:Archived(1) #4 "
 }
 
 test "pieces rebuild the line exactly" {
@@ -1561,8 +1603,8 @@ test "settings are drawn from the service, and a switch sends its new value" {
     press(mut s, Msg.Settings)
     assert s.settings && s.changes.len() == 1
     s.changes = []
-    change_event(mut s, "{\"type\": \"settings\", \"repo\": \"o/r\", \"repos\": [\"o/r\"], \"items\": [{\"key\": \"save_notes\", \"section\": \"Notes\", \"label\": \"Save\", \"about\": \"x\", \"value\": \"on\", \"own\": true, \"options\": [{\"value\": \"on\", \"label\": \"On\"}, {\"value\": \"off\", \"label\": \"Off\"}]}, {\"key\": \"ticket\", \"section\": \"Reviewing\", \"label\": \"T\", \"about\": \"x\", \"value\": \"CN\", \"own\": false, \"options\": []}]}")?
-    assert s.typed[1].value == "CN"
+    change_event(mut s, "{\"type\": \"settings\", \"repo\": \"o/r\", \"repos\": [\"o/r\"], \"items\": [{\"key\": \"save_notes\", \"section\": \"Notes\", \"label\": \"Save\", \"about\": \"x\", \"value\": \"on\", \"own\": true, \"options\": [{\"value\": \"on\", \"label\": \"On\"}, {\"value\": \"off\", \"label\": \"Off\"}]}, {\"key\": \"ticket\", \"section\": \"Reviewing\", \"label\": \"T\", \"about\": \"x\", \"value\": \"AB\", \"own\": false, \"options\": []}]}")?
+    assert s.typed[1].value == "AB"
     let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
     w.prefer(.Instant)
     let sh = ui.FakeShell {}
@@ -1572,6 +1614,28 @@ test "settings are drawn from the service, and a switch sends its new value" {
     w.input_with(mut s, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 }, draw, routed)
     let sent = std.json.decode<SettingsRequest>(s.changes[0].body)?
     assert sent.action == "set" && sent.repo == "o/r" && sent.key == "save_notes" && sent.value == "off"
+}
+
+test "the setup guide shows its steps, and Copy and an agent button say which one" {
+    let s = new_state()
+    change_event(mut s, "{\"type\": \"guide\", \"agent\": \"claude\", \"agents\": [{\"value\": \"claude\", \"label\": \"Claude\"}, {\"value\": \"codex\", \"label\": \"Codex\"}], \"steps\": [{\"title\": \"A\", \"about\": \"x\", \"command\": \"\", \"link\": \"\", \"state\": \"done\"}, {\"title\": \"B\", \"about\": \"x\", \"command\": \"run b\", \"link\": \"https://b\", \"state\": \"todo\"}]}")?
+    assert s.guiding && s.steps.len() == 2
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let copy = ui.key("root").child("main").child("guide").child("steps").child("p1").child("words").child("do").child("copy")
+    let at = w.rect_of(copy) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    w.input_with(mut s, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 }, draw, routed)
+    let sent = std.json.decode<GuideRequest>(s.changes[0].body)?
+    assert sent.action == "copy" && sent.step == 1 && s.copied == 2
+    s.changes = []
+    press(mut s, Msg.ChooseAgent { name: "codex" })
+    let chosen = std.json.decode<GuideRequest>(s.changes[0].body)?
+    assert chosen.action == "choose" && chosen.agent == "codex"
+    press(mut s, Msg.CloseGuide)
+    assert !s.guiding
 }
 
 test "with asking turned off, one click submits" {

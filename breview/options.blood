@@ -53,6 +53,7 @@ fn draw_settings(s: State, mut v: ui.View<Msg>) {
         v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, gap: 12.0, align: .Center }) { mut v =>
             v.text("t", "Settings", title)
             v.text_box("notice", s.notice, .Fill, .Fixed { pt: LINE }, warn)
+            button(mut v, t, "guide", "Setup guide", Msg.Guide)
             button(mut v, t, "close", "Close", Msg.Settings)
         }
         v.row("rule", ui.Box { h: .Fixed { pt: 1.0 }, style: rule }) { _v => }

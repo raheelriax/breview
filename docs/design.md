@@ -54,7 +54,7 @@ or custom group, with an optional second level.
 
 - Ticket IDs come from the title, then the branch, then the description, using a pattern per repo.
 - Ticket groups span repositories. A PR with several tickets appears under each.
-- Placeholders such as `CN-0000` count as no ticket.
+- Placeholders such as `AB-0000` count as no ticket.
 - Merged and closed PRs move to Archived with their threads.
 
 ## Answer cache
@@ -130,6 +130,21 @@ A PR worktree copies the base index, then syncs in the background. Agents also g
 it before claiming that nothing calls a symbol. The index sits behind an interface; gortex is the
 fallback if cross-repo tracing becomes important.
 
+## Agents
+
+| Agent | How it runs | What keeps it read-only |
+|---|---|---|
+| Claude | Agent SDK | Our own check on every tool call |
+| Ollama | The same SDK, pointed at Ollama on this Mac | The same check |
+| Codex | `codex exec` | Codex's sandbox: reads the worktree only, no network, no environment secrets |
+| OpenCode | `opencode run` | Its permission rules, read tools only |
+
+- OpenCode runs plugins from the folder it starts in, even with project config turned off. It starts in an empty folder
+  and gets the worktree as the only outside folder it may read.
+- Worktrees are checked out with symlinks as plain text, because OpenCode follows them.
+- OpenCode fails when two copies start together, so it runs one at a time.
+- Codex and OpenCode return a review as JSON. Every note goes through the same checks as Claude's.
+
 ## Next
 
-Codex as a second agent, more themes, and hosts other than GitHub.
+More themes, and hosts other than GitHub.

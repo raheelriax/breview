@@ -1,7 +1,7 @@
 """Offline self-check: python check.py"""
 import asyncio, json, subprocess, tempfile, time
 from pathlib import Path
-import agent, diff, github, posting, review, server, settings, setup, share
+import agent, cli, diff, github, guide, posting, review, server, settings, setup, share
 from store import Store
 
 def git(*args):
@@ -48,9 +48,9 @@ assert next(r["t"] for r in diff.outside([a], [talk(resolved=True)])[0]["rows"] 
 assert [r["k"] for r in diff.outside([a], [talk()])[0]["rows"]] == ["note", "author", "comment"] and not diff.outside([a], [talk(path="a.ts")])
 assert diff.plain("<b>hi</b><!-- no -->") == "hi" and diff.plain("a < b") == "a < b"
 
-find = lambda **k: github.tickets({"title": "", "headRefName": "", "body": "", **k}, r"CN-\d+")
-assert find(title="[CN-1] [cn-2] [CN-1]", body="CN-9") == ["CN-1", "CN-2"]
-assert find(title="[CN-0000] x", headRefName="fix/CN-7") == ["CN-7"] and find(title="CN-0000") == []
+find = lambda **k: github.tickets({"title": "", "headRefName": "", "body": "", **k}, r"AB-\d+")
+assert find(title="[AB-1] [ab-2] [AB-1]", body="AB-9") == ["AB-1", "AB-2"]
+assert find(title="[AB-0000] x", headRefName="fix/AB-7") == ["AB-7"] and find(title="AB-0000") == []
 
 store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
 pr = lambda n, head="h1", state="open": {"repo": "r", "number": n, "head": head, "state": state, "updated": str(n)}
@@ -394,4 +394,45 @@ try:
     raise AssertionError("the agent kept running")
 except agent.Stopped:
     assert ended == [True]
+for given, value in (("codex:gpt-5", "codex:gpt-5"), ("", ""), ("anthropic/claude", "anthropic/claude")):
+    config = {}
+    settings.change(config, "", "opencode_model", given)
+    assert config["defaults"]["opencode_model"] == value
+for wrong in ("--auto", "a b", "x\ny"):
+    try:
+        settings.change({}, "", "codex_model", wrong)
+        raise SystemExit(f"accepted {wrong!r}")
+    except ValueError:
+        pass
+assert settings.brain(settings.resolve({"defaults": {"agent": "ollama", "ollama_model": "m"}}, {"name": "o/r"})) == ("ollama", "m")
+seen_keys = [s["key"] for s in settings.listing({"defaults": {"agent": "codex"}}, None)]
+assert "codex_model" in seen_keys and "model" not in seen_keys and "ollama_model" not in seen_keys
+
+tree = Path(tempfile.mkdtemp()) / "tree"
+tree.mkdir()
+command, env, start = cli.opencode("p/m", tree, "s", ())
+rules = json.loads(env["OPENCODE_CONFIG_CONTENT"])["agent"]["breview"]["permission"]
+assert start != tree and env["PWD"] == str(start) and not list(start.iterdir()) and str(tree) not in command
+assert rules["*"] == "deny" and rules["external_directory"] == {"*": "deny", f"{tree}/*": "allow"}
+command, env, start = cli.codex("", tree, "s", ())
+assert {"--ephemeral", "--ignore-user-config", "--ignore-rules", "project_doc_max_bytes=0", 'default_permissions="breview"'} <= set(command) and "-m" not in command
+assert not any("write" in part or "danger" in part for part in command)
+
+assert cli.event_of(b'{"type":"item.completed","item":{"type":"agent_message","text":"hi"}}') == ("text", "hi")
+assert cli.event_of(b'{"type":"text","part":{"text":"hi"}}') == ("text", "hi")
+assert cli.event_of(b'{"type":"error","error":{"name":"E","data":{"message":"no"}}}') == ("error", "no") and cli.event_of(b"noise") == ("", "")
+mine = {"a.ts": {"path": "a.ts", "rows": [{"k": "add", "o": 0, "n": 3, "t": "x"}]}}
+pick = lambda item: review.described(mine, item) if item["kind"] == "about" else review.checked(mine, item)
+found = cli.notes_in('Here:\n{"files":[{"path":"a.ts","about":"A"},{"path":"/etc/passwd","about":"B"}],"notes":[{"path":"a.ts","side":"new","first":3,"last":3,"kind":"bug","text":"T"},'
+                     '{"path":"a.ts","side":"new","first":9,"last":9,"kind":"bug","text":"T"},{"path":"a.ts"},7]}', pick)
+assert [(n["path"], n["kind"]) for n in found] == [("a.ts", "about"), ("a.ts", "bug")]
+try:
+    cli.notes_in("no json", pick)
+    raise SystemExit("accepted a review without JSON")
+except RuntimeError:
+    pass
+for name, _ in settings.BY_KEY["agent"]["options"]:
+    listed = guide.steps(name, "")
+    assert len(listed) > 3 and all(s["about"] and (s["command"] or s["link"]) for s in listed)
+
 print("service checks passed")

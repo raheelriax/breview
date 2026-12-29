@@ -6,13 +6,13 @@ Desktop app for reviewing GitHub pull requests, with an agent to ask about the c
 
 ## Run
 
-Needs Blood 0.0.26, Python 3.11 or newer, and a signed-in `gh`, `uv`, `codegraph` 1.6.0, and
-Claude Code signed in to your subscription. Set up the service once:
+Needs a Mac with Apple Silicon, [Blood](https://blood-lang.org) and Python 3.11 or newer.
 
-    uv venv --python 3.11 service/.venv
-    uv pip install --python service/.venv/bin/python -r service/requirements.txt
+    git clone https://github.com/raheelriax/breview.git
+    ln -s "$PWD/breview/run.sh" ~/.local/bin/breview
 
-    ln -s "$PWD/run.sh" ~/.local/bin/breview
+The first start sets up the rest and opens a guide for connecting GitHub and your agent: Claude, Codex, OpenCode or
+Ollama. The same steps are in [docs/setup.md](docs/setup.md).
 
 Then start it. No setup is needed for a repository: the one in the current folder is shown, and so is one you name.
 
