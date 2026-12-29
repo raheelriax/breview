@@ -29,7 +29,7 @@ fn draw_prompt(s: State, mut v: ui.View<Msg>, back: u32, can: bool, least: u64) 
     let faint = v.style(words(.CodeBlock, t.muted))
     let bare = v.style(words(.CodeBlock, if empty { t.muted } else { t.text }).with_bg(ui.Color.clear()).with_pad_xy(0.0, 0.0))
     let look = fill(if can { back } else { t.canvas }).with_border(EDGE, rgb(if on { t.accent } else if can { t.border } else { t.border_subtle })).with_radius(RADIUS)
-    let hint = if s.settings { "Empty: breview uses its built-in prompt." } else { "Empty: breview uses the default prompt." }
+    let hint = if s.settings { "Empty: BReview uses its built-in prompt." } else { "Empty: BReview uses the default prompt." }
     let (from, end) = box_window(c, PROMPT_MOST)
     let high = std.num.clamp(box_lines(c), least, PROMPT_MOST).to_f32() * LINE_BODY + SPACE_8 * 2.0
     v.col("prompt", ui.Box { h: .Fixed { pt: high }, style: v.style(if can && !on { look.with_hover_border(rgb(t.muted)) } else { look }), pad: ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
@@ -94,9 +94,9 @@ fn draw_received(s: State, mut v: ui.View<Msg>) {
     let pad = ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_6, bottom: SPACE_6 }
     v.col("whole", ui.Box { style: frame, pad: ui.Insets { left: EDGE, right: EDGE, top: EDGE, bottom: EDGE } }) { mut v =>
         v.row("yours", ui.Box { pad: pad }) { mut v => v.text("l", "Your prompt, always first", dim) }
-        v.col("first", ui.Box { pad: pad, style: part }) { mut v => told_lines(s, mut v, if s.prompt.first.is_empty() { "breview's built-in prompt" } else { s.prompt.first.clone() }, false) }
+        v.col("first", ui.Box { pad: pad, style: part }) { mut v => told_lines(s, mut v, if s.prompt.first.is_empty() { "BReview's built-in prompt" } else { s.prompt.first.clone() }, false) }
         v.row("rule", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
-        v.row("ours", ui.Box { gap: SPACE_4, align: .Center, pad: pad }) { mut v => icon(mut v, "i", ICON_PRIVATE, GLYPH_BADGE, t.muted); v.text("l", "Added by breview, cannot be changed", dim) }
+        v.row("ours", ui.Box { gap: SPACE_4, align: .Center, pad: pad }) { mut v => icon(mut v, "i", ICON_PRIVATE, GLYPH_BADGE, t.muted); v.text("l", "Added by BReview, cannot be changed", dim) }
         v.col("rules", ui.Box { pad: pad, style: v.style(fill(t.surface).with_radius(RADIUS)) }) { mut v => told_lines(s, mut v, s.prompt.rules, true) }
     }
 }

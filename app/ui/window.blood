@@ -41,7 +41,7 @@ fn draw_main(s: State, mut v: ui.View<Msg>) {
     v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         draw_tabs(s, mut v)
         if s.list_status == OFFLINE && s.prs.is_empty() {
-            empty_state(mut v, t, ICON_OFFLINE, OFFLINE, "Close breview and open it again if this does not go away.")
+            empty_state(mut v, t, ICON_OFFLINE, OFFLINE, "Close BReview and open it again if this does not go away.")
             return
         }
         if s.number == 0 { draw_home(s, mut v); return }

@@ -1,4 +1,4 @@
-# Using breview
+# Using BReview
 
 Installing and connecting an agent is in [setup.md](setup.md).
 
@@ -6,7 +6,7 @@ Installing and connecting an agent is in [setup.md](setup.md).
 
 Home shows what needs you: reviews ready to submit, reviews waiting for you, running and finished agent reviews, and new commits
 on what you reviewed. It also counts the pull requests you reviewed today, this week and this month, including those reviewed on
-github.com. It opens with breview; go back to it with the house button or Cmd+Shift+H.
+github.com. It opens with BReview; go back to it with the house button or Cmd+Shift+H.
 
 ## Finding things
 
@@ -75,7 +75,7 @@ Two settings decide what an agent review does:
 
 In Settings, "Review prompt" says what to ask for in every review. Set one for all repositories, and a different one for any
 repository that needs it. It can be plain text, or start with a command such as `/review-pr` with more details after it.
-breview looks for `.claude/commands/review-pr.md` or `.claude/skills/review-pr/SKILL.md` on the default branch of your copy
+BReview looks for `.claude/commands/review-pr.md` or `.claude/skills/review-pr/SKILL.md` on the default branch of your copy
 of the repository, as last fetched, then in your home folder. It never uses the checked-out files, which may belong to a pull
 request. It works with every agent. The agent stays read-only, so it skips steps that run commands, start other agents or
 post comments. After you change the prompt, the next review looks at every file again.
@@ -91,13 +91,13 @@ the diff and the comment you are typing.
 
 "Start agent review" runs per pull request, so several can be reviewed at once while you read another. The tab and the list show
 which ones are running, and a green tick marks one that finished while you were elsewhere. Closing a tab stops its
-review; breview asks first. All reviews together run at most six agents at a time. Tabs are not reopened after you quit.
+review; BReview asks first. All reviews together run at most six agents at a time. Tabs are not reopened after you quit.
 
 ## Keys
 
 Point at a line or a conversation and press C to comment or A to ask the agent. Cmd+Enter saves the comment or asks, and Esc
 cancels. With no line under the pointer, A opens the chat about the whole pull request. Tab moves between buttons. Cmd+Plus and
-Cmd+Minus zoom, Cmd+0 goes back. With Reduce Motion on in macOS when breview starts, nothing slides or pulses.
+Cmd+Minus zoom, Cmd+0 goes back. With Reduce Motion on in macOS when BReview starts, nothing slides or pulses.
 
 ## Pictures
 
