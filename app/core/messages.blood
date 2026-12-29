@@ -28,6 +28,7 @@ pub enum Msg {
     Edit { which: Which, change: ui.FieldChange }
     Key { which: Which, key: BoxKey }
     TabTo { to: Tab }
+    Zoom { to: u64 }
     Format { which: Which, how: Format }
     Preview { which: Which }
     Fold { file: u64 }

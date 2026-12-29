@@ -30,7 +30,7 @@ fn park(mut s: State) {
         spots: std.mem.take(mut s.spots), noted: std.mem.take(mut s.noted), note_counts: std.mem.take(mut s.note_counts), tops: std.mem.take(mut s.tops),
         files_list: std.mem.replace(mut s.files_list, empty_list(FILE_ROW)), diff_list: std.mem.replace(mut s.diff_list, empty_list(DIFF_ROW)),
         shift: s.shift, picked: s.picked, live_line: s.live_line,
-        box: std.mem.replace(mut s.box, Composer {}), tab: s.tab, editing: s.editing.clone(), summary: std.mem.replace(mut s.summary, Composer {}),
+        box: std.mem.replace(mut s.box, Composer {}), tab: s.tab, editing: s.editing.clone(), summary: std.mem.replace(mut s.summary, Composer { room: PANEL_TEXT }),
         saved_summary: s.saved_summary.clone(), verdict: s.verdict.clone(), notes_on: s.notes_on, name: std.mem.replace(mut s.name, ui.TextField {}),
     })
 }

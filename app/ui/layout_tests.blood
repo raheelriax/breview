@@ -118,3 +118,17 @@ test "resting on an icon button shows its name" {
     for _k in 0..3 { let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
     assert w.rect_of(button.child("tip")) is .Some(_)
 }
+
+test "zoom stays between its limits and is remembered" {
+    let s = reviewed()
+    press(mut s, Msg.Zoom { to: 500 })
+    assert s.zoom == ZOOM_MOST
+    press(mut s, Msg.Zoom { to: 10 })
+    assert s.zoom == ZOOM_LEAST
+    assert s.outbox[s.outbox.len() - 1].body.contains("\"zoom\": 80") || s.outbox[s.outbox.len() - 1].body.contains("\"zoom\":80")
+}
+
+test "text widths follow the real letters" {
+    assert text_width("iii") < text_width("WWW") / 3.0
+    assert wrap_plain("one two three", text_width("one two ")).len() == 2
+}

@@ -79,7 +79,7 @@ def outside(files: list[dict], threads: list[dict]) -> list[dict]:
 def plain(body: str) -> str:
     body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
     body = re.sub(r"</?[a-zA-Z][^>]*>", "", body)
-    return re.sub(r"\n{2,}", "\n", body).strip()
+    return re.sub(r"\n\s*\n", "\n\n", body).strip()
 
 
 def ago(when: float) -> str:

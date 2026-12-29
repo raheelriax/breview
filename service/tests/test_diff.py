@@ -22,6 +22,7 @@ placed = [r["k"] for r in diff.with_threads(a, [talk(), talk(line=None, outdated
 assert placed == ["author", "comment", "hunk", "ctx", "ctx", "del", "add", "author", "comment", "ctx"], placed
 assert next(r["t"] for r in diff.outside([a], [talk(resolved=True)])[0]["rows"] if r["k"] == "author") == "x\tResolved\t2h ago"
 assert [r["k"] for r in diff.outside([a], [talk()])[0]["rows"]] == ["note", "author", "comment"] and not diff.outside([a], [talk(path="a.ts")])
+assert diff.plain("one\r\n\r\n\r\ntwo".replace("\r", "")) == "one\n\ntwo"
 assert diff.plain("<b>hi</b><!-- no -->") == "hi" and diff.plain("a < b") == "a < b"
 
 find = lambda **k: client.tickets({"title": "", "headRefName": "", "body": "", **k}, r"AB-\d+")

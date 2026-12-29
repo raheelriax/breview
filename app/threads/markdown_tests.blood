@@ -1,8 +1,15 @@
 namespace breview
 
 test "markdown shows bold, code, links, lists and code blocks, and wraps between words" {
-    assert read(markdown("## Why\n**LOW:** use `a b` or [docs](http://x)\n- one\n```ts\nlet a\n```\n2 ** 3", 90)) == "<Why>/<LOW:> use {a b} or (docs)/•  one/|let a/2 ** 3/"
-    assert read(markdown("aaa bbb ccc", 7)) == "aaa bbb /ccc/"
-    assert read(markdown("abcdefghij kl", 4)) == "abcd/efgh/ij /kl/"
-    assert read(markdown("un`closed **x", 90)) == "un`closed **x/"
+    assert read(markdown("## Why\n**LOW:** use `a b` or [docs](http://x)\n- one\n```ts\nlet a\n```\n2 ** 3", 600.0)) == "<Why>/<LOW:> use {a b} or (docs)/•  one/|let a/2 ** 3/"
+    assert read(markdown("aaa bbb ccc", 60.0)) == "aaa bbb /ccc/"
+    assert read(markdown("abcdefghij kl", 28.0)) == "abc/defg/hij kl/"
+    assert read(markdown("un`closed **x", 600.0)) == "un`closed **x/"
+}
+
+test "a blank line leaves one gap, and code blocks are padded" {
+    let rows = markdown("one\n\n\ntwo\nthree\n```\nlet a\n```\n\nend\n", 600.0)
+    assert read(rows) == "one/two/three/|let a/end/"
+    assert rows_tall(rows) == CARD_ROW * 5.0 + PARAGRAPH * 3.0 + SPACE_8 * 2.0
+    assert markdown("\n\none\n\n", 600.0).len() == 1
 }

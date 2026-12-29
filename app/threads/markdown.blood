@@ -2,7 +2,8 @@ namespace breview
 
 @derive(Copy, Eq) pub enum Ink { Plain, Strong, Italic, Struck, Code, Link }
 pub struct Span { t: str, ink: Ink }
-pub struct MdRow { spans: Vec<Span>, block: bool, quote: bool = false }
+@derive(Copy, Eq) pub enum Cap { Open, Top, Bottom }
+pub struct MdRow { spans: Vec<Span>, block: bool, quote: bool = false, tall: f32 = CARD_ROW, cap: Cap = .Open }
 
 // Splits one line of Markdown into styled pieces. Unmatched markers stay as text.
 fn inline(text: str, strong: bool) -> Vec<Span> {
@@ -62,30 +63,67 @@ fn add_span(mut row: MdRow, t: str, ink: Ink) {
     if n > 0 && row.spans[n - 1].ink == ink { row.spans[n - 1].t.push(t) } else { row.spans.push(Span { t: t.clone(), ink: ink }) }
 }
 
-fn markdown(text: str, columns: u64) -> Vec<MdRow> {
+fn ink_width(text: str, ink: Ink) -> f32 {
+    match ink { Ink.Code => cell_count(text).to_f32() * CELL, Ink.Strong => text_width(text) * STRONG_WIDER, _ => text_width(text) }
+}
+
+// How many bytes of a word fit in the room, at least one letter.
+fn fitting(text: str, room: f32, ink: Ink) -> u64 {
+    let end: u64 = 1
+    while end < text.len() && text.byte(end) >= 0x80 && text.byte(end) < 0xC0 { end += 1 }
+    let i = end
+    while i < text.len() {
+        i += 1
+        while i < text.len() && text.byte(i) >= 0x80 && text.byte(i) < 0xC0 { i += 1 }
+        if ink_width(text[0..i], ink) > room { break }
+        end = i
+    }
+    end
+}
+
+fn gap_row() -> MdRow { MdRow { spans: [], block: false, tall: PARAGRAPH } }
+fn cap_row(cap: Cap) -> MdRow { MdRow { spans: [], block: true, tall: SPACE_8, cap: cap } }
+
+fn rows_tall(rows: Vec<MdRow>) -> f32 {
+    let h: f32 = 0.0
+    for r in rows { h += r.tall }
+    h
+}
+
+fn markdown(text: str, room: f32) -> Vec<MdRow> {
     let out: Vec<MdRow> = []
     let fenced = false
+    let due = false
     for l in text.lines() {
-        if l.trim().starts_with("```") { fenced = !fenced; continue }
+        if l.trim().starts_with("```") {
+            fenced = !fenced
+            if fenced && !out.is_empty() { out.push(gap_row()) }
+            out.push(cap_row(if fenced { .Top } else { .Bottom }))
+            due = !fenced
+            continue
+        }
         if fenced {
+            let columns = std.num.max((room - SPACE_10 * 2.0) / CELL, 1.0).to_u64()
             let skip: u64 = 0
             let whole = cell_count(l)
             while true {
                 let hide = skip
-                let room = columns
-                out.push(MdRow { spans: [Span { t: visible(Piece { text: l.clone(), ink: 0 }, mut hide, mut room), ink: .Plain }], block: true })
+                let left = columns
+                out.push(MdRow { spans: [Span { t: visible(Piece { text: l.clone(), ink: 0 }, mut hide, mut left), ink: .Plain }], block: true })
                 skip += columns
                 if skip >= whole { break }
             }
             continue
         }
-        if l.trim().is_empty() { continue }
-        let first = out.len()
+        if l.trim().is_empty() { due = true; continue }
         let quote = l.trim().starts_with(">")
         let body = if quote { let t = l.trim(); t[1..t.len()].trim().clone() } else { l.clone() }
         if body.is_empty() { continue }
         let lead = ""
         let heading = body.starts_with("#")
+        if (due || heading) && !out.is_empty() { out.push(gap_row()) }
+        due = false
+        let first = out.len()
         if heading { while body.starts_with("#") { body = body[1..body.len()].clone() }; body = body.trim().clone() }
         let inner = body.trim().clone()
         if inner.starts_with("- ") || inner.starts_with("* ") {
@@ -97,31 +135,32 @@ fn markdown(text: str, columns: u64) -> Vec<MdRow> {
         }
         let row = MdRow { spans: [], block: false }
         if !lead.is_empty() { add_span(mut row, lead, .Plain) }
-        let used = cell_count(lead)
+        let start = text_width(lead)
+        let used = start
         for s in inline(body, heading) {
             let words = s.t.split(" ")
+            if s.ink == Ink.Code { used += SPACE_4 * 2.0 }
             for w in 0..words.len() {
                 let piece = if w + 1 < words.len() { "${words[w]} " } else { words[w].clone() }
-                let size = cell_count(piece)
-                if used + cell_count(words[w]) > columns && used > cell_count(lead) {
+                if used + ink_width(words[w], s.ink) > room && used > start {
                     out.push(std.mem.replace(mut row, MdRow { spans: [], block: false }))
-                    used = 0
+                    used = if s.ink == Ink.Code { SPACE_4 * 2.0 } else { 0.0 }
                 }
-                while size > columns {
-                    let hide: u64 = 0
-                    let room = columns
-                    let part = visible(Piece { text: piece.clone(), ink: 0 }, mut hide, mut room)
-                    piece = piece[part.len()..piece.len()].clone()
-                    size = cell_count(piece)
+                while ink_width(piece, s.ink) > room {
+                    let end = fitting(piece, room, s.ink)
+                    if end >= piece.len() { break }
+                    let part = piece[0..end].clone()
                     add_span(mut row, part, s.ink)
+                    piece = piece[end..piece.len()].clone()
                     out.push(std.mem.replace(mut row, MdRow { spans: [], block: false }))
-                    used = 0
+                    used = 0.0
                 }
-                if !piece.is_empty() { add_span(mut row, piece, s.ink); used += size }
+                if !piece.is_empty() { add_span(mut row, piece, s.ink); used += ink_width(piece, s.ink) }
             }
         }
         out.push(move row)
         for i in first..out.len() { out[i].quote = quote }
     }
+    if fenced { out.push(cap_row(.Bottom)) }
     out
 }

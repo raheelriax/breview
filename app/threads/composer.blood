@@ -1,7 +1,7 @@
 namespace breview
 
 // A multi-line text box: the line being typed is a TextField, the others are plain text around it.
-pub struct Composer { before: Vec<Typed> = [], line: ui.TextField = ui.TextField {}, soft: bool = false, after: Vec<Typed> = [] }
+pub struct Composer { before: Vec<Typed> = [], line: ui.TextField = ui.TextField {}, soft: bool = false, after: Vec<Typed> = [], room: f32 = BOX_TEXT }
 
 @derive(Copy) pub enum BoxKey { Break, Join, Up, Down }
 
@@ -25,7 +25,7 @@ fn put_caret(mut f: ui.TextField, at: u64) { f.select(at, at) }
 fn write_text(mut c: Composer, text: str) {
     let all: Vec<Typed> = []
     for l in text.lines() {
-        let parts = wrap_plain(l, BOX_COLUMNS)
+        let parts = wrap_plain(l, c.room)
         for i in 0..parts.len() { all.push(Typed { t: parts[i].clone(), soft: i + 1 < parts.len() }) }
     }
     c.after = []
@@ -37,17 +37,17 @@ fn write_text(mut c: Composer, text: str) {
     put_caret(mut c.line, end)
 }
 
-fn wrap_plain(text: str, columns: u64) -> Vec<str> {
+fn wrap_plain(text: str, room: f32) -> Vec<str> {
     let out: Vec<str> = []
     let from: u64 = 0
-    while cell_count(text[from..text.len()]) > columns {
-        let cut: u64 = 0
-        let cells_seen: u64 = 0
-        let i = from
-        while i < text.len() && cells_seen < columns { cells_seen += cells(text.byte(i)); if text.byte(i) == ' ' { cut = i }; i += 1 }
-        if cut <= from { break }
-        out.push(text[from..cut].clone())
-        from = cut + 1
+    let cut: u64 = 0
+    let w: f32 = 0.0
+    let i: u64 = 0
+    while i < text.len() {
+        w += letter_width(text.byte(i))
+        if text.byte(i) == ' ' { cut = i }
+        i += 1
+        if w > room && cut > from { out.push(text[from..cut].clone()); from = cut + 1; i = from; w = 0.0 }
     }
     out.push(text[from..text.len()].clone())
     out
@@ -110,8 +110,8 @@ fn box_change(mut c: Composer, move change: ui.FieldChange) {
     }
     let _ = c.line.apply_change(change)
     let end = c.line.value.len()
-    if cell_count(c.line.value) <= BOX_COLUMNS || c.line.selection.caret != end { return }
-    let parts = wrap_plain(c.line.value, BOX_COLUMNS)
+    if text_width(c.line.value) <= c.room || c.line.selection.caret != end { return }
+    let parts = wrap_plain(c.line.value, c.room)
     if parts.len() < 2 { return }
     for i in 0..parts.len() - 1 { c.before.push(Typed { t: parts[i].clone(), soft: true }) }
     c.line.set(parts[parts.len() - 1])

@@ -13,8 +13,10 @@ fn live_here(s: State, line: u64) -> bool {
 fn trimmed(rows: Vec<MdRow>, most: u64) -> (Vec<MdRow>, u64) {
     if rows.len() <= most + 1 && most > 0 { return (rows.clone(), 0) }
     let out: Vec<MdRow> = []
-    for i in 0..std.num.min(rows.len(), most) { out.push(rows[i].clone()) }
-    (out, rows.len() - std.num.min(rows.len(), most))
+    let keep = std.num.min(rows.len(), most)
+    while keep > 1 && rows[keep - 1].spans.is_empty() { keep -= 1 }
+    for i in 0..keep { out.push(rows[i].clone()) }
+    (out, rows.len() - keep)
 }
 
 fn kind_tag(a: Answer) -> str {
@@ -38,7 +40,6 @@ fn note_meta(a: Answer) -> str {
 
 fn entries(s: State, line: u64) -> Vec<Entry> {
     let out: Vec<Entry> = []
-    let wide = card_columns(s)
     let whole: u64 = 100000
     let open = s.opened.contains(line) || composing(s, line)
     let i = line + 1
@@ -56,7 +57,7 @@ fn entries(s: State, line: u64) -> Vec<Entry> {
             folded = .Some(out.len())
             out.push(Entry { key: "c$i", look: .Folded, who: head[0].clone(), tag: state, ask: "", when: body.lines()[0].clone(), rows: [], hidden: 0, at: .None, act: .Nothing })
         } else {
-            let (rows, hidden) = trimmed(markdown(body, wide - 5), if open { whole } else { PREVIEW * 2 })
+            let (rows, hidden) = trimmed(markdown(body, card_text(s)), if open { whole } else { PREVIEW * 2 })
             out.push(Entry { key: "c$i", look: .Person, who: head[0].clone(), tag: state, ask: "", when: when, rows: move rows, hidden: hidden, at: .None, act: .Nothing })
         }
         i = k
@@ -65,28 +66,28 @@ fn entries(s: State, line: u64) -> Vec<Entry> {
         let a = s.answers[n]
         let mine = a.kind == "draft"
         let asked = a.kind == "answer"
-        let (rows, hidden) = trimmed(markdown(a.answer, if asked { wide - 4 } else { wide - 2 }), if open || mine { whole } else { PREVIEW })
+        let (rows, hidden) = trimmed(markdown(a.answer, if mine { pending_text(s) } else { card_text(s) }), if open || mine { whole } else { PREVIEW })
         let who = if mine { "You" } else if a.author.is_empty() { "Agent" } else { "${a.author}'s agent" }
         out.push(Entry { key: a.id.clone(), look: if mine { .Pending } else if asked { .Question } else { .Agent }, who: who, tag: kind_tag(a), ask: a.question.clone(), when: if mine { a.when.clone() } else { note_meta(a) },
             rows: move rows, hidden: hidden, at: .Some(n), act: if mine { .Draft } else if a.outdated { .Nothing } else if asked { .Again } else { .Add } })
     }
     if live_here(s, line) {
-        let said = markdown(s.live.text, wide - 4)
+        let said = markdown(s.live.text, card_text(s))
         out.push(Entry { key: "live", look: .Question, who: "Agent", tag: if s.failed { "Failed" } else { "Working" }, ask: s.live.question.clone(), when: s.live.status.clone(), rows: if s.live.text.is_empty() { [] } else { move said }, hidden: 0, at: .None, act: .Nothing })
     }
     out
 }
 
-fn ask_rows(e: Entry, wide: u64) -> u64 { wrapped(e.ask, std.num.max(wide, 60) - 44) }
+fn ask_rows(e: Entry, room: f32) -> u64 { wrapped(e.ask, room) }
 
-fn entry_height(e: Entry, wide: u64) -> f32 {
-    let said = e.rows.len().to_f32() * CARD_ROW + (if e.hidden > 0 { CARD_MORE } else { 0.0 })
+fn entry_height(e: Entry, room: f32) -> f32 {
+    let said = rows_tall(e.rows) + (if e.hidden > 0 { CARD_MORE } else { 0.0 })
     EDGE + match e.look {
         Look.Folded => CARD_FOLDED,
         Look.Agent => SPACE_10 * 2.0 + CONTROL_SMALL + said,
         Look.Person => SPACE_10 * 2.0 + CARD_ROW + said,
         Look.Pending => SPACE_16 * 2.0 + CONTROL_SMALL + said,
-        Look.Question => SPACE_10 * 2.0 + SPACE_4 + CONTROL_SMALL + (ask_rows(e, wide) - 1).to_f32() * CARD_ROW + said + (if e.key == "live" { CARD_ROW } else { 0.0 }),
+        Look.Question => SPACE_10 * 2.0 + SPACE_4 + CONTROL_SMALL + (ask_rows(e, room) - 1).to_f32() * CARD_ROW + said + (if e.key == "live" { CARD_ROW } else { 0.0 }),
     }
 }
 
@@ -97,8 +98,9 @@ fn previewing(s: State, which: Which) -> bool { if s.preview is .Some(on) { on =
 fn mid_height(s: State, which: Which) -> f32 {
     let comment = which == Which.Comment
     let least: u64 = if comment { 2 } else { 3 }
-    let rows = if !previewing(s, which) { box_lines(if comment { s.box } else { s.summary }) } else if comment { markdown(value_of(s.box), card_columns(s)).len() } else { markdown(value_of(s.summary), PANEL_COLUMNS).len() }
-    rows_height(rows, least)
+    if !previewing(s, which) { return rows_height(box_lines(if comment { s.box } else { s.summary }), least) }
+    let rows = if comment { markdown(value_of(s.box), shown_text(s)) } else { markdown(value_of(s.summary), PANEL_TEXT) }
+    std.num.clamp(rows_tall(rows), least.to_f32() * CARD_ROW, box_most().to_f32() * CARD_ROW) + SPACE_8 * 2.0
 }
 fn tools_height(s: State) -> f32 { if previewing(s, .Comment) || (s.tab == Tab.Ask && s.editing.is_empty()) { 0.0 } else { TOOLBAR } }
 fn box_most() -> u64 { ((BOX_MOST - SPACE_8 * 2.0) / CARD_ROW).to_u64() }
@@ -106,7 +108,7 @@ fn write_height(s: State) -> f32 { BOX_TABS + tools_height(s) + mid_height(s, .C
 
 fn talk_height(s: State, line: u64) -> f32 {
     let h: f32 = 0.0
-    for e in entries(s, line) { h += entry_height(e, card_columns(s)) }
+    for e in entries(s, line) { h += entry_height(e, question_text(s)) }
     h
 }
 
@@ -117,6 +119,12 @@ fn thread_height(s: State, line: u64) -> f32 {
 }
 
 fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow, soft: bool) {
+    if r.spans.is_empty() {
+        let ends = match r.cap { Cap.Top => ui.CornerRadii { tl: RADIUS, tr: RADIUS }, Cap.Bottom => ui.CornerRadii { bl: RADIUS, br: RADIUS }, Cap.Open => ui.CornerRadii {} }
+        let look = v.style(if r.block { ui.Style { radii: .Some(ends), ..fill(t.control) } } else { ui.Style.plain() })
+        v.row(key, ui.Box { h: .Fixed { pt: r.tall }, style: look }) { _v => }
+        return
+    }
     let plain = v.style(words(.Body, if r.quote { t.muted } else { t.text }))
     let strong = v.style(words(.BodyStrong, t.text))
     let tint = v.style(fill(t.control).with_radius(RADIUS_SMALL))
@@ -194,18 +202,20 @@ fn draw_note(s: State, mut v: ui.View<Msg>, e: Entry, line: u64, top: bool) {
     let who = v.style(words(.BodyStrong, t.agent))
     let tag = v.style(words(.BodyStrong, if bug { t.danger } else { t.text }))
     let dim = v.style(words(.Small, t.muted))
-    v.col("note", ui.Box { h: .Fill, style: back, pad: ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
-        v.row("head", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_8, align: .Center }) { mut v =>
-            icon(mut v, "i", ICON_AGENT, GLYPH, t.agent)
-            v.text("who", e.who, who)
-            v.row("kind", ui.Box { w: .Hug, gap: SPACE_2, align: .Center }) { mut v =>
-                if bug { icon(mut v, "i", ICON_WARNING, GLYPH, t.danger) }
-                v.text("l", e.tag, tag)
+    v.row("note", ui.Box { h: .Fill, gap: SPACE_8, style: back, pad: ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
+        agent_avatar(mut v, s, false)
+        v.col("said", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.row("head", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_8, align: .Center }) { mut v =>
+                v.text("who", e.who, who)
+                v.row("kind", ui.Box { w: .Hug, gap: SPACE_4, align: .Center }) { mut v =>
+                    if bug { icon(mut v, "i", ICON_WARNING, GLYPH, t.danger) }
+                    v.text("l", e.tag, tag)
+                }
+                v.text_box("when", e.when, .Fill, .Fixed { pt: LINE_BODY }, dim)
+                if e.at is .Some(i) && e.act is .Add { press_button(mut v, "add", "Add to review", true, agent_look(t), Msg.AddToReview { answer: i }) }
             }
-            v.text_box("when", e.when, .Fill, .Fixed { pt: LINE_BODY }, dim)
-            if e.at is .Some(i) && e.act is .Add { press_button(mut v, "add", "Add to review", true, agent_look(t), Msg.AddToReview { answer: i }) }
+            said_rows(s, mut v, e, line)
         }
-        said_rows(s, mut v, e, line)
     }
 }
 
@@ -215,19 +225,22 @@ fn draw_pending(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
     let who = v.style(words(.BodyStrong, t.text))
     let tag = v.style(words(.BodyStrong, t.pending))
     v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
-        v.col("mine", ui.Box { h: .Fill, style: back, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
-            v.row("head", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_8, align: .Center }) { mut v =>
-                v.text("who", "You", who)
-                v.row("kind", ui.Box { w: .Fill, gap: SPACE_2, align: .Center }) { mut v =>
-                    icon(mut v, "i", ICON_PENDING, GLYPH, t.pending)
-                    v.text("l", e.tag, tag)
+        v.row("mine", ui.Box { h: .Fill, gap: SPACE_8, style: back, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+            avatar(mut v, t, "You")
+            v.col("said", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                v.row("head", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_8, align: .Center }) { mut v =>
+                    v.text("who", "You", who)
+                    v.row("kind", ui.Box { w: .Fill, gap: SPACE_4, align: .Center }) { mut v =>
+                        icon(mut v, "i", ICON_PENDING, GLYPH, t.pending)
+                        v.text("l", e.tag, tag)
+                    }
+                    if e.at is .Some(i) {
+                        plain(mut v, t, "edit", "Edit", Msg.EditDraft { answer: i })
+                        danger(mut v, t, "remove", "Delete", Msg.RemoveDraft { answer: i })
+                    }
                 }
-                if e.at is .Some(i) {
-                    plain(mut v, t, "edit", "Edit", Msg.EditDraft { answer: i })
-                    danger(mut v, t, "remove", "Delete", Msg.RemoveDraft { answer: i })
-                }
+                said_rows(s, mut v, e, line)
             }
-            said_rows(s, mut v, e, line)
         }
     }
 }
@@ -239,15 +252,20 @@ fn draw_question(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
     let dim = v.style(words(.Small, t.muted))
     let live = e.key == "live"
     let state = v.style(words(if s.failed { Type.Body } else { Type.Small }, if s.failed { t.danger } else { t.agent }))
-    let high = CONTROL_SMALL + (ask_rows(e, card_columns(s)) - 1).to_f32() * CARD_ROW
+    let short = ask_rows(e, question_text(s)) == 1
+    let high = CONTROL_SMALL + (ask_rows(e, question_text(s)) - 1).to_f32() * CARD_ROW
     v.col("asked", ui.Box { h: .Fill, gap: SPACE_4, pad: ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
         v.row("head", ui.Box { h: .Fixed { pt: high }, gap: SPACE_8 }) { mut v =>
+            avatar(mut v, t, "You")
             v.row("who", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, align: .Center }) { mut v => v.text("l", "You asked", who) }
-            v.col("q", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { top: SPACE_2 } }) { mut v => v.text_box("l", e.ask, .Fill, .Fill, ink) }
+            if short { v.row("q", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, align: .Center }) { mut v => v.text("l", e.ask, ink) } } else {
+                v.col("q", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { top: SPACE_2 } }) { mut v => v.text_box("l", e.ask, .Fill, .Fill, ink) }
+            }
             v.row("private", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_2, align: .Center }) { mut v =>
                 icon(mut v, "i", ICON_PRIVATE, GLYPH_BADGE, t.muted)
                 v.text("l", if live || e.when.is_empty() { "private" } else { "private · ${e.when}" }, dim)
             }
+            if short { v.row("rest", ui.Box { w: .Fill, h: .Fill }) { _v => } }
             if e.at is .Some(i) && e.act is .Again {
                 if composing(s, line) { labelled(mut v, "again", ICON_REFRESH, "Ask again", true, t.muted, plain_look(t, t.muted), Msg.AskAgain { question: e.ask.clone() }) }
                 plain(mut v, t, "add", "Add to review", Msg.AddToReview { answer: i })
@@ -255,8 +273,8 @@ fn draw_question(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
             if live && s.busy { plain(mut v, t, "stop", "Stop", Msg.Stop) }
             if live && s.failed && composing(s, line) { labelled(mut v, "again", ICON_REFRESH, "Try again", true, t.muted, plain_look(t, t.muted), Msg.AskAgain { question: e.ask.clone() }) }
         }
-        v.row("answer", ui.Box { h: .Fill }) { mut v =>
-            v.row("i", ui.Box { w: .Fixed { pt: ANSWER_INDENT }, h: .Fixed { pt: CARD_ROW }, align: .Center }) { mut v => agent_icon(mut v, s, "i", ICON_AGENT, GLYPH, t.agent, live && s.busy) }
+        v.row("answer", ui.Box { h: .Fill, gap: SPACE_8 }) { mut v =>
+            agent_avatar(mut v, s, live && s.busy)
             v.col("said", ui.Box { w: .Fill, h: .Fill }) { mut v =>
                 said_rows(s, mut v, e, line)
                 if live {
@@ -273,7 +291,7 @@ fn draw_question(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
 fn draw_entry(s: State, mut v: ui.View<Msg>, e: Entry, line: u64, top: bool) {
     let t = s.theme
     let rule = v.style(fill(t.border_subtle))
-    v.col(e.key, ui.Box { h: .Fixed { pt: entry_height(e, card_columns(s)) } }) { mut v =>
+    v.col(e.key, ui.Box { h: .Fixed { pt: entry_height(e, question_text(s)) } }) { mut v =>
         match e.look {
             Look.Folded => draw_folded(mut v, t, e, line),
             Look.Person => draw_person(s, mut v, e, line),

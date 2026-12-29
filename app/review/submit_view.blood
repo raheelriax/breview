@@ -16,7 +16,7 @@ fn choice(mut v: ui.View<Msg>, s: State, key: str, label: str, about: str) {
     }
 }
 
-fn draft_height(a: Answer) -> f32 { SPACE_8 * 2.0 + CONTROL_SMALL + wrapped(a.answer, PANEL_COLUMNS).to_f32() * LINE }
+fn draft_height(a: Answer) -> f32 { SPACE_8 * 2.0 + CONTROL_SMALL + wrapped(a.answer, PANEL_TEXT).to_f32() * LINE }
 
 fn draw_draft(mut v: ui.View<Msg>, t: Theme, a: Answer, i: u64) {
     let back = v.style(fill(t.pending_soft).with_border(EDGE, rgb(t.pending_border)).with_radius(RADIUS))
@@ -47,7 +47,7 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
     let listed: f32 = 0.0
     for a in s.answers { if a.kind == "draft" { count += 1; listed += draft_height(a) + SPACE_12 } }
     let warned = !s.notice.is_empty() && !s.sending
-    let warning = if warned { wrapped(s.notice, PANEL_COLUMNS).to_f32() * LINE_BODY + SPACE_8 * 2.0 } else { 0.0 }
+    let warning = if warned { wrapped(s.notice, PANEL_TEXT).to_f32() * LINE_BODY + SPACE_8 * 2.0 } else { 0.0 }
     let base = SPACE_16 * 2.0 + CONTROL_SMALL + TOOLBAR + mid_height(s, .Summary) + VERDICTS + LINE_BODY + CONTROL + PANEL_GAPS + warning + (if warned { SPACE_12 } else { 0.0 })
     let room = std.num.max(std.num.min(listed, s.height - PANEL_ROOM - base), 0.0)
     v.col("panel", ui.Box { w: .Fixed { pt: std.num.min(s.width - SPACE_16 * 2.0, PANEL_WIDTH) }, h: .Hug, gap: SPACE_12, style: card, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_16, bottom: SPACE_16 } }) { mut v =>

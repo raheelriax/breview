@@ -32,7 +32,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
 fn select(mut s: State, i: u64) {
     stop_editing(mut s)
     s.box = Composer {}
-    s.summary = Composer {}
+    s.summary = Composer { room: PANEL_TEXT }
     s.saved_summary = ""
     s.verdict = "comment"
     s.panel = false
@@ -81,7 +81,7 @@ fn regroup(mut s: State) {
 }
 
 fn keep_prefs(mut s: State) {
-    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree }) })
+    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree, zoom: s.zoom }) })
 }
 
 fn save_name(mut s: State) {
@@ -236,6 +236,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.menu = .Closed
             if narrow(s) { s.drawer = !s.drawer } else { s.hide_list = !s.hide_list; keep_prefs(mut s); relay(mut s) }
         },
+        Msg.Zoom { to } => { s.zoom = std.num.clamp(to, ZOOM_LEAST, ZOOM_MOST); keep_prefs(mut s) },
         Msg.ToggleTree => { s.hide_tree = !s.hide_tree; keep_prefs(mut s); relay(mut s) },
         Msg.FoldGroup { label } => {
             let kept: Vec<str> = []

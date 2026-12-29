@@ -96,6 +96,7 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
         s.then = group_named(e.then)
         s.hide_list = e.hide_list
         s.hide_tree = e.hide_tree
+        s.zoom = e.zoom
         relay(mut s)
     }
     if line.starts_with("{\"type\": \"prs\"") {
