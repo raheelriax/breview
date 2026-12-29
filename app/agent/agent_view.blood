@@ -131,7 +131,6 @@ fn draw_agent(s: State, mut v: ui.View<Msg>) {
     let side = v.style(if over { ui.Style { shadow_blur: SHADOW_BLUR, shadow_dy: SHADOW_DROP, shadow_alpha: t.shadow.alpha, ..fill(t.sunken) } } else { fill(t.sunken) })
     let sides = ui.Insets { left: SPACE_12, right: SPACE_12 }
     v.stack("agent", ui.Box { w: .Fixed { pt: AGENT_PANEL }, h: .Fill, style: side }) { mut v =>
-        v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Agent, move e) }
         v.col("all", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             v.on_click(Msg.Stay)
             v.row("title", ui.Box { h: .Fixed { pt: AGENT_TITLE }, align: .Center, pad: ui.Insets { left: SPACE_12, right: SPACE_4 } }) { mut v =>
@@ -172,6 +171,7 @@ fn draw_agent(s: State, mut v: ui.View<Msg>) {
             v.col("more", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: SPACE_12 + chat_foot(s) } }) { mut v => arrived_button(mut v, t, if below == 1 { "1 new note" } else { "$below new notes" }, Msg.PanelEnd) }
         }
     }
+    v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Agent, move e) }
 }
 
 // Names a new note that landed outside the visible part of the diff.

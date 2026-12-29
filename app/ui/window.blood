@@ -5,7 +5,6 @@ fn draw_side(s: State, mut v: ui.View<Msg>, over: bool) {
     let dim = v.style(words(.Caption, t.muted))
     let side = v.style(if over { ui.Style { shadow_blur: SHADOW_BLUR, shadow_dy: SHADOW_DROP, shadow_alpha: t.shadow.alpha, ..fill(t.sunken) } } else { fill(t.sunken) })
     v.col("side", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill, style: side, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
-        v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Prs, move e) }
         v.row("top", ui.Box { h: .Fixed { pt: LIST_BAR }, gap: SPACE_4, align: .Center, pad: ui.Insets { left: CONTROLS_ROOM } }) { mut v =>
             v.text_box("status", if s.list_status.ends_with("pull requests") { "" } else { s.list_status.clone() }, .Fill, .Fixed { pt: LINE }, dim)
             icon_button(mut v, t, "hide", ICON_SIDE, "Hide the list", Msg.ToggleList)
@@ -18,6 +17,7 @@ fn draw_side(s: State, mut v: ui.View<Msg>, over: bool) {
             if !s.prs.is_empty() && s.nav.is_empty() { nothing_found(mut v, t, "Nothing matches “${s.search.value.trim()}”", "Try a title, number, author, ticket or branch.", Msg.ClearSearch) } else if s.prs.is_empty() { empty_state(mut v, t, ICON_NO_PRS, if s.list_status == "0 pull requests" { "No pull requests found" } else { s.list_status.clone() }, "") } else { draw_prs(s, mut v) }
         }
     }
+    v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Prs, move e) }
 }
 
 fn draw_waiting(s: State, mut v: ui.View<Msg>) {
