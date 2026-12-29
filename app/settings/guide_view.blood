@@ -38,7 +38,7 @@ fn draw_step(s: State, mut v: ui.View<Msg>, i: u64) {
                 }
                 if !x.link.is_empty() {
                     v.row("gap2", ui.Box { h: .Fixed { pt: SPACE_6 } }) { _v => }
-                    labelled(mut v, "link", ICON_OPEN, "Open page", true, t.text, second_look(t), Msg.OpenStep { step: i })
+                    labelled(mut v, "page", ICON_OPEN, "Open page", true, t.text, second_look(t), Msg.OpenStep { step: i })
                 }
             }
         }

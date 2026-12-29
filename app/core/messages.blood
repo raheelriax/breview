@@ -28,6 +28,8 @@ pub enum Msg {
     Edit { which: Which, change: ui.FieldChange }
     Key { which: Which, key: BoxKey }
     TabTo { to: Tab }
+    Format { which: Which, how: Format }
+    Preview { which: Which }
     Fold { file: u64 }
     Expand { line: u64 }
     Reply { line: u64, to: Tab }

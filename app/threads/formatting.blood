@@ -1,0 +1,98 @@
+namespace breview
+
+@derive(Copy, Eq) pub enum Format { Heading, Bold, Italic, Quote, Code, Link, Bullets, Numbers, Tasks }
+
+fn format_box(mut c: Composer, f: Format) {
+    match f {
+        Format.Bold => wrap_marked(mut c, "**"),
+        Format.Italic => wrap_marked(mut c, "_"),
+        Format.Code => wrap_marked(mut c, "`"),
+        Format.Link => {
+            let (a, b) = picked_text(c)
+            let v = c.line.value.clone()
+            c.line.set("${v[0..a]}[${v[a..b]}](url)${v[b..v.len()]}")
+            if a == b { c.line.select(a + 1, a + 1) } else { c.line.select(b + 3, b + 6) }
+        },
+        Format.Heading => lead_with(mut c, "### "),
+        Format.Quote => lead_with(mut c, "> "),
+        Format.Bullets => lead_with(mut c, "- "),
+        Format.Numbers => lead_with(mut c, "1. "),
+        Format.Tasks => lead_with(mut c, "- [ ] "),
+    }
+}
+
+fn picked_text(c: Composer) -> (u64, u64) {
+    let end = c.line.value.len()
+    let a = std.num.min(c.line.selection.anchor, end)
+    let b = std.num.min(c.line.selection.caret, end)
+    (std.num.min(a, b), std.num.max(a, b))
+}
+
+fn wrap_marked(mut c: Composer, m: str) {
+    let (a, b) = picked_text(c)
+    let n = m.len()
+    let v = c.line.value.clone()
+    if a >= n && b + n <= v.len() && v[a - n..a] == m && v[b..b + n] == m {
+        c.line.set("${v[0..a - n]}${v[a..b]}${v[b + n..v.len()]}")
+        c.line.select(a - n, b - n)
+        return
+    }
+    c.line.set("${v[0..a]}$m${v[a..b]}$m${v[b..v.len()]}")
+    c.line.select(a + n, b + n)
+}
+
+// The list, quote or heading marker a paragraph starts with, with its indent.
+fn lead_of(text: str) -> str {
+    let i: u64 = 0
+    while i < text.len() && text.byte(i) == ' ' { i += 1 }
+    let rest = text[i..text.len()].clone()
+    for m in ["- [ ] ", "- [x] ", "- ", "* ", "> ", "### ", "## ", "# "] { if rest.starts_with(m) { return text[0..i + m.len()].clone() } }
+    let k = i
+    while k < text.len() && text.byte(k) >= '0' && text.byte(k) <= '9' { k += 1 }
+    if k > i && k - i < 6 && k + 2 <= text.len() && text[k..k + 2] == ". " { return text[0..k + 2].clone() }
+    ""
+}
+
+fn paragraph_start(c: Composer) -> u64 {
+    let k = c.before.len()
+    while k > 0 && c.before[k - 1].soft { k -= 1 }
+    k
+}
+
+fn lead_with(mut c: Composer, m: str) {
+    let k = paragraph_start(c)
+    let live = k == c.before.len()
+    let text = if live { c.line.value.clone() } else { c.before[k].t.clone() }
+    let had = lead_of(text)
+    let now = if had.trim() == m.trim() { "" } else { m.clone() }
+    let next = "$now${text[had.len()..text.len()]}"
+    if !live { c.before[k].t = next; return }
+    let (a, b) = picked_text(c)
+    c.line.set(next)
+    c.line.select(after_lead(a, had, now), after_lead(b, had, now))
+}
+
+fn after_lead(at: u64, had: str, now: str) -> u64 { if at < had.len() { now.len() } else { at - had.len() + now.len() } }
+
+fn next_lead(had: str) -> str {
+    if had.trim().starts_with("#") { return "" }
+    let mark = had.trim()
+    let pad = had[0..find_from("$had|", mark, 0)].clone()
+    if mark == "- [x]" { return "$pad- [ ] " }
+    if mark.ends_with(".") { return "$pad${(std.num.parse_u64(mark[0..mark.len() - 1]) catch { _ => 0 }) + 1}. " }
+    had.clone()
+}
+
+// Enter inside a list starts the next item, and on an empty item ends the list.
+fn break_line(mut c: Composer) {
+    let k = paragraph_start(c)
+    let live = k == c.before.len()
+    let had = lead_of(if live { c.line.value } else { c.before[k].t })
+    if live && !had.is_empty() && c.line.value == had { c.line.set(""); return }
+    let inside = live && c.line.selection.caret < had.len()
+    split_line(mut c)
+    if had.is_empty() || inside { return }
+    let lead = next_lead(had)
+    c.line.set("$lead${c.line.value}")
+    put_caret(mut c.line, lead.len())
+}

@@ -64,7 +64,7 @@ fn split_line(mut c: Composer) {
 
 fn box_key(mut c: Composer, k: BoxKey) {
     match k {
-        BoxKey.Break => split_line(mut c),
+        BoxKey.Break => break_line(mut c),
         BoxKey.Join => {
             if c.before.is_empty() { return }
             let up = c.before.pop() ?? Typed { t: "", soft: false }

@@ -1,0 +1,62 @@
+namespace breview
+
+priv fn typed_box(text: str, anchor: u64, caret: u64) -> Composer {
+    let c = Composer {}
+    write_text(mut c, text)
+    c.line.select(anchor, caret)
+    c
+}
+
+test "bold wraps the selection, and pressing it again takes it off" {
+    let c = typed_box("make it fast", 5, 7)
+    format_box(mut c, .Bold)
+    assert value_of(c) == "make **it** fast"
+    format_box(mut c, .Bold)
+    assert value_of(c) == "make it fast" && picked_text(c) == (5, 7)
+    format_box(mut c, .Link)
+    assert value_of(c) == "make [it](url) fast" && c.line.selected() == "url"
+}
+
+test "lists and quotes mark the whole paragraph and replace each other" {
+    let c = typed_box("one", 1, 1)
+    format_box(mut c, .Bullets)
+    assert value_of(c) == "- one" && c.line.selection.caret == 3
+    format_box(mut c, .Tasks)
+    assert value_of(c) == "- [ ] one"
+    format_box(mut c, .Tasks)
+    assert value_of(c) == "one"
+    let long = typed_box("word word word word word word word word word word word word word word word word word word word word word end", 3, 3)
+    format_box(mut long, .Quote)
+    assert value_of(long).starts_with("> word")
+}
+
+test "Enter continues a list and ends it on an empty item" {
+    let c = typed_box("  9. nine", 9, 9)
+    box_key(mut c, .Break)
+    assert value_of(c) == "  9. nine\n  10. "
+    box_key(mut c, .Break)
+    assert value_of(c) == "  9. nine\n"
+    let done = typed_box("- [x] done", 10, 10)
+    box_key(mut done, .Break)
+    assert value_of(done) == "- [x] done\n- [ ] "
+    let plain = typed_box("# Title", 7, 7)
+    box_key(mut plain, .Break)
+    assert value_of(plain) == "# Title\n"
+}
+
+test "italic, struck, quoted and task text is styled, and names with underscores are left alone" {
+    assert read(markdown("_so_ *so* ~~no~~ snake_case_name 2 * 3 * 4", 90)) == "/so/ /so/ ~no~ snake_case_name 2 * 3 * 4/"
+    let rows = markdown("> said\n- [ ] a\n- [x] b", 90)
+    assert rows[0].quote && !rows[1].quote && read(rows) == "said/☐  a/☑  b/"
+}
+
+test "the preview takes the place of the box, and typing again brings it back" {
+    let s = reviewed()
+    press(mut s, Msg.Pick { row: 4, extend: false })
+    let tall = write_height(s)
+    press(mut s, Msg.TabTo { to: .Ask })
+    press(mut s, Msg.Preview { which: .Comment })
+    assert s.tab == Tab.Write && s.preview is .Some(_) && write_height(s) < tall
+    press(mut s, Msg.TabTo { to: .Write })
+    assert s.preview is .None && write_height(s) == tall
+}

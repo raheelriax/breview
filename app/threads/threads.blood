@@ -86,6 +86,7 @@ fn show(mut s: State, from: u64, to: u64) {
     s.panel = false
     s.picked = .Some((from, to))
     s.fresh = .Some((to, to))
+    s.preview = .None
     let f = file_at(s, to)
     if f < s.folded.len() { s.folded[f] = false }
     weave(mut s)
