@@ -8,7 +8,7 @@ fn draw_talk(s: State, mut v: ui.View<Msg>, slot: u64, at: u64) {
     let sides = ui.Insets { left: SPACE_12, right: SPACE_12 }
     v.col_ix(slot, ui.Box { h: .Fixed { pt: chat_height(s, at) } }) { mut v =>
         v.row("asked", ui.Box { h: .Fixed { pt: question_height(s, at) }, gap: SPACE_8, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_8, bottom: SPACE_4 } }) { mut v =>
-            avatar(mut v, t, "You")
+            avatar(mut v, s, "You", AVATAR)
             v.col("q", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v => v.text_box("t", c.question, .Fill, .Fixed { pt: wrapped(c.question, CHAT_TEXT).to_f32() * LINE_BODY }, v.style(words(.BodyStrong, t.text))) }
         }
         v.row("told", ui.Box { h: .Fixed { pt: answer_height(s, at) }, gap: SPACE_8, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_4, bottom: SPACE_8 } }) { mut v =>
@@ -53,7 +53,7 @@ fn draw_chat_empty(s: State, mut v: ui.View<Msg>) {
     let title = v.style(words(.Title, t.text))
     if !s.ready {
         v.col("none", ui.Box { w: .Fill, h: .Fill, gap: SPACE_8, align: .Center, justify: .Center }) { mut v =>
-            icon(mut v, "i", ICON_AGENT, GLYPH_NOTHING, t.muted)
+            icon(mut v, "i", s.mark, GLYPH_NOTHING, t.muted)
             v.text("t", "No agent is ready", title)
             v.text_box("a", "Set one up to ask questions and start reviews.", .Fixed { pt: CHAT_ABOUT }, .Hug, center)
             button(mut v, t, "guide", "Open setup guide", Msg.Guide)
@@ -63,7 +63,7 @@ fn draw_chat_empty(s: State, mut v: ui.View<Msg>) {
     let look = v.style(moving(fill(t.surface).with_border(EDGE, rgb(t.border)).with_radius(RADIUS).with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)), hover_motion()))
     let ink = v.style(words(.Body, t.text))
     v.col("none", ui.Box { w: .Fill, h: .Fill, gap: SPACE_8, align: .Center, justify: .End, pad: ui.Insets { left: SPACE_12, right: SPACE_12, bottom: SPACE_12 } }) { mut v =>
-        icon(mut v, "i", ICON_AGENT, GLYPH_NOTHING, t.agent)
+        icon(mut v, "i", s.mark, GLYPH_NOTHING, t.agent)
         v.text("t", "Ask before you read", title)
         v.text_box("a", "The agent reads the description, commits and files of this pull request.", .Fixed { pt: CHAT_ABOUT }, .Hug, center)
         v.row("space", ui.Box { h: .Fixed { pt: SPACE_4 } }) { _v => }
@@ -102,7 +102,7 @@ fn draw_chat_foot(s: State, mut v: ui.View<Msg>) {
                 if !c.after.is_empty() { v.on_key(.Down, ui.Mods {}, Msg.Key { which: .Chat, key: .Down }) }
                 for k in 0..end - c.before.len() - 1 { v.text_box("a$k", c.after[c.after.len() - 1 - k].t, .Fill, .Fixed { pt: LINE_BODY }, line) }
             }
-            if s.chat_busy { idle_button(mut v, t, "send", "Ask", .Hug) } else { labelled(mut v, "send", ICON_AGENT, "Ask", false, t.agent, agent_look(t), Msg.SendChat) }
+            if s.chat_busy { idle_button(mut v, t, "send", "Ask", .Hug) } else { labelled(mut v, "send", s.mark, "Ask", false, t.agent, agent_look(t), Msg.SendChat) }
         }
         v.row("private", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>
             icon(mut v, "i", ICON_PRIVATE, GLYPH_BADGE, t.muted)

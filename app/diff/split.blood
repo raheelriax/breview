@@ -101,7 +101,7 @@ fn draw_half(s: State, mut v: ui.View<Msg>, side: str, held: Option<u64>, inks: 
     let plus = v.style(fill(t.accent_fill).with_radius(RADIUS_SMALL).with_opacity(0.0).with_hover_opacity(1.0).with_inherit_hover(true))
     v.row(side, ui.Box { w: .Fixed { pt: wide }, h: .Fill, align: .Center, style: back }) { mut v =>
         v.row("mark", ui.Box { w: .Fixed { pt: MARK }, h: .Fill, align: .Center, justify: .Center, style: if mark.is_empty() { plus } else { back } }) { mut v =>
-            if mark.is_empty() { icon(mut v, "i", ICON_ADD, GLYPH_BADGE, t.on_fill) } else { icon(mut v, "i", mark, GLYPH_MARK, if mark == ICON_AGENT { t.agent } else { t.muted }) }
+            if mark.is_empty() { icon(mut v, "i", ICON_ADD, GLYPH_BADGE, t.on_fill) } else { icon(mut v, "i", mark, GLYPH_MARK, if mark == s.mark { t.agent } else { t.muted }) }
         }
         v.row("digits", ui.Box { w: .Fixed { pt: HALF_NUMBER }, justify: .End }) { mut v => v.text("t", number_text(number_on(l, side)), quiet) }
         v.row("gap", ui.Box { w: .Fixed { pt: SPACE_4 } }) { _v => }

@@ -30,6 +30,11 @@ pub enum Msg {
     GoHome
     ShowSplit { on: bool }
     ToggleAgent
+    Appearance
+    PickLook { who: str }
+    ChooseLook { who: str, look: str }
+    PickImage { who: str }
+    StepMark { by: i64 }
     AskChat { question: str, again: u64 }
     SendChat
     StopChat

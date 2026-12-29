@@ -1,0 +1,59 @@
+namespace breview
+
+priv fn heard(mut s: State, line: str) { picture_event(mut s, line) catch { _ => { assert false } } }
+
+test "pictures are asked for once per person, and a refreshed one is loaded again" {
+    let s = reviewed()
+    s.picture_posts = []
+    s.pictured = []
+    want_pictures(mut s)
+    let asked = s.picture_posts.len()
+    want_pictures(mut s)
+    assert asked == 1 && s.picture_posts.len() == 1 && s.picture_posts[0].body.contains(s.prs[0].author)
+    heard(mut s, "{\"type\": \"picture\", \"name\": \"sam\", \"path\": \"/a\"}")
+    s.pictures[0].due = false
+    heard(mut s, "{\"type\": \"picture\", \"name\": \"sam\", \"path\": \"/a\"}")
+    assert s.pictures.len() == 1 && s.pictures[0].due && image_of(s, "sam") is .None
+}
+
+test "a chosen icon becomes the mark everywhere, and an image keeps the last icon" {
+    let s = reviewed()
+    press(mut s, Msg.PickLook { who: "agent" })
+    assert s.picking == "agent" && s.mark_at == 0
+    press(mut s, Msg.StepMark { by: 3 })
+    press(mut s, Msg.StepMark { by: 6 })
+    press(mut s, Msg.StepMark { by: 6 })
+    assert marks_for("agent")[s.mark_at] == ICON_HEXAGON
+    press(mut s, Msg.ChooseLook { who: "agent", look: ICON_BOLT })
+    assert s.picking == "" && s.mark == ICON_BOLT && look_name(s.looks.agent) == "Bolt"
+    press(mut s, Msg.ChooseLook { who: "agent", look: "image" })
+    assert s.mark == ICON_BOLT && s.looks.agent == "image"
+    press(mut s, Msg.PickImage { who: "me" })
+    assert s.want_image == "me"
+}
+
+test "a file that cannot be read says so and changes nothing" {
+    let s = reviewed()
+    heard(mut s, "{\"type\": \"looks\", \"me\": \"github\", \"login\": \"sam\", \"agent\": \"bolt.fill\", \"mark\": \"bolt.fill\", \"wrong_for\": \"agent\", \"wrong\": \"That file could not be read.\"}")
+    assert s.looks.agent == ICON_BOLT && s.looks.wrong_for == "agent" && s.looks.wrong != ""
+    press(mut s, Msg.ChooseLook { who: "agent", look: ICON_AGENT })
+    assert s.looks.wrong == "" && s.mark == ICON_AGENT
+}
+
+test "choosing an icon by hand in the window works" {
+    let s = reviewed()
+    s.loading = false
+    s.settings = true
+    press(mut s, Msg.Appearance)
+    press(mut s, Msg.PickLook { who: "agent" })
+    let w = ui.Scene.open<Msg>(4096, 1433.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let cell = w.rect_of(frame("options").child("looks").child("dropagent").child("hang").child("picker").child("g0").child("m3")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    let button = w.rect_of(frame("options").child("looks").child("agent").child("control").child("go")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert cell.w == MARK_CELL && cell.x < button.x && cell.y > button.y + button.h
+    w.input_with(mut s, .Down { x: cell.x + 9.0, y: cell.y + 9.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: cell.x + 9.0, y: cell.y + 9.0 }, draw, routed)
+    assert s.mark == ICON_BOLT
+}

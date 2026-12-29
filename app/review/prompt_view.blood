@@ -152,7 +152,7 @@ fn draw_start(s: State, mut v: ui.View<Msg>) {
             draw_received(s, mut v)
             v.row("do", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_8, justify: .End, align: .Center }) { mut v =>
                 press_button(mut v, "cancel", "Cancel", false, plain_look(t, t.muted), Msg.CloseStart)
-                if s.starting { idle_button(mut v, t, "go", "Starting…", .Hug) } else { labelled(mut v, "go", ICON_AGENT, "Start agent review", false, t.agent, agent_look(t), Msg.StartReview) }
+                if s.starting { idle_button(mut v, t, "go", "Starting…", .Hug) } else { labelled(mut v, "go", s.mark, "Start agent review", false, t.agent, agent_look(t), Msg.StartReview) }
             }
         }
     }

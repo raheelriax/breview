@@ -50,6 +50,7 @@ fn weave(mut s: State) {
     s.tops = move laid.tops
     s.diff_list = move list
     if !s.slot_of.is_empty() { let _ = s.diff_list.scroll_to(s.tops[s.slot_of[held]] + shift) }
+    want_pictures(mut s)
     choose_view(mut s)
     lay_agent(mut s)
 }

@@ -1,6 +1,18 @@
 namespace breview
 
 const ICON_AGENT: str = "sparkle"
+const ICON_WAND: str = "wand.and.stars"
+const ICON_STAR: str = "star.fill"
+const ICON_BOLT: str = "bolt.fill"
+const ICON_FLAME: str = "flame.fill"
+const ICON_LEAF: str = "leaf.fill"
+const ICON_MOON: str = "moon.fill"
+const ICON_EYE: str = "eye.fill"
+const ICON_CUBE: str = "cube.fill"
+const ICON_HEXAGON: str = "hexagon.fill"
+const ICON_CHIP: str = "cpu"
+const ICON_TERMINAL: str = "terminal"
+const ICON_PHOTO: str = "photo"
 const ICON_SIDE: str = "sidebar.left"
 const ICON_TREE: str = "sidebar.squares.left"
 const ICON_REFRESH: str = "arrow.clockwise"

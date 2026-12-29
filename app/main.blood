@@ -2,13 +2,14 @@ namespace breview
 
 // args: PORT_FILE [OWNER/REPO#NUMBER]
 pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
-    provide { std.sys.Host, ui.WindowHost } {
+    provide { std.sys.Host, ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live } {
         let auth = std.sys.Fs.read_text(std.os.args()[0])?.lines()
         let port = std.num.parse_u64(auth[0])?.to_u16()
         let s = new_state()
         if auth.len() > 2 { s.theme = theme_named(auth[2]) }
         s.still = auth.len() > 3 && auth[3] == "still"
         guide(mut s, "start", "", 0)
+        pictures(mut s, "start", "", "", [])
         if std.os.args().len() > 1 { s.start = std.os.args()[1].clone() }
         let list_conn: Option<std.os.Fd> = .None
         defer { if move list_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
@@ -20,6 +21,8 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         defer { if move ask_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
         let chat_conn: Option<std.os.Fd> = .None
         defer { if move chat_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+        let picture_conn: Option<std.os.Fd> = .None
+        defer { if move picture_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
         let runs = Vec.new_linear<(u64, std.os.Fd)>()
         defer { runs.drain_with { move run => let (_job, fd) = move run; std.sys.Net.close_quiet(move fd) } }
         let change_conn: Option<std.os.Fd> = .None
@@ -90,6 +93,18 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/chat", body)?) } catch { std.sys.IoError { .. } => { s.chat_error = OFFLINE; end_chat(mut s); .None } }
                 if std.mem.replace(mut chat_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
             }
+            if !s.want_image.is_empty() {
+                let who = std.mem.replace(mut s.want_image, "")
+                let kinds: Vec<str> = ["png", "jpg", "jpeg", "heic"]
+                let chosen = try { ui.desktop.open_files(ui.desktop.OpenFileOptions { prompt: .Some("Choose"), allowed_extensions: move kinds })? } catch { _ => .None }
+                if move chosen is .Some(files) { if !files.is_empty() { pictures(mut s, "image", who, files[0], []) } }
+            }
+            if picture_conn is .None && !s.picture_posts.is_empty() {
+                let post = s.picture_posts.remove(0)?
+                s.picture_in.clear()
+                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => .None }
+                if std.mem.replace(mut picture_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+            }
             if change_conn is .None && !s.changes.is_empty() {
                 let queued = std.mem.take(mut s.changes)
                 let post = queued[0].clone()
@@ -127,6 +142,19 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 for l in move take_lines(mut s.chat_in) { changed = true; chat_event(mut s, l) catch { std.json.Bad { .. } => { s.chat_error = "Unreadable reply from the service." } } }
                 if !alive { end_chat(mut s); changed = true; if std.mem.take(mut chat_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
             }
+            if picture_conn is .Some(fd) {
+                let alive = receive(fd, mut s.picture_in)
+                for l in move take_lines(mut s.picture_in) { changed = true; picture_event(mut s, l) catch { std.json.Bad { .. } => {} } }
+                if !alive { changed = true; if std.mem.take(mut picture_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+            }
+            for p in mut s.pictures {
+                if !p.due { continue }
+                p.due = false
+                let raw = std.sys.Fs.read(p.path) catch { std.sys.IoError { .. } => { continue } }
+                if raw.len() != PICTURE_PIXELS * PICTURE_PIXELS * 4 { continue }
+                let old = p.image
+                let _ = r.with_window(Win.Main, { mut w => p.image = if old.is_none() { w.upload_image(raw, PICTURE_PIXELS, PICTURE_PIXELS) } else { w.replace_image(old, raw, PICTURE_PIXELS, PICTURE_PIXELS) } })
+            }
             let live = Vec.new_linear<(u64, std.os.Fd)>()
             defer { live.drain_with { move run => let (_job, fd) = move run; std.sys.Net.close_quiet(move fd) } }
             while !runs.is_empty() {
@@ -151,7 +179,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 if !alive { if s.changes.is_empty() { s.sending = false }; changed = true; if std.mem.take(mut change_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
             }
             if changed { r.invalidate(Win.Main) }
-            r.set_idle_wait_ms(if list_conn is .None && home_conn is .None && open_conn is .None && ask_conn is .None && chat_conn is .None && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
+            r.set_idle_wait_ms(if list_conn is .None && home_conn is .None && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
         }
         0
     }

@@ -11,9 +11,9 @@ fn agent_status(s: State) -> (str, str, u32) {
         if job.running && job.total > 0 { return (mark, "${job.done} of ${counted(job.total, "file")} · $told", ink) }
         return (mark, job.status.clone(), ink)
     }
-    if !panel_notes(s).is_empty() { return (ICON_AGENT, counted(panel_notes(s).len(), "agent note"), t.agent) }
+    if !panel_notes(s).is_empty() { return (s.mark.clone(), counted(panel_notes(s).len(), "agent note"), t.agent) }
     if s.lines.is_empty() { return ("", "", t.muted) }
-    (ICON_AGENT, if narrow(s) { "Ask agent" } else { "Ask about this pull request" }, t.agent)
+    (s.mark.clone(), if narrow(s) { "Ask agent" } else { "Ask about this pull request" }, t.agent)
 }
 
 fn review_label(s: State) -> str {
@@ -41,7 +41,7 @@ fn submit_label(s: State) -> str {
 // The width of everything before the status: state, author, branch and count of viewed files.
 fn beside_status(s: State, mut v: ui.View<Msg>, viewed: u64) -> f32 {
     let wide = v.measure_text("$viewed of ${s.files.len()} viewed", font_of(.Small)) + v.measure_text("into", font_of(.Small)) + STATE_ROOM
-    if pr_at(s, s.repo, s.number) is .Some(i) { wide += v.measure_text(s.prs[i].author, font_of(.SmallStrong)) + v.measure_text(s.prs[i].base, font_of(.CodeBlock)) }
+    if pr_at(s, s.repo, s.number) is .Some(i) { wide += AVATAR_SMALL + SPACE_4 + v.measure_text(s.prs[i].author, font_of(.SmallStrong)) + v.measure_text(s.prs[i].base, font_of(.CodeBlock)) }
     wide
 }
 
@@ -71,6 +71,7 @@ fn draw_header(s: State, mut v: ui.View<Msg>) {
                     let p = s.prs[i]
                     state_pill(mut v, t, p)
                     v.row("who", ui.Box { w: .Hug, gap: SPACE_4, align: .Center }) { mut v =>
+                        avatar(mut v, s, p.author, AVATAR_SMALL)
                         v.text("a", p.author, bold)
                         v.text("w", "into", dim)
                         v.text("b", p.base, branch)
@@ -99,7 +100,7 @@ fn draw_header(s: State, mut v: ui.View<Msg>) {
         }
         draw_view_button(s, mut v)
         button(mut v, t, "notes", if s.notes_on { "Hide notes" } else { "Show notes" }, Msg.ToggleNotes)
-        if reviewing(s) { labelled(mut v, "halt", ICON_STOP, "Stop review", false, t.text, second_look(t), Msg.StopReview) } else { labelled(mut v, "agent-go", ICON_AGENT, review_label(s), false, t.agent, if s.start_open { agent_look(t).with_bg(rgb(t.control_pressed)) } else { agent_look(t) }, Msg.Review) }
+        if reviewing(s) { labelled(mut v, "halt", ICON_STOP, "Stop review", false, t.text, second_look(t), Msg.StopReview) } else { labelled(mut v, "agent-go", s.mark, review_label(s), false, t.agent, if s.start_open { agent_look(t).with_bg(rgb(t.control_pressed)) } else { agent_look(t) }, Msg.Review) }
         let submit = submit_label(s)
         if s.panel || !(s.picked is .None) { button(mut v, t, "submit", submit, Msg.TogglePanel) } else { primary(mut v, t, "submit", submit, Msg.TogglePanel) }
         v.row("panel", ui.Box { w: .Fixed { pt: ICON_WIDTH }, h: .Fixed { pt: CONTROL }, align: .Center, justify: .Center, style: v.style(row_look(t).with_hover_bg(rgb(t.control))) }) { mut v =>

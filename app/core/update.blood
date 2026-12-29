@@ -23,6 +23,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
         s.agents = move e.agents
         s.steps = move e.steps
         s.guiding = true
+        s.dressing = false
         s.ready = !s.steps.any({ x => x.state == "todo" })
         s.notice = ""
         return
@@ -143,7 +144,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Quit => if running_jobs(s).is_empty() && !s.busy && !s.chat_busy { cmds.quit() } else { pose(mut s, .Quit, mut cmds) },
         Msg.Sure => agree(mut s, mut cmds),
         Msg.Keep => { let back = s.question == Question.Discard; s.question = .None; if back { focus_box(s, mut cmds) } else { cmds.focus(ui.Id.none()) } },
-        Msg.GoHome => { if s.number > 0 { park(mut s); show_home(mut s); rebuild_nav(mut s) }; s.settings = false; s.guiding = false },
+        Msg.GoHome => { if s.number > 0 { park(mut s); show_home(mut s); rebuild_nav(mut s) }; s.settings = false; s.guiding = false; s.dressing = false },
         Msg.ShowSplit { on } => {
             s.menu = .Closed
             if s.split == on { return }
@@ -290,10 +291,12 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Settings => {
             s.settings = !s.settings
             s.guiding = false
+            s.dressing = false
+            s.picking = ""
             s.notice = ""
             if s.settings { let at = s.repo.clone(); setting(mut s, "show", at, "", "") }
         },
-        Msg.Scope { repo } => { s.guiding = false; s.notice = ""; setting(mut s, "show", repo, "", "") },
+        Msg.Scope { repo } => { s.guiding = false; s.dressing = false; s.picking = ""; s.notice = ""; setting(mut s, "show", repo, "", "") },
         Msg.Set { item, value } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "set", at, key, value) },
         Msg.Default { item } => {
             if s.items[item].key == "prompt" { pose(mut s, .DropPrompt { item: item }, mut cmds); return }
@@ -328,6 +331,16 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         },
         Msg.Stay => {},
         Msg.ToggleAgent => toggle_agent(mut s),
+        Msg.Appearance => { s.guiding = false; s.dressing = true; s.picking = ""; s.notice = ""; setting(mut s, "show", "", "", "") },
+        Msg.PickLook { who } => {
+            s.picking = if s.picking == who { "" } else { who.clone() }
+            s.mark_at = 0
+            let marks = marks_for(who)
+            for k in 0..marks.len() { if marks[k] == look_of(s, who) { s.mark_at = k } }
+        },
+        Msg.ChooseLook { who, look } => choose_look(mut s, who, look),
+        Msg.PickImage { who } => { s.picking = ""; s.want_image = who },
+        Msg.StepMark { by } => step_mark(mut s, by),
         Msg.AskChat { question, again } => if s.ready { chat_ask(mut s, question, again) } else { guide(mut s, "show", "", 0) },
         Msg.SendChat => {
             if !s.ready { guide(mut s, "show", "", 0); return }
@@ -360,7 +373,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Beat => s.beat = !s.beat,
         Msg.Slow => s.slow = true,
         Msg.Calm => s.confirm = false,
-        Msg.CloseMenus => { s.menu = .Closed; s.drawer = false },
+        Msg.CloseMenus => { s.menu = .Closed; s.drawer = false; s.picking = "" },
         Msg.ToggleList => {
             s.menu = .Closed
             if narrow(s) { s.drawer = !s.drawer } else { s.hide_list = !s.hide_list; keep_prefs(mut s); relay(mut s) }

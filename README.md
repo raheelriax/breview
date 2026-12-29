@@ -76,6 +76,12 @@ The button at the right end of the header, or the review status beside the file 
 Notes also appear in the diff while the review runs. They never move the line you are reading; a button names the ones that
 arrived out of sight. Stopping a review keeps its notes. Codex and OpenCode deliver their notes in batches.
 
+### Pictures
+
+People show their GitHub picture, the agent shows a rounded square. **Settings → Appearance** changes both: twelve built-in icons,
+initials, or an image of your own (PNG, JPEG or HEIC up to 10 MB). A chosen agent icon replaces the sparkle everywhere. The theme
+is on the same page. Pictures are kept on this Mac, and only you see your choice.
+
 ## Comments
 
 Comments and the review summary are written in Markdown, with a toolbar for headings, bold, italic, quotes, code, links and

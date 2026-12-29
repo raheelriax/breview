@@ -43,7 +43,7 @@ fn draw_typed(s: State, mut v: ui.View<Msg>, i: u64) {
 
 fn scope_row(s: State, mut v: ui.View<Msg>, key: str, label: str, repo: str) {
     let t = s.theme
-    let on = s.scope == repo && !s.guiding
+    let on = s.scope == repo && !s.guiding && !s.dressing
     let ink = v.style(words(.Body, t.text))
     let st = v.style((if on { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS))
     v.row(key, ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: st, pad: ui.Insets { left: SPACE_10, right: SPACE_4 } }) { mut v =>
@@ -64,6 +64,10 @@ fn draw_scopes(s: State, mut v: ui.View<Msg>) {
         v.row("top", ui.Box { h: .Fixed { pt: LIST_BAR }, align: .Center, justify: .End }) { mut v => labelled(mut v, "back", ICON_BACK, "Back", true, t.muted, back, Msg.Settings) }
         v.row("title", ui.Box { h: .Fixed { pt: LIST_BAR }, align: .Center, pad: ui.Insets { left: SPACE_10 } }) { mut v => v.text("t", "Settings", title) }
         let ink = v.style(words(.Body, t.text))
+        v.row("looks", ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: v.style((if s.dressing { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_10 } }) { mut v =>
+            v.on_click(Msg.Appearance)
+            v.text("t", "Appearance", ink)
+        }
         v.row("guide", ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: v.style((if s.guiding { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_10 } }) { mut v =>
             v.on_click(Msg.Guide)
             v.text("t", "Setup guide", ink)
@@ -121,15 +125,17 @@ fn draw_settings(s: State, mut v: ui.View<Msg>) {
     let dim = v.style(words(.Body, t.muted))
     let warn = v.style(words(.Body, t.pending))
     let edge = page_edge(s.width - SIDEBAR)
-    if !asking_now(s) { v.key(.Escape, ui.Mods {}, Msg.Settings) }
+    if !asking_now(s) { v.key(.Escape, ui.Mods {}, if s.picking.is_empty() { Msg.Settings } else { Msg.CloseMenus }) }
     v.row("options", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         draw_scopes(s, mut v)
         if s.guiding { draw_guide(s, mut v); return }
+        if s.dressing { draw_appearance(s, mut v); return }
         v.scroll("rows", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: SPACE_32, bottom: SPACE_32 } }) { mut v =>
             v.text("t", if s.scope.is_empty() { "All repositories" } else { s.scope.clone() }, title)
             v.text("scope", if s.scope.is_empty() { "Used by every repository that does not set its own value." } else { "These values replace the ones in All repositories." }, dim)
             if !s.notice.is_empty() { v.text_box("notice", s.notice, .Fill, .Hug, warn) }
             for i in 0..s.items.len() {
+                if s.items[i].key == "theme" { continue }
                 if i == 0 || s.items[i - 1].section != s.items[i].section {
                     v.row("s$i", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", s.items[i].section, head) }
                 }

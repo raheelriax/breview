@@ -46,7 +46,7 @@ fn draw_files(s: State, mut v: ui.View<Msg>) {
                         v.on_click(Msg.GoTo { file: file })
                         icon(mut v, "s", shape, GLYPH_FILE, ink)
                         marked(mut v, t, "n", file_name(f.path), wanted, if f.viewed { dim } else { name }, LINE_BODY, .Body)
-                        if file < s.note_counts.len() && s.note_counts[file] > 0 { icon(mut v, "a", ICON_AGENT, GLYPH_TINY, t.agent); v.text("k", "${s.note_counts[file]}", count) }
+                        if file < s.note_counts.len() && s.note_counts[file] > 0 { icon(mut v, "a", s.mark, GLYPH_TINY, t.agent); v.text("k", "${s.note_counts[file]}", count) }
                         if f.comments > 0 { icon(mut v, "c", ICON_COMMENT, GLYPH_TINY, t.muted); v.text("m", "${f.comments}", talk) }
                         if f.viewed { icon(mut v, "i", ICON_CHECK, GLYPH_BADGE, t.muted) }
                     }
