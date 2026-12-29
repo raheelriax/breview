@@ -21,6 +21,7 @@ class Store:
                 CREATE TABLE IF NOT EXISTS drafts(id INTEGER PRIMARY KEY, repo, number, path, side, first, last, code, body, origin,
                     state DEFAULT 'open', created);
                 CREATE TABLE IF NOT EXISTS summaries(repo, number, summary, verdict, PRIMARY KEY(repo, number));
+                CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, repo, number, question, answer DEFAULT '', head, created);
                 CREATE TABLE IF NOT EXISTS seen(repo, number, at, PRIMARY KEY(repo, number));
                 CREATE TABLE IF NOT EXISTS edited(draft PRIMARY KEY, at);
                 CREATE TABLE IF NOT EXISTS unsaved(source, ref, PRIMARY KEY(source, ref));
@@ -32,7 +33,7 @@ class Store:
     def forget_unsaved(self):
         """Removes what was made while saving was off. Called when the app starts."""
         with self.db() as db:
-            for source in ("notes", "answers", "reviewed"):
+            for source in ("notes", "answers", "reviewed", "chats"):
                 db.execute(f"DELETE FROM {source} WHERE rowid IN (SELECT ref FROM unsaved WHERE source=?)", (source,))
             db.execute("DELETE FROM unsaved")
 
@@ -191,6 +192,27 @@ class Store:
             db.execute("DELETE FROM shared WHERE repo=?", (repo,))
             db.executemany(f"INSERT OR IGNORE INTO shared(repo, {', '.join(names)}) VALUES(?{',?' * len(names)})",
                            [(repo, *(n[k] for k in names)) for n in notes])
+
+    def chat(self, repo: str, number: int) -> list[dict]:
+        with self.db() as db:
+            rows = db.execute("SELECT id, question, answer, head FROM chats WHERE repo=? AND number=? ORDER BY id", (repo, number)).fetchall()
+        return [dict(zip(("id", "question", "answer", "head"), row)) for row in rows]
+
+    def ask_chat(self, repo: str, number: int, question: str, head: str, again: int, keep: bool) -> int:
+        """Keeps a question at once, so that it is still there when the answer fails. again is the unanswered one that it replaces."""
+        with self.db() as db:
+            db.execute("DELETE FROM chats WHERE id=? AND repo=? AND number=? AND answer=''", (again, repo, number))
+            row = db.execute("INSERT INTO chats(repo, number, question, head, created) VALUES(?,?,?,?,?)", (repo, number, question, head, time.time())).lastrowid
+            mark(db, "chats", row, keep)
+            return row
+
+    def answer_chat(self, id: int, answer: str):
+        with self.db() as db:
+            db.execute("UPDATE chats SET answer=? WHERE id=?", (answer, id))
+
+    def clear_chat(self, repo: str, number: int):
+        with self.db() as db:
+            db.execute("DELETE FROM chats WHERE repo=? AND number=?", (repo, number))
 
     def annotations(self, repo: str, number: int, tree: dict, head: str, paths: set) -> list[dict]:
         """Everything known about these files: this pull request's notes and answers, and those from others in the repository."""
