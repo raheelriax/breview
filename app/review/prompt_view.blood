@@ -1,0 +1,198 @@
+namespace breview
+
+fn prompt_id(s: State) -> ui.Id {
+    if !s.settings { return ui.key("root").child("start").child("pop").child("prompt").child("field") }
+    for i in 0..s.items.len() { if s.items[i].key == "prompt" { return frame("options").child("rows").child("i$i").child("prompt").child("field") } }
+    ui.Id.none()
+}
+
+fn prompt_line(mut v: ui.View<Msg>, t: Theme, key: str, line: str, first: bool, faint: bool) {
+    let ink = v.style(words(.CodeBlock, if faint { t.muted } else { t.text }))
+    let strong = v.style(words(.CodeStrong, if faint { t.muted } else { t.text }))
+    let mark = v.style(words(.CodeBlock, t.accent))
+    let tint = v.style(fill(t.control).with_radius(RADIUS_SMALL))
+    v.row(key, ui.Box { h: .Fixed { pt: LINE_BODY }, align: .Center }) { mut v =>
+        let end = if first { command_end(line) } else { 0 }
+        if end > 0 { v.text("cmd", line[0..end], strong) }
+        let parts = value_parts(line[end..line.len()])
+        for k in 0..parts.len() { if parts[k].1 { chip(mut v, "$k", parts[k].0, INLINE_CODE, SPACE_4, mark, tint) } else { v.text("$k", parts[k].0, ink) } }
+    }
+}
+
+// Looks styled until it is clicked. While typing, the lines are plain text.
+fn draw_prompt(s: State, mut v: ui.View<Msg>, back: u32, can: bool, least: u64) {
+    let t = s.theme
+    let c = s.prompt_box
+    let on = s.prompt_on && can
+    let empty = value_of(c).is_empty()
+    let ink = v.style(words(.CodeBlock, t.text))
+    let faint = v.style(words(.CodeBlock, t.muted))
+    let bare = v.style(words(.CodeBlock, if empty { t.muted } else { t.text }).with_bg(ui.Color.clear()).with_pad_xy(0.0, 0.0))
+    let look = fill(if can { back } else { t.canvas }).with_border(EDGE, rgb(if on { t.accent } else if can { t.border } else { t.border_subtle })).with_radius(RADIUS)
+    let hint = if s.settings { "Empty: breview uses its built-in prompt." } else { "Empty: breview uses the default prompt." }
+    let (from, end) = box_window(c, PROMPT_MOST)
+    let high = std.num.clamp(box_lines(c), least, PROMPT_MOST).to_f32() * LINE_BODY + SPACE_8 * 2.0
+    v.col("prompt", ui.Box { h: .Fixed { pt: high }, style: v.style(if can && !on { look.with_hover_border(rgb(t.muted)) } else { look }), pad: ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+        if !on {
+            if can { v.on_click(Msg.EditPrompt); v.describe_label("Review prompt") }
+            if empty { v.text("none", hint, faint); return }
+            let lines = all_lines(c)
+            for k in 0..std.num.min(lines.len(), PROMPT_MOST) { prompt_line(mut v, t, "l$k", lines[k], k == 0, !can) }
+            return
+        }
+        for k in from..std.num.min(c.before.len(), end) { v.text_box("b$k", c.before[k].t, .Fill, .Fixed { pt: LINE_BODY }, ink) }
+        v.text_field("field", if empty { hint } else { " " }, c.line, ui.FieldSpec { style: bare, h: .Fixed { pt: LINE_BODY } }) { move change => Msg.Edit { which: .Prompt, change: move change } }
+        v.on_key(.Enter, ui.Mods {}, Msg.Key { which: .Prompt, key: .Break })
+        v.on_key(.Enter, ui.Mods { cmd: true }, if s.settings { Msg.SavePrompt } else { Msg.StartReview })
+        if !s.settings { v.on_key(.Escape, ui.Mods {}, Msg.CloseStart) }
+        if !c.before.is_empty() {
+            v.on_key(.Up, ui.Mods {}, Msg.Key { which: .Prompt, key: .Up })
+            if c.line.selection.caret == 0 && c.line.selection.anchor == 0 { v.on_key(.Backspace, ui.Mods {}, Msg.Key { which: .Prompt, key: .Join }) }
+        }
+        if !c.after.is_empty() { v.on_key(.Down, ui.Mods {}, Msg.Key { which: .Prompt, key: .Down }) }
+        for k in 0..end - c.before.len() - 1 { v.text_box("a$k", c.after[c.after.len() - 1 - k].t, .Fill, .Fixed { pt: LINE_BODY }, ink) }
+    }
+}
+
+fn told(mut v: ui.View<Msg>, key: str, name: str, text: str, hex: u32) {
+    let ink = v.style(words(.Small, hex))
+    v.row(key, ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_6, align: .Center }) { mut v =>
+        icon(mut v, "i", name, GLYPH, hex)
+        v.text_box("l", text, .Fill, .Fixed { pt: LINE_BODY }, ink)
+    }
+}
+
+fn draw_check(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let p = s.prompt
+    if p.command.is_empty() || p.place.is_empty() { return }
+    if p.place == "missing" { told(mut v, "found", ICON_WARNING, "There is no /${p.command} here. Check the name, or ${if s.settings { "add it to the repository" } else { "start anyway" }}.", t.pending) } else {
+        told(mut v, "found", ICON_DONE, if p.place == "home" { "/${p.command} is in your home folder" } else { "/${p.command} is in this repository" }, t.success)
+    }
+}
+
+fn told_lines(s: State, mut v: ui.View<Msg>, text: str, faint: bool) {
+    let c = Composer { room: s.prompt_box.room, cell: PROMPT_CELL }
+    write_text(mut c, text)
+    let lines = all_lines(c)
+    for k in 0..lines.len() { prompt_line(mut v, s.theme, "l$k", lines[k], k == 0, faint) }
+}
+
+fn draw_received(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let quiet = v.style(words(.Body, t.muted).with_hover_color(rgb(t.text)))
+    v.row("more", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_6, align: .Center }) { mut v =>
+        v.on_click(Msg.MorePrompt)
+        icon(mut v, "i", if s.prompt_more { ICON_FOLD_OPEN } else { ICON_FOLD_SHUT }, GLYPH_BADGE, t.muted)
+        v.text("l", "What the agent receives", quiet)
+    }
+    if !s.prompt_more { return }
+    let frame = v.style(fill(t.canvas).with_border(EDGE, rgb(t.border)).with_radius(RADIUS))
+    let dim = v.style(words(.Small, t.muted))
+    let part = v.style(fill(t.surface))
+    let rule = v.style(fill(t.border_subtle))
+    let pad = ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_6, bottom: SPACE_6 }
+    v.col("whole", ui.Box { style: frame, pad: ui.Insets { left: EDGE, right: EDGE, top: EDGE, bottom: EDGE } }) { mut v =>
+        v.row("yours", ui.Box { pad: pad }) { mut v => v.text("l", "Your prompt, always first", dim) }
+        v.col("first", ui.Box { pad: pad, style: part }) { mut v => told_lines(s, mut v, if s.prompt.first.is_empty() { "breview's built-in prompt" } else { s.prompt.first.clone() }, false) }
+        v.row("rule", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
+        v.row("ours", ui.Box { gap: SPACE_4, align: .Center, pad: pad }) { mut v => icon(mut v, "i", ICON_PRIVATE, GLYPH_BADGE, t.muted); v.text("l", "Added by breview, cannot be changed", dim) }
+        v.col("rules", ui.Box { pad: pad, style: v.style(fill(t.surface).with_radius(RADIUS)) }) { mut v => told_lines(s, mut v, s.prompt.rules, true) }
+    }
+}
+
+fn prompt_note(s: State) -> str {
+    if value_of(s.prompt_box).trim().is_empty() && !s.prompt.saved.is_empty() { return "With no text here, the default prompt is used." }
+    if prompt_edited(s) { return if s.start_save { "Starting also saves your changes for later reviews." } else { "Your changes are for this review only." } }
+    if s.prompt.own { "The saved prompt for ${s.repo}." } else { "The default prompt, as ${s.repo} has none of its own." }
+}
+
+fn draw_start(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let title = v.style(words(.Title, t.text))
+    let strong = v.style(words(.BodyStrong, t.text))
+    let dim = v.style(words(.Small, t.muted))
+    let ink = v.style(words(.Body, t.text))
+    let tag = v.style(words(.CaptionStrong, t.accent))
+    let ring = v.style(ui.Style.plain().with_border(EDGE, rgb(t.accent)).with_radius(RADIUS_SMALL))
+    let box = v.style(arriving(floating(t), menu_motion()))
+    let clear = v.style(ui.Style.plain().with_bg(ui.Color.clear()))
+    let edited = prompt_edited(s)
+    let right = v.measure_text(submit_label(s), font_of(.BodyStrong)) + SPACE_12 * 2.0 + (if narrow(s) { SPACE_12 + SPACE_8 } else { SPACE_16 + SPACE_12 })
+    v.row("aside", ui.Box { w: .Fill, h: .Fill, style: clear }) { mut v => v.on_click(Msg.CloseStart) }
+    v.key(.Escape, ui.Mods {}, Msg.CloseStart)
+    if !s.prompt_on && !s.starting { v.key(.Enter, ui.Mods {}, Msg.StartReview) }
+    v.row("start", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { top: POPUP_TOP, right: std.num.min(right, std.num.max(s.width - PANEL_WIDTH - SPACE_8, SPACE_8)) } }) { mut v =>
+        v.col("pop", ui.Box { w: .Fixed { pt: PANEL_WIDTH }, h: .Hug, gap: SPACE_8, style: box, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_16, bottom: SPACE_16 } }) { mut v =>
+            v.on_click(Msg.Stay)
+            v.row("head", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, align: .Center }) { mut v =>
+                v.text_box("t", "Agent review", .Fill, .Fixed { pt: LINE_TITLE }, title)
+                small_button(mut v, t, "x", ICON_CLOSE, "Close", ICON_WIDTH, CONTROL_SMALL, GLYPH, true, Msg.CloseStart)
+            }
+            v.col("what", ui.Box {}) { mut v =>
+                v.row("l", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_8, align: .Center }) { mut v =>
+                    v.text("p", "Prompt", strong)
+                    if edited { chip(mut v, "edited", "Edited", INLINE_CODE, SPACE_6, tag, ring) }
+                    v.row("room", ui.Box { w: .Fill }) { _v => }
+                    if edited && !s.starting { press_button(mut v, "undo", "Undo changes", true, plain_look(t, t.accent), Msg.UndoPrompt) }
+                }
+                v.text("note", prompt_note(s), dim)
+            }
+            draw_prompt(s, mut v, t.canvas, !s.starting, PROMPT_LEAST)
+            let failed = if job_of(s, s.repo, s.number) is .Some(j) { s.jobs[j].failed && !s.starting } else { false }
+            if failed { told(mut v, "failed", ICON_WARNING, "The agent did not start. Your prompt is kept.", t.danger) } else { draw_check(s, mut v) }
+            if s.mode == "post" { told(mut v, "posts", ICON_WARNING, "Findings are posted to GitHub without a check.", t.pending) }
+            if edited && !value_of(s.prompt_box).trim().is_empty() {
+                v.row("keep", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_8, align: .Center }) { mut v =>
+                    v.on_click(Msg.KeepPrompt)
+                    check_box(mut v, t, s.start_save)
+                    v.text("l", "Save as the prompt for ${s.repo}", ink)
+                }
+            }
+            draw_received(s, mut v)
+            v.row("do", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_8, justify: .End, align: .Center }) { mut v =>
+                press_button(mut v, "cancel", "Cancel", false, plain_look(t, t.muted), Msg.CloseStart)
+                if s.starting { idle_button(mut v, t, "go", "Starting…", .Hug) } else { labelled(mut v, "go", ICON_AGENT, "Start agent review", false, t.agent, agent_look(t), Msg.StartReview) }
+            }
+        }
+    }
+}
+
+fn draw_prompt_setting(s: State, mut v: ui.View<Msg>, i: u64) {
+    let t = s.theme
+    let x = s.items[i]
+    let name = v.style(words(.BodyStrong, t.text))
+    let dim = v.style(words(.Small, t.muted))
+    let tag = v.style(words(.CaptionStrong, t.accent))
+    let ring = v.style(ui.Style.plain().with_border(EDGE, rgb(t.accent)).with_radius(RADIUS_SMALL))
+    let rule = v.style(fill(t.border_subtle))
+    let value = words(.CodeBlock, t.text).with_bg(rgb(t.control)).with_hover_bg(rgb(t.control_hover)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS_SMALL).with_pad_xy(SPACE_6, 0.0)
+    let everywhere = s.scope.is_empty()
+    let can = everywhere || x.own || s.prompt_own
+    let about = if everywhere { x.about.clone() } else if can { "Used in place of the default prompt." } else { "Using the default prompt from All repositories." }
+    v.col("i$i", ui.Box { gap: SPACE_6, pad: ui.Insets { top: SPACE_10, bottom: SPACE_12 } }) { mut v =>
+        v.row("top", ui.Box { gap: SPACE_8, align: .Center }) { mut v =>
+            v.col("words", ui.Box { w: .Fill }) { mut v =>
+                v.row("l", ui.Box { min_h: LINE_BODY, gap: SPACE_8, align: .Center }) { mut v =>
+                    v.text("l", x.label, name)
+                    if x.own && !everywhere { chip(mut v, "own", "Changed for this repository", INLINE_CODE, SPACE_6, tag, ring) }
+                    if x.own { if s.dropping == "prompt" { danger(mut v, t, "default", "Delete this repository's prompt?", Msg.Default { item: i }) } else { press_button(mut v, "default", "Use default", true, plain_look(t, t.accent), Msg.Default { item: i }) } }
+                }
+                v.text("a", about, dim)
+            }
+            if !can { press_button(mut v, "change", "Change for this repository", true, second_look(t), Msg.OwnPrompt) }
+        }
+        draw_prompt(s, mut v, t.surface, can, 3)
+        if can {
+            v.row("insert", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_8, align: .Center }) { mut v =>
+                v.text("l", "Insert", dim)
+                for w in PROMPT_VALUES { v.button_box("v-$w", w, .Hug, .Fixed { pt: CHIP }, v.style(value), Msg.Insert { what: w.clone() }) }
+                v.row("room", ui.Box { w: .Fill }) { _v => }
+                if prompt_edited(s) || (s.prompt_own && !x.own) { press_button(mut v, "save", "Save", true, second_look(t), Msg.SavePrompt) }
+            }
+        }
+        draw_check(s, mut v)
+        draw_received(s, mut v)
+    }
+    v.row("r$i", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
+}

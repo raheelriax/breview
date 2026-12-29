@@ -73,12 +73,16 @@ with tempfile.TemporaryDirectory() as folder:
     settings.change(config, "a/b", "prompt", "/check-pr all")
     asked = [settings.resolve(config, repo)["prompt"] for repo in config["repos"]]
     assert asked == ["/check-pr all", "Be brief"]
-    for wrong in ("/no-such-command", "/planted", "/linked", "/../../etc/passwd"):
-        try:
-            settings.change(config, "a/b", "prompt", wrong)
-            assert wrong.startswith("/..")
-        except ValueError:
-            assert not wrong.startswith("/..")
+    settings.change(config, "a/b", "prompt", " ")
+    assert settings.resolve(config, config["repos"][0])["prompt"] == "Be brief", "an empty prompt means the default"
+    for wrong in ("/no-such-command", "/planted", "/linked"):
+        assert commands.check(wrong, folder) == (wrong[1:], "missing") and commands.expand(f"{wrong} x", folder) == f"{wrong} x"
+    assert commands.check("/check-pr {link}", folder) == ("check-pr", "repository")
+    assert commands.check("/../../etc/passwd", folder) == commands.check("Be brief", folder) == ("", "")
+    values = {"link": "http://x/1", "title": "/tidy {link} $ARGUMENTS"}
+    assert commands.expand("/check-pr {link}", folder, values) == "Look at http://x/1 closely."
+    assert commands.expand("{title}", folder, values) == "/tidy {link} $ARGUMENTS", "a title is only text"
+    assert commands.fill("{link} {other} {base}", values) == "http://x/1 {other} {base}"
 system, _ = review.guides([], asked="Look for leftovers.")
 assert system.startswith(review.SYSTEM) and "<request>\nLook for leftovers.\n</request>" in system and "read-only" in system
 assert review.guides([])[0] == review.SYSTEM

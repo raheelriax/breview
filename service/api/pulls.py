@@ -2,6 +2,7 @@
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
+from config import settings
 from github import client, diff
 from notes import share
 
@@ -60,7 +61,7 @@ class Pulls:
                            "comments": len(mine)})
             rows += body
             start += len(body)
-        emit({"type": "files", "head": pr["head"], "files": listed, "total": len(rows)})
+        emit({"type": "files", "head": pr["head"], "files": listed, "total": len(rows), "start": self.auto_start(repo, pr)})
         for at in range(0, len(rows), BATCH):
             emit({"type": "rows", "rows": rows[at:at + BATCH]})
         self.emit_answers(clone, repo["name"], number, emit)
@@ -72,6 +73,12 @@ class Pulls:
                 emit({"type": "status", "text": f"Team notes not updated: {error}"})
         if total > len(threads):
             emit({"type": "error", "text": f"Showing {len(threads)} of {total} comment threads"})
+
+    def auto_start(self, repo, pr) -> str:
+        """Whether opening this pull request starts an agent review. Findings that post themselves are never started unasked."""
+        if pr["state"].lower() != "open" or self.store.reviewed(repo["name"], pr["number"]):
+            return "off"
+        return "ask" if repo["auto_review"] == "on" and settings.unattended(repo) else repo["auto_review"]
 
     def set_custom(self, args, _emit):
         self.store.set_custom(args["repo"], int(args["number"]), str(args["name"])[:60])

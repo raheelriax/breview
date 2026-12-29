@@ -86,6 +86,14 @@ class Options:
             repo = self.repos[args["open_repo"]]
             self.emit_answers(client.bare_clone(repo, self.cache), repo["name"], int(args["open_number"]), emit)
 
+    def save_prompt(self, name, text):
+        with self.changing:
+            config = settings.read(self.config)
+            settings.change(config, name, "prompt", text)
+            self.keep_path(config, name)
+            settings.save(config, self.config)
+            self.load()
+
     def keep_path(self, config, name):
         visited, mine = next((v for v in self.visiting if v["name"] == name), {}), settings.entry(config, name) if name else None
         if mine is not None and "path" in visited:

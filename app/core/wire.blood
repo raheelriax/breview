@@ -30,7 +30,7 @@ namespace breview
 @derive(std.Json) struct SubmitRequest { repo: str, number: u64, summary: str, verdict: str, ids: Vec<str>, head: str }
 @derive(std.Json) struct CustomRequest { repo: str, number: u64, name: str }
 @derive(std.Json) struct PrsEvent { r#type: str, prs: Vec<Pr> }
-@derive(std.Json) struct FilesEvent { r#type: str, files: Vec<File>, total: u64, head: str }
+@derive(std.Json) struct FilesEvent { r#type: str, files: Vec<File>, total: u64, head: str, start: str = "off" }
 @derive(std.Json) struct RowsEvent { r#type: str, rows: Vec<Row> }
 @derive(std.Json) struct PrefsEvent { r#type: str, group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64 }
 @derive(std.Json) struct TextEvent { r#type: str, text: str }
@@ -45,5 +45,10 @@ namespace breview
 @derive(std.Json) struct GuideEvent { r#type: str, agent: str, agents: Vec<Choice>, steps: Vec<Step> }
 @derive(std.Json) struct GuideRequest { action: str, agent: str, step: u64 }
 @derive(std.Json) struct OpenRequest { repo: str, number: u64 }
+@derive(std.Json) struct ReviewRequest { repo: str, number: u64, prompt: Option<str>, save: bool }
+@derive(std.Json) struct PromptRequest { repo: str, number: u64, text: Option<str> }
+
+// A prompt as the service sees it. "place" is where its command was found.
+@derive(std.Json) pub struct PromptEvent { r#type: str = "", repo: str = "", number: u64 = 0, fresh: bool = false, text: str = "", saved: str = "", own: bool = false, command: str = "", place: str = "", first: str = "", rules: str = "" }
 @derive(std.Json) struct ViewedRequest { repo: str, number: u64, path: str, digest: str, on: bool }
 @derive(std.Json) struct PrefsRequest { group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64 }

@@ -4,6 +4,7 @@ from pathlib import Path
 
 COMMAND = re.compile(r"/([A-Za-z0-9][A-Za-z0-9_-]*)(?:\s+(.*))?", re.S)
 MOST = 120000
+VALUE = re.compile(r"\{(link|number|title|branch|base)\}")
 HEAD = re.compile(r"\A---\n.*?\n---\n", re.S)
 
 
@@ -18,24 +19,42 @@ def merged(folder: str, path: str) -> str | None:
     return subprocess.run([*git, "cat-file", "blob", listed.stdout.split()[2]], capture_output=True, check=True, timeout=30).stdout.decode(errors="replace")
 
 
-def find(name: str, folder: str | None) -> str:
+def find(name: str, folder: str | None) -> tuple[str, str]:
+    """Where the command is and what it says: repository, home, or missing."""
     places = (f".claude/commands/{name}.md", f".claude/skills/{name}/SKILL.md")
     for path in places if folder else ():
         text = merged(folder, path)
         if text is not None:
-            return text
+            return "repository", text
     for path in places:
         if (Path.home() / path).is_file():
-            return (Path.home() / path).read_text()
-    raise ValueError(f"/{name} was not found in .claude on the default branch of this repository, or in your home folder")
+            return "home", (Path.home() / path).read_text()
+    return "missing", ""
 
 
-def expand(prompt: str, folder: str | None) -> str:
-    """The prompt as the agent gets it. The text after a command fills its $ARGUMENTS, or follows it."""
+def check(prompt: str, folder: str | None) -> tuple[str, str]:
+    """The command a prompt starts with and where it is. Both are empty when there is no command, or it cannot be looked up."""
     asked = COMMAND.fullmatch(prompt.strip())
     if not asked:
-        return prompt.strip()
-    body, rest = HEAD.sub("", find(asked[1], folder)).strip(), (asked[2] or "").strip()
+        return "", ""
+    try:
+        return asked[1], find(asked[1], folder)[0]
+    except ValueError:
+        return asked[1], ""
+
+
+def fill(text: str, values: dict) -> str:
+    return VALUE.sub(lambda found: str(values.get(found[1], found[0])), text)
+
+
+def expand(prompt: str, folder: str | None, values: dict = {}) -> str:
+    """The prompt as the agent gets it. The text after a command fills its $ARGUMENTS, or follows it. An unknown command stays as typed.
+    The command is found before the values are filled in, so that a pull request's title cannot name one."""
+    asked = COMMAND.fullmatch(prompt.strip())
+    where, text = find(asked[1], folder) if asked else ("missing", "")
+    if where == "missing":
+        return fill(prompt.strip(), values)
+    body, rest = HEAD.sub("", text).strip(), fill((asked[2] or "").strip(), values)
     text = body.replace("$ARGUMENTS", rest) if "$ARGUMENTS" in body else f"{body}\n\n{rest}".strip()
     if len(text) > MOST:
         raise ValueError(f"/{asked[1]} is too long for a review prompt: {len(text)} characters, the most is {MOST}")

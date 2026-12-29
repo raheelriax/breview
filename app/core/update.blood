@@ -3,6 +3,7 @@ namespace breview
 fn change_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
     if line.starts_with("{\"type\": \"prs\"") { return list_event(mut s, line)? }
+    if line.starts_with("{\"type\": \"prompt\"") { return prompt_event(mut s, line)? }
     if line.starts_with("{\"type\": \"settings\"") {
         let e = std.json.decode<SettingsEvent>(line)?
         s.scope = move e.repo
@@ -12,6 +13,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
         s.typed = []
         for i in s.items { let f = ui.TextField {}; f.set(i.value); s.typed.push(move f) }
         s.notice = ""
+        if s.settings && s.items.any({ i => i.key == "prompt" }) { clear_prompt(mut s, PROMPT_WIDE); ask_prompt(mut s, .None) }
         return
     }
     if line.starts_with("{\"type\": \"guide\"") {
@@ -41,6 +43,9 @@ fn select(mut s: State, i: u64) {
     s.head = ""
     s.settings = false
     s.guiding = false
+    s.start_open = false
+    s.starting = false
+    s.auto = "off"
     s.mode = s.prs[i].mode.clone()
     s.asks = s.prs[i].confirm
     s.folds = s.prs[i].fold
@@ -135,11 +140,11 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         },
         Msg.Edit { which, change } => {
             if s.leaving { s.leaving = false; s.notice = "" }
-            if which == Which.Comment { edit_box(mut s.box, change) } else { edit_box(mut s.summary, change); s.confirm = false }
+            match which { Which.Comment => edit_box(mut s.box, change), Which.Summary => { edit_box(mut s.summary, change); s.confirm = false }, Which.Prompt => { edit_box(mut s.prompt_box, change); s.prompt_dirty = true } }
             if which == Which.Comment { settle(mut s) }
         },
         Msg.Key { which, key } => {
-            if which == Which.Comment { box_key(mut s.box, key); settle(mut s) } else { box_key(mut s.summary, key) }
+            match which { Which.Comment => { box_key(mut s.box, key); settle(mut s) }, Which.Summary => box_key(mut s.summary, key), Which.Prompt => { prompt_key(mut s.prompt_box, key); s.prompt_dirty = true } }
         },
         Msg.TabTo { to } => { s.tab = to; s.preview = .None; settle(mut s); focus_box(s, mut cmds) },
         Msg.Format { which, how } => {
@@ -163,7 +168,26 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         },
         Msg.OpenNote { answer } => { let at = s.spots[answer]; show(mut s, at.from, at.to); focus_box(s, mut cmds) },
         Msg.ToggleNotes => { s.notes_on = !s.notes_on; weave(mut s) },
-        Msg.Review => start_review(mut s),
+        Msg.Review => {
+            if failed_review(s) is .Some(text) { start_review(mut s, move text, false); return }
+            if s.start_open { s.start_open = false; return }
+            open_start(mut s)
+        },
+        Msg.StartReview => {
+            s.starting = true
+            let text = value_of(s.prompt_box)
+            let save = s.start_save
+            start_review(mut s, .Some(text), save)
+        },
+        Msg.CloseStart => { if s.starting { stop_review(mut s) }; s.starting = false; s.start_open = false },
+        Msg.EditPrompt => { s.prompt_on = true; cmds.focus(prompt_id(s)) },
+        Msg.Insert { what } => { insert_text(mut s.prompt_box, what); s.prompt_on = true; s.prompt_dirty = true; cmds.focus(prompt_id(s)) },
+        Msg.UndoPrompt => { let text = s.prompt.saved.clone(); fill_prompt(mut s, text); s.prompt_dirty = true; s.start_save = false },
+        Msg.SavePrompt => { let at = s.scope.clone(); let text = value_of(s.prompt_box); s.prompt_on = false; setting(mut s, "set", at, "prompt", text) },
+        Msg.OwnPrompt => { s.prompt_own = true; s.prompt_on = true; cmds.focus(prompt_id(s)) },
+        Msg.KeepPrompt => s.start_save = !s.start_save,
+        Msg.MorePrompt => s.prompt_more = !s.prompt_more,
+        Msg.CheckPrompt => { s.prompt_dirty = false; let text = value_of(s.prompt_box); ask_prompt(mut s, .Some(text)) },
         Msg.AddComment => add_comment(mut s),
         Msg.AddToReview { answer } => { let a = s.answers[answer].clone(); change(mut s, "add", "", a, a.answer) },
         Msg.RemoveDraft { answer } => { let a = s.answers[answer].clone(); stop_editing(mut s); change(mut s, "remove", a.id, a, "") },
@@ -195,7 +219,11 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         },
         Msg.Scope { repo } => { s.dropping = ""; s.notice = ""; setting(mut s, "show", repo, "", "") },
         Msg.Set { item, value } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "set", at, key, value) },
-        Msg.Default { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "reset", at, key, "") },
+        Msg.Default { item } => {
+            if s.items[item].key == "prompt" && s.dropping != "prompt" { s.dropping = "prompt"; return }
+            s.dropping = ""
+            let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "reset", at, key, "")
+        },
         Msg.Typing { item, change } => { let _ = s.typed[item].apply_change(change) },
         Msg.SaveText { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); let text = s.typed[item].value.clone(); setting(mut s, "set", at, key, text) },
         Msg.RepoName(change) => { let _ = s.new_repo.apply_change(change) },

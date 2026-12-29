@@ -91,6 +91,16 @@ pub struct State {
     fresh: Option<(u64, u64)> = .None
     adding: bool = false
     dropping: str = ""
+    starting: bool = false
+    start_open: bool = false
+    start_save: bool = false
+    auto: str = "off"
+    prompt: PromptEvent = PromptEvent {}
+    prompt_box: Composer = Composer { room: PROMPT_TEXT, cell: PROMPT_CELL }
+    prompt_on: bool = false
+    prompt_more: bool = false
+    prompt_dirty: bool = false
+    prompt_own: bool = false
     hide_list: bool = false
     hide_tree: bool = false
     zoom: u64 = 100

@@ -145,6 +145,7 @@ fn open_event(mut s: State, line: str) fails { std.json.Bad } {
         let e = std.json.decode<FilesEvent>(line)?
         s.files = move e.files
         s.head = e.head.clone()
+        s.auto = e.start.clone()
         for f in s.files { s.folded.push(f.viewed && s.folds) }
         grow_tree(mut s)
         s.pr_status = "${s.files.len()} files"
@@ -156,7 +157,7 @@ fn open_event(mut s: State, line: str) fails { std.json.Bad } {
         return
     }
     if line.starts_with("{\"type\": \"answers\"") { take_answers(mut s, line)?; return }
-    if line.starts_with("{\"type\": \"done\"") { s.loading = false; return }
+    if line.starts_with("{\"type\": \"done\"") { s.loading = false; auto_start(mut s); return }
     let e = std.json.decode<TextEvent>(line)?
     s.pr_status = move e.text
 }

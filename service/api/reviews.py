@@ -1,5 +1,5 @@
 """Reviews by the agent."""
-import asyncio, hashlib, subprocess, threading, time
+import asyncio, hashlib, json, subprocess, threading, time
 
 from agents import cli, review, sdk
 from config import commands, settings
@@ -7,14 +7,48 @@ from github import client, diff
 from notes import share
 
 
+RULES = "Report each note as soon as you find it, with file, line and type. Do not post to GitHub. Do not change files."
+
+
 class Reviews:
+    def values(self, repo, number) -> dict:
+        """What {link} and the others stand for. With no number, an example. The author of a pull request picks its title and
+        branches, so the prompt only points to them and the agent gets the text itself as data."""
+        pr = next((p for p in self.store.prs() if p["repo"] == repo["name"] and p["number"] == number), {})
+        return {"link": pr.get("url") or f"https://github.com/{repo['name']}/pull/{number or 123}", "number": number or 123,
+                **{key: f"({key} in the pull request data)" for key in ("title", "branch", "base")}}
+
+    def about(self, repo, number) -> str:
+        pr = next((p for p in self.store.prs() if p["repo"] == repo["name"] and p["number"] == number), {})
+        return json.dumps({key: str(pr.get(key, ""))[:300] for key in ("title", "branch", "base")}, ensure_ascii=False)
+
+    def default_prompt(self) -> str:
+        return settings.read(self.config).get("defaults", {}).get("prompt", "")
+
+    def prompt(self, args, emit):
+        """What the popup and the settings show about a prompt. Without a text it is the one of the last review, or the saved one."""
+        repo, number = self.repos.get(args["repo"], {"name": args["repo"] or "acme/orders", "prompt": self.default_prompt()}), int(args["number"])
+        entry = settings.entry(settings.read(self.config), args["repo"]) or {}
+        last = self.store.pref(f"prompt {repo['name']}#{number}", repo["prompt"]) if number else repo["prompt"]
+        text = last if args["text"] is None else args["text"]
+        used = text.strip() or self.default_prompt()
+        name, where = commands.check(used, repo.get("path"))
+        emit({"type": "prompt", "repo": args["repo"], "number": number, "fresh": args["text"] is None, "text": text, "saved": repo["prompt"], "own": bool(entry.get("prompt", "").strip()),
+              "command": name, "place": where, "first": commands.fill(used, self.values(repo, number)) + (f"\n\nPull request data:\n{self.about(repo, number)}" if number else ""), "rules": RULES})
+
     def review(self, args, emit):
         repo, number = self.repos[args["repo"]], int(args["number"])
         name, clone = repo["name"], client.bare_clone(repo, self.cache)
         head, tree = client.tree(clone, number)
         files = [f for f in diff.parse_patch(*client.stored_patch(clone, number), limit=None) if f["rows"]]
-        if repo["prompt"]:
-            mark = hashlib.sha256(repo["prompt"].encode()).hexdigest()[:8]
+        prompt = repo["prompt"] if args.get("prompt") is None else args["prompt"].strip() or self.default_prompt()
+        if args.get("prompt") is not None:
+            self.store.set_pref(f"prompt {name}#{number}", prompt)
+        if args.get("save") and args.get("prompt"):
+            self.save_prompt(name, prompt)
+        asked = commands.expand(prompt, repo.get("path"), self.values(repo, number))
+        if prompt:
+            mark = hashlib.sha256(commands.expand(prompt, repo.get("path")).encode()).hexdigest()[:8]
             files = [{**f, "digest": f"{f['digest']}-{mark}"} for f in files]
         seen = self.store.reviewed(name, number)
         skipped = [f for f in files if review.SKIPPED.search(f["path"])]
@@ -25,9 +59,9 @@ class Reviews:
             emit({"type": "status", "text": review.outcome(0, 0, len(skipped)) + drafted})
             return
         root, indexed = self.workspaces.prepare(clone, name, number, emit, cli.indexable(repo))
-        emit({"type": "status", "text": f"Reviewing {len(todo)} files"})
+        emit({"type": "started", "text": f"Reviewing {len(todo)} files"})
         known = [a for a in self.notes(repo, number, tree, head, {f["path"] for f in todo}) if not (a["source"] and a["outdated"])]
-        title = next((p["title"] for p in self.store.prs() if (p["repo"], p["number"]) == (name, number)), "")
+        title = self.about(repo, number)
         names, _ = client.changes(clone, number, [])
         shown, began = 0.0, time.time()
 
@@ -41,7 +75,7 @@ class Reviews:
         work = review.review(root, indexed, title, names, todo, known, seen,
                              lambda paths: self.store.start_review(name, number, paths), save,
                              lambda key, digest: self.store.finish_review(name, number, {key: digest}, repo["save_notes"]), emit,
-                             *review.guides(repo["skills"], browse=not settings.unattended(repo), asked=commands.expand(repo["prompt"], repo.get("path"))), settings.brain(repo))
+                             *review.guides(repo["skills"], browse=not settings.unattended(repo), asked=asked), settings.brain(repo))
         try:
             done = asyncio.run(sdk.until_stopped(work, emit.closed))
             drafted = self.after_review(repo, number, tree, head, len(done) == len(todo), began)

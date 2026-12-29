@@ -18,6 +18,7 @@ fn tip_motion() -> motion.Token { motion.Token { enter: motion.Spring { duration
 fn pulse_motion() -> motion.Token { even(0.80) }
 
 const PULSE_LOW: f32 = 0.45
+const CHECK_AFTER: i64 = 400
 const PULSE_EVERY: i64 = 800
 const SLOW_AFTER: i64 = 200
 const CALM_AFTER: i64 = 4000

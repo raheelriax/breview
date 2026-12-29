@@ -1,7 +1,7 @@
 namespace breview
 
 // An agent review of one pull request. Several can run at once, whichever tab is shown.
-pub struct Job { repo: str, number: u64, status: str = "Starting the review", running: bool = true, start: bool = true, stop: bool = false, failed: bool = false, seen: bool = false, inbox: std.bytes.Bytes }
+pub struct Job { repo: str, number: u64, status: str = "Starting the review", running: bool = true, start: bool = true, stop: bool = false, failed: bool = false, seen: bool = false, prompt: Option<str> = .None, save: bool = false, inbox: std.bytes.Bytes }
 
 fn job_of(s: State, repo: str, number: u64) -> Option<u64> {
     for i in 0..s.jobs.len() { if s.jobs[i].repo == repo && s.jobs[i].number == number { return .Some(i) } }
@@ -10,9 +10,15 @@ fn job_of(s: State, repo: str, number: u64) -> Option<u64> {
 
 fn reviewing(s: State) -> bool { if job_of(s, s.repo, s.number) is .Some(j) { s.jobs[j].running } else { false } }
 
-fn start_review(mut s: State) {
+// The prompt of a review that failed, so that trying again uses the same one.
+fn failed_review(s: State) -> Option<Option<str>> {
+    if job_of(s, s.repo, s.number) is .Some(j) { if s.jobs[j].failed && !s.jobs[j].running { return .Some(s.jobs[j].prompt.clone()) } }
+    .None
+}
+
+fn start_review(mut s: State, move prompt: Option<str>, save: bool) {
     if s.lines.is_empty() || reviewing(s) { return }
-    let job = Job { repo: s.repo.clone(), number: s.number, inbox: std.bytes.Bytes.new() }
+    let job = Job { repo: s.repo.clone(), number: s.number, prompt: move prompt, save: save, inbox: std.bytes.Bytes.new() }
     if job_of(s, s.repo, s.number) is .Some(j) { job.stop = s.jobs[j].stop; s.jobs[j] = move job } else { s.jobs.push(move job) }
 }
 
@@ -29,11 +35,14 @@ fn review_event(mut s: State, j: u64, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
     if line.starts_with("{\"type\": \"done\"") { return }
     let e = std.json.decode<TextEvent>(line)?
-    if e.r#type == "error" { s.jobs[j].failed = true }
+    let here = s.jobs[j].repo == s.repo && s.jobs[j].number == s.number
+    if e.r#type == "started" && here && s.starting { s.starting = false; s.start_open = false }
+    if e.r#type == "error" { s.jobs[j].failed = true; if here { s.starting = false } }
     s.jobs[j].status = move e.text
 }
 
 fn end_review(mut s: State, j: u64) {
     s.jobs[j].running = false
+    if s.starting && s.jobs[j].repo == s.repo && s.jobs[j].number == s.number { s.starting = false; s.start_open = s.jobs[j].failed }
     s.jobs[j].seen = s.jobs[j].repo == s.repo && s.jobs[j].number == s.number
 }
