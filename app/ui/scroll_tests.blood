@@ -1,0 +1,59 @@
+namespace breview
+
+priv fn wheeled(mut s: State, x: f32) -> f32 {
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Wheel { x: x, y: 500.0, dy: 60.0 }, draw, routed)
+    w.scroll_of(frame("home"))
+}
+
+test "the wheel over the list of pull requests moves only that list" {
+    let s = reviewed()
+    s.prs = []
+    for n in 1..80 { s.prs.push(pr(n, "fe", "ana", [], "open")) }
+    rebuild_nav(mut s)
+    let _ = wheeled(mut s, 100.0)
+    assert s.nav_list.offset() == ui.engine.units(60.0)
+    assert s.diff_list.offset() == ui.engine.units(0.0)
+}
+
+test "the wheel over the files moves only the files" {
+    let s = reviewed()
+    s.files = []
+    s.folded = []
+    for n in 1..80 { s.files.push(changed_file("src/f$n.ts", 0)); s.folded.push(false) }
+    for _k in 0..500 { add_row(mut s, Row { k: "ctx", o: 9, n: 9, t: "x" }) }
+    grow_tree(mut s)
+    let _ = wheeled(mut s, 450.0)
+    assert s.files_list.offset() == ui.engine.units(60.0)
+    assert s.diff_list.offset() == ui.engine.units(0.0)
+}
+
+test "the wheel over the agent panel moves only the panel, beside the diff and over it" {
+    for wide in [1100.0f32, 1560.0f32] {
+        let s = followed()
+        for i in 0..40 { s.jobs[0].deeds.push(Deed { kind: "read", text: "src/f$i.ts", seconds: i }) }
+        s.agent_view = .Activity
+        s.agent_chosen = true
+        press(mut s, Msg.Resized { w: wide, h: 900.0 })
+        lay_agent(mut s)
+        let _ = s.agent_list.scroll_to(0)
+        let w = ui.Scene.open<Msg>(2048, wide, 900.0)
+        w.prefer(.Instant)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        w.input_with(mut s, .Wheel { x: wide - 100.0, y: 500.0, dy: 60.0 }, draw, routed)
+        assert s.agent_list.offset() == ui.engine.units(60.0)
+        assert s.diff_list.offset() == ui.engine.units(0.0)
+    }
+}
+
+test "the wheel over Home moves Home and not the list beside it" {
+    let s = at_home()
+    for i in 2..30 { s.home.ready.push(home_row(s, i % 2, "a")) }
+    press(mut s, Msg.AllRows { part: .Ready })
+    assert wheeled(mut s, 800.0) == 60.0
+    assert s.nav_list.offset() == ui.engine.units(0.0)
+}
