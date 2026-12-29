@@ -28,6 +28,14 @@ the repositories added in Settings.
 
 Add other repositories under Settings to see them every time.
 
+## Review prompt
+
+In Settings, "Review prompt" says what to ask for in every review. Set one for all repositories, and a different one for any
+repository that needs it. It can be plain text, or start with a command such as `/review-pr` with more details after it. breview
+looks for `.claude/commands/review-pr.md` or `.claude/skills/review-pr/SKILL.md` on the default branch of your copy of the
+repository, as last fetched, then in your home folder. It never uses the checked-out files, which may belong to a pull request. It works with every agent. The agent stays read-only, so it skips steps that run
+commands, start other agents or post comments. After you change the prompt, the next review looks at every file again.
+
 ## Keys
 
 Point at a line or a conversation and press C to comment or A to ask the agent. Cmd+Enter saves a comment, Enter asks, and Esc

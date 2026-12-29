@@ -36,7 +36,7 @@ fn draw_typed(s: State, mut v: ui.View<Msg>, i: u64) {
     let field = v.style(field_look(t, s.typed[i].value.is_empty()))
     v.row("typed", ui.Box { w: .Hug, gap: SPACE_8, align: .Center }) { mut v =>
         if s.typed[i].value != s.items[i].value { button(mut v, t, "save", "Save", Msg.SaveText { item: i }) }
-        v.text_field("field", s.items[i].label, s.typed[i], ui.FieldSpec { w: .Fixed { pt: FIELD }, h: .Fixed { pt: CONTROL }, style: field }) { move change => Msg.Typing { item: i, change: move change } }
+        v.text_field("field", s.items[i].label, s.typed[i], ui.FieldSpec { w: .Fixed { pt: if s.items[i].key == "prompt" { FIELD_WIDE } else { FIELD } }, h: .Fixed { pt: CONTROL }, style: field }) { move change => Msg.Typing { item: i, change: move change } }
         v.on_key(.Enter, ui.Mods {}, Msg.SaveText { item: i })
     }
 }

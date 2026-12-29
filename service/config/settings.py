@@ -3,6 +3,8 @@ Values for all repositories are under "defaults" in the config file, and a repos
 import json, os, re, tempfile
 from pathlib import Path
 
+from config import commands
+
 CONFIG = Path("~/.config/breview/config.json").expanduser()
 CACHE = Path("~/.cache/breview").expanduser()
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
@@ -22,6 +24,7 @@ ALL = (
     setting("share", "Notes", "Share notes with your team", "Pushes review notes to a hidden ref in this repository and shows your teammates' notes. Needs saved notes. Turning it off does not remove what was already shared.", False, repo_only=True),
     setting("after_review", "Agent", "After an agent review", "Notes only, a draft for you to check, or posted to GitHub as comments that nobody has checked.", "draft",
             (("notes", "Notes only"), ("draft", "Draft"), ("post", "Post"))),
+    setting("prompt", "Agent", "Review prompt", "What to ask for in every review. Start with a command such as /review-pr to use the one in .claude on the default branch, or in your home folder. Leave empty for breview's own review.", "", ()),
     setting("skills", "Agent", "Skills", "Files or skill folders the agent follows while reviewing, separated by commas. Leave empty for none.", (), ()),
     setting("agent", "Agent", "Agent", "Who answers questions and writes reviews. The setup guide shows how to connect each one.", "claude",
             (("claude", "Claude"), ("codex", "Codex"), ("opencode", "OpenCode"), ("ollama", "Ollama"))),
@@ -50,6 +53,8 @@ def check(key: str, value, where: str):
         good, wanted = value in [o for o, _ in s["options"]], "one of: " + ", ".join(o for o, _ in s["options"])
     elif key == "skills":
         good, wanted = isinstance(value, (list, tuple)) and all(isinstance(v, str) for v in value), "a list of paths"
+    elif key == "prompt":
+        good, wanted = isinstance(value, str) and len(value) <= 4000, "text of up to 4000 characters"
     elif key == "theme":
         good, wanted = isinstance(value, str) and bool(THEME.fullmatch(value)), "the name of a theme"
     elif s["agent"]:
@@ -129,6 +134,8 @@ def change(config: dict, name: str, key: str, text: str | None):
         missing = [p for p in value if not Path(p).expanduser().exists()]
         if missing:
             raise ValueError(f"Not found: {missing[0]}")
+    elif key == "prompt" and name:
+        commands.expand(value, target.get("path"))
     target[key] = check(key, value, name or "all repositories")
 
 
