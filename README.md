@@ -58,6 +58,11 @@ open one. Arrow keys choose, Enter opens, Esc clears. While files are searched, 
 viewed count, agent reviews and Submit review still cover every file. The two buttons above the list choose which repositories
 to show and how to group and sort. Pull requests with a tab are listed first.
 
+## Unified or split
+
+The button before Hide notes switches between one column and the old and new file side by side. Split needs a diff at least 720
+wide; in a smaller window the diff shows in one column until there is room again.
+
 ## Comments
 
 Comments and the review summary are written in Markdown, with a toolbar for headings, bold, italic, quotes, code, links and

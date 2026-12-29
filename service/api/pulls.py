@@ -39,7 +39,7 @@ class Pulls:
 
     def emit_prs(self, emit):
         repos = self.repos
-        emit({"type": "prs", "prs": [{**p, "mode": r["after_review"], "notes": r["show_notes"], "confirm": r["confirm_submit"], "fold": r["fold_viewed"]}
+        emit({"type": "prs", "prs": [{**p, "mode": r["after_review"], "notes": r["show_notes"], "confirm": r["confirm_submit"], "fold": r["fold_viewed"], "split": r["diff_view"] == "split"}
                                      for p in self.store.prs() if (r := repos.get(p["repo"]))]})
 
     def open_pr(self, args, emit):

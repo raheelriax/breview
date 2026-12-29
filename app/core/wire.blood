@@ -3,7 +3,7 @@ namespace breview
 @derive(std.Json) pub struct Pr {
     repo: str, number: u64, title: str, author: str, tickets: Vec<str>, head: str, base: str
     state: str, draft: bool, review: str, updated: str, url: str, session: str, custom: str, mode: str
-    notes: bool, confirm: bool, fold: bool, branch: str = "", created: str = ""
+    notes: bool, confirm: bool, fold: bool, branch: str = "", created: str = "", split: bool = false
 }
 
 @derive(std.Json) struct Row { k: str, o: u64, n: u64, t: str }

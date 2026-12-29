@@ -94,6 +94,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         if s.drawer { v.row("drawer", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill, style: slides }) { mut v => v.on_click(Msg.Stay); draw_side(s, mut v, true) } }
         if s.menu == Menu.Repos { draw_repo_menu(s, mut v) }
         if s.menu == Menu.Grouping { draw_group_menu(s, mut v) }
+        if s.menu == Menu.View { draw_view_menu(s, mut v) }
         if s.menu == Menu.Named { draw_name_menu(s, mut v) }
         if asking_now(s) { draw_ask_first(s, mut v) }
     }

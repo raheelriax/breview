@@ -34,7 +34,7 @@ class Home:
             pr = {"session": "", "custom": "", **(pr or {}), **known.get(key, {})}
             if not settings or "title" not in pr:
                 return None
-            pr |= {"mode": settings["after_review"], "notes": settings["show_notes"], "confirm": settings["confirm_submit"], "fold": settings["fold_viewed"]}
+            pr |= {"mode": settings["after_review"], "notes": settings["show_notes"], "confirm": settings["confirm_submit"], "fold": settings["fold_viewed"], "split": settings["diff_view"] == "split"}
             return {"pr": pr, "about": f"{key[0].split('/')[-1]} #{key[1]} · {about}", "icon": "", "bugs": 0, "checks": 0, "line": "", "unread": 0, **more}
 
         ready = [row(key, f"{plural(count, 'pending comment')} · edited {when(edited)}") for key, count, edited in self.store.waiting_drafts()]

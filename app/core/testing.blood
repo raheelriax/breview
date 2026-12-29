@@ -55,7 +55,7 @@ priv fn known(id: str, kind: str, first: u64, last: u64, code: str) -> Answer {
 
 priv fn layout(s: State) -> str {
     let out = ""
-    for x in s.slots { match x { Slot.Code { line } => out.push("$line "), Slot.Thread { line } => out.push("t$line ") } }
+    for x in s.slots { match x { Slot.Code { line } => out.push("$line "), Slot.Pair { old, new } => out.push("${if old is .Some(l) { "$l" } else { "-" }}|${if new is .Some(l) { "$l" } else { "-" }} "), Slot.Thread { line } => out.push("t$line ") } }
     out
 }
 

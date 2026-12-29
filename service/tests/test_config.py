@@ -110,3 +110,10 @@ try:
     assert agent() == "codex"
 finally:
     guide.listing = listing
+
+place.write_text('{"repos": [{"name": "a/b"}, {"name": "c/d", "diff_view": "unified"}]}')
+service = Service(Store(folder / "s.sqlite"), folder, place)
+for name in ("a/b", "c/d"):
+    service.settings({"action": "choose", "repo": name, "key": "diff_view", "value": "split", "open_repo": "", "open_number": 0}, lambda event: None)
+saved = _json.loads(place.read_text())
+assert saved["defaults"]["diff_view"] == "split" and "diff_view" not in saved["repos"][0] and saved["repos"][1]["diff_view"] == "split"

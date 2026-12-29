@@ -1,0 +1,78 @@
+namespace breview
+
+priv fn sided(rows: str) -> State {
+    let s = new_state()
+    s.prs = sample_prs()
+    select(mut s, 0)
+    s.files = [changed_file("a.ts", 0)]
+    s.folded = [false]
+    let (o, n) = (0u64, 0u64)
+    add_row(mut s, Row { k: "file", o: 0, n: 0, t: "a.ts" })
+    add_row(mut s, Row { k: "hunk", o: 0, n: 0, t: "@@" })
+    for i in 0..rows.len() {
+        let k = rows[i..i + 1]
+        if k != "+" { o += 1 }
+        if k != "-" { n += 1 }
+        add_row(mut s, Row { k: if k == "+" { "add" } else if k == "-" { "del" } else { "ctx" }, o: if k == "+" { 0 } else { o }, n: if k == "-" { 0 } else { n }, t: "x$i" })
+    }
+    s.split = true
+    weave(mut s)
+    s
+}
+
+test "removed lines sit beside added ones, and the longer side goes on alone" {
+    assert layout(sided(" --+ +-+")) == "0 1 2|2 3|5 4|- 6|6 -|7 8|9 "
+}
+
+test "a pair keeps the conversations of both its lines" {
+    let s = sided("-+ ")
+    show(mut s, 3, 3)
+    assert layout(s) == "0 1 2|3 t3 4|4 " && (thread_slot(s, 3) ?? 0u64) == 3 && thread_slot(s, 2) is .None
+    s.answers = [Answer { id: "n1", source: 0, path: "a.ts", side: "old", first: 1, last: 1, code: "x0\n", kind: "bug", question: "", answer: "gone", outdated: false, author: "", when: "" }]
+    weave(mut s)
+    assert layout(s) == "0 1 2|3 t2 t3 4|4 "
+    assert note_meta(s.answers[0], is_split(s, 2)) == "old line 1"
+}
+
+test "one-sided files and narrow windows stay unified, and the choice is kept" {
+    let s = sided("-+")
+    s.files[0].state = "added"
+    weave(mut s)
+    assert layout(s) == "0 1 2 3 "
+    s.files[0].state = "changed"
+    press(mut s, Msg.Resized { w: 1100.0, h: 900.0 })
+    assert s.split && layout(s) == (if split_fits(s) { "0 1 2|3 " } else { "0 1 2 3 " })
+    press(mut s, Msg.Resized { w: 900.0, h: 900.0 })
+    assert s.split && !splitting(s) && layout(s) == "0 1 2 3 "
+}
+
+test "switching keeps the line being read in place and saves the choice" {
+    let s = sided("                                                            -+                                                            ")
+    s.diff_list.view = ui.engine.units(300.0)
+    s.split = false
+    weave(mut s)
+    let _ = s.diff_list.scroll_to(s.tops[s.slot_of[80]])
+    press(mut s, Msg.ShowSplit { on: true })
+    assert slot_line(s.slots[slot_at(s, s.diff_list.offset())]) == 80 && s.changes.any({ c => c.body.contains("diff_view") && c.body.contains("choose") })
+}
+
+test "a selection stays on one side" {
+    let s = sided("--++")
+    pick(mut s, 2, false)
+    pick(mut s, 3, true)
+    assert s.picked is .Some(a) && a.0 == 2 && a.1 == 3
+    pick(mut s, 5, true)
+    assert s.picked is .Some(b) && b.0 == 5 && b.1 == 5
+}
+
+test "clicking the right half picks the added line" {
+    let s = sided("-+")
+    s.loading = false
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let y = HEADER + FILE_HEAD + HUNK_ROW + DIFF_ROW * 0.5
+    w.input_with(mut s, .Down { x: 1560.0 - half_width(s) / 2.0, y: y }, draw, routed)
+    assert s.picked is .Some(a) && a.0 == 3
+}

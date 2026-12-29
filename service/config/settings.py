@@ -35,6 +35,8 @@ ALL = (
     setting("ollama_model", "Agent", "Ollama model", "A model that supports tools. Names with cloud in them run on Ollama's servers, not on this Mac.", "", (), agent="ollama"),
     setting("reuse_answers", "Agent", "Reuse saved answers", "The same question on unchanged code gets the saved answer without asking the agent again.", True),
     setting("use_index", "Agent", "Index the code", "Helps Claude and Ollama find callers; the others search the files. When off, it searches the files instead and nothing is indexed.", True),
+    setting("diff_view", "Reviewing", "Diff view", "Split shows the old and the new file side by side when there is room.", "unified",
+            (("unified", "Unified"), ("split", "Split"))),
     setting("confirm_submit", "Reviewing", "Ask before posting a review", "Submit review needs a second click.", True),
     setting("fold_viewed", "Reviewing", "Fold viewed files", "Marking a file as Viewed also folds it.", True),
     setting("ticket", "Reviewing", "Ticket pattern", "A regular expression that finds ticket IDs, used to group by ticket.", r"[A-Z][A-Z0-9]+-\d+", ()),

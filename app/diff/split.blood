@@ -1,0 +1,174 @@
+namespace breview
+
+fn split_fits(s: State) -> bool { diff_width(s) >= SPLIT_LEAST }
+fn splitting(s: State) -> bool { s.split && split_fits(s) }
+
+// New and deleted files have one side only, so they keep the full width.
+fn is_split(s: State, line: u64) -> bool {
+    if !splitting(s) || s.files.is_empty() { return false }
+    let state = s.files[file_at(s, line)].state
+    state != "added" && state != "deleted"
+}
+
+fn half_width(s: State) -> f32 { (diff_width(s) - SPACE_8 - EDGE) / 2.0 }
+
+fn slot_line(slot: Slot) -> u64 {
+    match slot { Slot.Code { line } => line, Slot.Thread { line } => line, Slot.Pair { old, new } => new ?? (old ?? 0u64) }
+}
+
+// The row with the conversation of a line. In split view the one of the other side may come first.
+fn thread_slot(s: State, line: u64) -> Option<u64> {
+    if line >= s.slot_of.len() { return .None }
+    let i = s.slot_of[line] + 1
+    while i < s.slots.len() {
+        if s.slots[i] is .Thread { line: under } { if under == line { return .Some(i) } } else { return .None }
+        i += 1
+    }
+    .None
+}
+
+pub struct Rows { slots: Vec<Slot>, slot_of: Vec<u64>, heights: Vec<i64>, tops: Vec<i64>, end: i64 }
+
+fn lay(mut r: Rows, slot: Slot, tall: f32) {
+    let h = ui.engine.units(tall)
+    r.slots.push(slot)
+    r.heights.push(h)
+    r.tops.push(r.end)
+    r.end += h
+}
+
+fn lay_thread(s: State, mut r: Rows, talks: Vec<bool>, line: u64) {
+    if file_folded(s, line) || !(talks[line] || has_talk(s, line) || composing(s, line)) { return }
+    lay(mut r, .Thread { line: line }, thread_height(s, line))
+}
+
+// The first removed line sits beside the first added one, and so on.
+fn lay_pairs(s: State, mut r: Rows, talks: Vec<bool>, mut dels: Vec<u64>, mut adds: Vec<u64>) {
+    for k in 0..std.num.max(dels.len(), adds.len()) {
+        let old: Option<u64> = if k < dels.len() { .Some(dels[k]) } else { .None }
+        let new: Option<u64> = if k < adds.len() { .Some(adds[k]) } else { .None }
+        let at = r.slots.len()
+        lay(mut r, .Pair { old: old, new: new }, DIFF_ROW)
+        if old is .Some(l) { r.slot_of[l] = at; lay_thread(s, mut r, talks, l) }
+        if new is .Some(l) { r.slot_of[l] = at; lay_thread(s, mut r, talks, l) }
+    }
+    dels.clear()
+    adds.clear()
+}
+
+fn lay_out(s: State, talks: Vec<bool>) -> Rows {
+    let r = Rows { slots: [], slot_of: Vec.filled<u64>(s.lines.len(), 0), heights: [], tops: [], end: 0 }
+    let dels: Vec<u64> = []
+    let adds: Vec<u64> = []
+    let split = false
+    for l in 0..s.lines.len() {
+        let k = s.lines[l].kind
+        if k == Kind.Author || k == Kind.Comment || file_hidden(s, l) || (k != Kind.File && file_folded(s, l)) {
+            r.slot_of[l] = if r.slots.is_empty() { 0 } else { r.slots.len() - 1 }
+            continue
+        }
+        if (k != Kind.Add && k != Kind.Del) || (k == Kind.Del && !adds.is_empty()) { lay_pairs(s, mut r, talks, mut dels, mut adds) }
+        if k == Kind.File { split = is_split(s, l) }
+        if split && k == Kind.Del { dels.push(l); continue }
+        if split && k == Kind.Add { adds.push(l); continue }
+        r.slot_of[l] = r.slots.len()
+        lay(mut r, if split && k == Kind.Context { .Pair { old: .Some(l), new: .Some(l) } } else { .Code { line: l } }, line_height(k))
+        lay_thread(s, mut r, talks, l)
+    }
+    lay_pairs(s, mut r, talks, mut dels, mut adds)
+    r
+}
+
+fn draw_code(s: State, mut v: ui.View<Msg>, line: u64, inks: Vec<ui.StyleId>, wide: u64) {
+    let skip = s.shift
+    let room = wide
+    for k in 0..s.lines[line].pieces.len() {
+        let part = visible(s.lines[line].pieces[k], mut skip, mut room)
+        if !part.is_empty() { v.text_box("$k", part, .Fixed { pt: cell_count(part).to_f32() * CELL }, .Fixed { pt: LINE }, inks[s.lines[line].pieces[k].ink]) }
+    }
+}
+
+fn draw_half(s: State, mut v: ui.View<Msg>, side: str, held: Option<u64>, inks: Vec<ui.StyleId>, quiet: ui.StyleId) {
+    let t = s.theme
+    let wide = half_width(s)
+    if held is .None { v.row(side, ui.Box { w: .Fixed { pt: wide }, h: .Fill, style: v.style(fill(t.sunken)) }) { _v => }; return }
+    let line = held ?? 0u64
+    let l = s.lines[line]
+    let plain = l.kind == Kind.Context
+    let back = v.style(fill(match l.kind { Kind.Add => t.add_bg, Kind.Del => t.del_bg, _ => t.canvas }))
+    let picked = if s.picked is .Some(p) { line >= p.0 && line <= p.1 && (!plain || side == "new") } else { false }
+    let mark = if plain && side == "old" { "" } else { line_mark(s, line) }
+    let plus = v.style(fill(t.accent_fill).with_radius(RADIUS_SMALL).with_opacity(0.0).with_hover_opacity(1.0).with_inherit_hover(true))
+    v.row(side, ui.Box { w: .Fixed { pt: wide }, h: .Fill, align: .Center, style: back }) { mut v =>
+        v.row("mark", ui.Box { w: .Fixed { pt: MARK }, h: .Fill, align: .Center, justify: .Center, style: if mark.is_empty() { plus } else { back } }) { mut v =>
+            if mark.is_empty() { icon(mut v, "i", ICON_ADD, GLYPH_BADGE, t.on_fill) } else { icon(mut v, "i", mark, GLYPH_MARK, if mark == ICON_AGENT { t.agent } else { t.muted }) }
+        }
+        v.row("digits", ui.Box { w: .Fixed { pt: HALF_NUMBER }, justify: .End }) { mut v => v.text("t", number_text(number_on(l, side)), quiet) }
+        v.row("gap", ui.Box { w: .Fixed { pt: SPACE_4 } }) { _v => }
+        v.row("range", ui.Box { w: .Fixed { pt: RANGE_BAR }, h: .Fill, style: if picked { v.style(fill(t.accent)) } else { back } }) { _v => }
+        v.row("sign", ui.Box { w: .Fixed { pt: SIGN }, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.text("t", match l.kind { Kind.Add => "+", Kind.Del => "−", _ => " " }, inks[0])
+        }
+        draw_code(s, mut v, line, inks, std.num.max((wide - HALF_GUTTER) / CELL, 1.0).to_u64())
+    }
+    v.on_input_masked(ui.InputMask.of(.Down)) { move e => match move e.kind { .Down { .. } => .Send(Msg.Pick { row: line, extend: e.mods.shift }), _ => .Pass } }
+}
+
+fn draw_pair(s: State, mut v: ui.View<Msg>, slot: u64, old: Option<u64>, new: Option<u64>, inks: Vec<ui.StyleId>, quiet: ui.StyleId) {
+    let t = s.theme
+    v.row_ix(slot, ui.Box { h: .Fixed { pt: DIFF_ROW }, style: v.style(fill(t.canvas)), pad: ui.Insets { right: SPACE_8 } }) { mut v =>
+        draw_half(s, mut v, "old", old, inks, quiet)
+        v.row("edge", ui.Box { w: .Fixed { pt: EDGE }, h: .Fill, style: v.style(fill(t.border)) }) { _v => }
+        draw_half(s, mut v, "new", new, inks, quiet)
+    }
+}
+
+fn view_icon(split: bool) -> str { if split { ICON_SPLIT } else { ICON_UNIFIED } }
+
+fn draw_view_button(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let open = s.menu == Menu.View
+    let ink = if open || v.hover_within(frame("main").child("header").child("view")) { t.text } else { t.muted }
+    let flat = ui.Style.plain().with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed))
+    v.row("view", ui.Box { w: .Fixed { pt: VIEW_BUTTON }, h: .Fixed { pt: CONTROL }, gap: SPACE_4, align: .Center, justify: .Center, style: v.style((if open { fill(t.selected) } else { flat }).with_radius(RADIUS)) }) { mut v =>
+        v.on_click(Msg.OpenMenu { menu: .View })
+        v.describe_label("Diff view")
+        icon(mut v, "i", view_icon(splitting(s)), GLYPH_HOME, ink)
+        icon(mut v, "c", ICON_FOLD_OPEN, GLYPH_TINY, ink)
+    }
+}
+
+fn view_row(s: State, mut v: ui.View<Msg>, split: bool) {
+    let t = s.theme
+    let on = s.split == split
+    let off = split && !split_fits(s)
+    let ink = v.style(words(.Body, if off { t.muted } else { t.text }))
+    v.row(if split { "split" } else { "unified" }, ui.Box { h: .Fixed { pt: OFFER_ROW }, gap: SPACE_8, align: .Center, style: v.style(row_look(t).with_hover_bg(rgb(t.control))), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+        v.on_click(Msg.ShowSplit { on: split })
+        v.row("c", ui.Box { w: .Fixed { pt: GLYPH }, align: .Center }) { mut v => if on { icon(mut v, "i", ICON_CHECK, GLYPH_BADGE, if off { t.muted } else { t.accent }) } }
+        icon(mut v, "i", view_icon(split), GLYPH_LARGE, t.muted)
+        v.text("l", if split { "Split" } else { "Unified" }, ink)
+    }
+}
+
+fn draw_view_menu(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let box = v.style(arriving(floating(t), menu_motion()))
+    let edge = if narrow(s) { SPACE_12 } else { SPACE_16 }
+    let gap = if narrow(s) { SPACE_8 } else { SPACE_12 }
+    let after = [submit_label(s), if s.notes_on { "Hide notes" } else { "Show notes" }]
+    let right = edge
+    for label in after { right += v.measure_text(label, font_of(.BodyStrong)) + SPACE_12 * 2.0 + gap }
+    right += v.measure_text(if reviewing(s) { "Stop review" } else { review_label(s) }, font_of(.Body)) + SPACE_12 * 2.0 + GLYPH + GLYPH_ROOM + SPACE_6 + gap
+    v.row("menu", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: std.num.max(right + VIEW_BUTTON - MENU_WIDTH, SPACE_8), top: HEADER - SPACE_12 } }) { mut v =>
+        v.col("box", ui.Box { w: .Fixed { pt: MENU_WIDTH }, style: box, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+            v.on_click(Msg.Stay)
+            menu_head(mut v, t, "h", "Diff view")
+            view_row(s, mut v, false)
+            view_row(s, mut v, true)
+            if !split_fits(s) {
+                v.row("why", ui.Box { pad: ui.Insets { left: VIEW_WHY, right: SPACE_8, bottom: SPACE_6 } }) { mut v => v.text_box("t", "Needs a wider diff. It comes back when there is room.", .Fill, .Hug, v.style(words(.Small, t.muted))) }
+            }
+        }
+    }
+}

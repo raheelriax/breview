@@ -41,7 +41,16 @@ fn line_mark(s: State, line: u64) -> str {
 
 // C comments on the line or conversation under the pointer, A asks the agent about it.
 fn hover_keys(s: State, mut v: ui.View<Msg>, slot: u64) {
-    let (line, id) = match s.slots[slot] { Slot.Code { line } => (line, v.scope_id().index(slot)), Slot.Thread { line } => (line, v.scope_id().child("t$line")) }
+    if s.slots[slot] is .Pair { old, new } {
+        if old is .Some(l) { keys_for(s, mut v, l, v.scope_id().index(slot).child("old")) }
+        if new is .Some(l) { keys_for(s, mut v, l, v.scope_id().index(slot).child("new")) }
+        return
+    }
+    let line = slot_line(s.slots[slot])
+    keys_for(s, mut v, line, if s.slots[slot] is .Thread { .. } { v.scope_id().child("t$line") } else { v.scope_id().index(slot) })
+}
+
+fn keys_for(s: State, mut v: ui.View<Msg>, line: u64, id: ui.Id) {
     if !v.hover_within(id) || !(is_code(s.lines[line].kind) || s.lines[line].kind == Kind.File) { return }
     v.key(.Char { ch: 'c' }, ui.Mods {}, Msg.Reply { line: line, to: .Write })
     v.key(.Char { ch: 'a' }, ui.Mods {}, Msg.Reply { line: line, to: .Ask })
@@ -67,13 +76,14 @@ fn draw_diff(s: State, mut v: ui.View<Msg>) {
             if keys { hover_keys(s, mut v, slot) }
             match s.slots[slot] {
                 Slot.Code { line } => { i = line },
+                Slot.Pair { old, new } => { draw_pair(s, mut v, slot, old, new, inks, quiet_ink); continue },
                 Slot.Thread { line } => { draw_thread(s, mut v, line); continue },
             }
             let l = s.lines[i]
             if l.kind == Kind.File { draw_file_head(s, mut v, slot, i); continue }
             if !is_code(l.kind) {
                 v.row_ix(slot, ui.Box { h: .Fixed { pt: HUNK_ROW }, align: .Center, style: if is_fresh(s, i) { soft } else { bg[0] }, pad: ui.Insets { right: SPACE_8 } }) { mut v =>
-                    v.row("band", ui.Box { w: .Fill, h: .Fill, align: .Center, style: if l.kind == Kind.Hunk { bg[3] } else { bg[0] }, pad: ui.Insets { left: NUMBERS } }) { mut v =>
+                    v.row("band", ui.Box { w: .Fill, h: .Fill, align: .Center, style: if l.kind == Kind.Hunk { bg[3] } else { bg[0] }, pad: ui.Insets { left: if is_split(s, i) { HALF_GUTTER } else { NUMBERS } } }) { mut v =>
                         v.text_box("t", l.pieces[0].text, .Fill, .Fixed { pt: LINE }, hunk)
                     }
                 }
@@ -94,12 +104,7 @@ fn draw_diff(s: State, mut v: ui.View<Msg>) {
                 v.row("sign", ui.Box { w: .Fixed { pt: SIGN }, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                     v.text("t", match l.kind { Kind.Add => "+", Kind.Del => "−", _ => " " }, inks[0])
                 }
-                let skip = s.shift
-                let room = columns(s)
-                for k in 0..l.pieces.len() {
-                    let part = visible(l.pieces[k], mut skip, mut room)
-                    if !part.is_empty() { v.text_box("$k", part, .Fixed { pt: cell_count(part).to_f32() * CELL }, .Fixed { pt: LINE }, inks[l.pieces[k].ink]) }
-                }
+                draw_code(s, mut v, i, inks, columns(s))
               }
             }
             v.on_input_masked(ui.InputMask.of(.Down)) { move e => match move e.kind { .Down { .. } => .Send(Msg.Pick { row: i, extend: e.mods.shift }), _ => .Pass } }

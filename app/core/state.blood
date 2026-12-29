@@ -82,6 +82,7 @@ pub struct State {
     copied: u64 = 0
     asks: bool = true
     folds: bool = true
+    split: bool = false
     menu: Menu = .Closed
     drawer: bool = false
     still: bool = false
