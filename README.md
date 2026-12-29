@@ -9,6 +9,12 @@
 A native Mac app for GitHub pull requests. The agent reads ahead and leaves notes on the lines.<br>
 You read the code, question it, and decide what gets posted.
 
+[![Latest release](https://img.shields.io/github/v/release/raheelriax/breview?label=release)](https://github.com/raheelriax/breview/releases/latest)
+![Apple Silicon, macOS 15 or newer](https://img.shields.io/badge/macOS_15+-Apple_Silicon-555)
+[![MIT license](https://img.shields.io/github/license/raheelriax/breview)](LICENSE)
+
+`brew install raheelriax/tap/breview && breview install`
+
 [Get started](#get-started) · [Guide](docs/guide.md) · [Setup](docs/setup.md) · [Design](docs/design.md)
 
 </div>
@@ -65,34 +71,54 @@ BReview has no server of its own. It runs on your Mac and talks to GitHub and to
 
 ## Get started
 
-You need a Mac with Apple Silicon, macOS 15 or newer, and [Homebrew](https://brew.sh).
+You need a Mac with Apple Silicon and macOS 15 or newer.
+
+### Install with Homebrew
 
     brew install raheelriax/tap/breview
     breview install
 
 The second line adds BReview to your Applications folder: press Cmd+Space and type BReview.
 
-The first start sets up the rest and opens a guide for connecting GitHub and your agent. The same steps are in
+To update, run `brew upgrade breview`.
+
+### Build from source
+
+You need [Blood](https://blood-lang.org), Python 3.11 or newer, and `~/.local/bin` on your `PATH`.
+
+    git clone https://github.com/raheelriax/breview.git
+    mkdir -p ~/.local/bin
+    ln -s "$PWD/breview/run.sh" ~/.local/bin/breview
+    breview install
+
+`breview` builds the app each time it starts, so after a `git pull` you only open it again. If you move the folder, make the
+link again and run `breview install`.
+
+### First start
+
+Open BReview from Spotlight, or run `breview`. It opens a guide for connecting GitHub and your agent. The same steps are in
 [docs/setup.md](docs/setup.md).
 
 Run `breview` inside a repository to see its pull requests, or go straight to one:
 
     breview OWNER/REPO#NUMBER
 
-Run `breview install` again if BReview can no longer find a tool you reinstalled. Repositories you add in Settings are always
-listed. `brew upgrade breview` gets the newest version.
+Repositories you add in Settings are always listed. Run `breview install` again if BReview can no longer find a tool you
+reinstalled.
 
 Everything else, from keys and settings to sharing notes, is in the [guide](docs/guide.md).
 
+### Remove
+
+    brew uninstall breview
+    rm -r ~/Applications/BReview.app
+
+Built from source? Delete the folder and the link instead of the first line. Your settings stay in `~/.config/breview`, and
+saved answers and unsent drafts in `~/.cache/breview`.
+
 ## Develop
 
-You need [Blood](https://blood-lang.org) and Python 3.11 or newer.
-
-    git clone https://github.com/raheelriax/breview.git
-    ln -s "$PWD/breview/run.sh" ~/.local/bin/breview
-    breview
-
-The checks:
+[Build from source](#build-from-source) first. The checks:
 
     (cd service && .venv/bin/python -m tests)
     (cd app && blood check && blood test)
