@@ -10,7 +10,7 @@ HEAD = re.compile(r"\A---\n.*?\n---\n", re.S)
 def merged(folder: str, path: str) -> str | None:
     """A file on the default branch, as last fetched. The checked-out files may belong to a pull request."""
     git = ("git", "-C", str(Path(folder).expanduser()))
-    listed = subprocess.run([*git, "ls-tree", "--full-tree", "origin/HEAD", "--", path], capture_output=True, text=True, timeout=30)
+    listed = subprocess.run([*git, "ls-tree", "--full-tree", "refs/remotes/origin/HEAD", "--", path], capture_output=True, text=True, timeout=30)
     if listed.returncode:
         raise ValueError(f"The default branch of {folder} is not known. Run: git -C {folder} remote set-head origin -a")
     if not listed.stdout.startswith("100"):
