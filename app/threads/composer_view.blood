@@ -59,9 +59,8 @@ fn draw_box(s: State, mut v: ui.View<Msg>, c: Composer, which: Which, hint: str)
 }
 
 // The box stops growing at BOX_MOST, then shows only the lines around the one being typed.
-fn box_window(c: Composer) -> (u64, u64) {
+fn box_window(c: Composer, most: u64 = box_most()) -> (u64, u64) {
     let all = box_lines(c)
-    let most = box_most()
     if all <= most { return (0, all) }
     let first = std.num.min(if c.before.len() > most / 2 { c.before.len() - most / 2 } else { 0 }, all - most)
     (first, first + most)

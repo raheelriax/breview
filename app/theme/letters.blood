@@ -15,6 +15,8 @@ fn letter_width(b: u8) -> f32 {
     if b >= 0xE1 { LETTER_WIDE } else if b >= 0xC0 { LETTER_ACCENT } else { 0.0 }
 }
 
+fn advance(b: u8, cell: f32) -> f32 { if cell > 0.0 { cells(b).to_f32() * cell } else { letter_width(b) } }
+
 fn text_width(text: str) -> f32 {
     let w: f32 = 0.0
     for i in 0..text.len() { w += letter_width(text.byte(i)) }

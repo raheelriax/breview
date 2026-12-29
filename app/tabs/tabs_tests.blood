@@ -58,10 +58,12 @@ test "reviews of two pull requests run side by side" {
     s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }]
     s.loading = false
     press(mut s, Msg.Review)
+    press(mut s, Msg.StartReview)
     press(mut s, Msg.OpenPr { pr: 1 })
     assert !reviewing(s) && agent_status(s).1 == ""
     s.lines = [s.parked[0].lines[0].clone()]
     press(mut s, Msg.Review)
+    press(mut s, Msg.StartReview)
     assert s.jobs.len() == 2 && s.jobs[0].running && s.jobs[1].running
     press(mut s, Msg.StopReview)
     assert s.jobs[0].running && !s.jobs[1].running && s.jobs[1].stop

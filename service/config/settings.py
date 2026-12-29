@@ -3,8 +3,6 @@ Values for all repositories are under "defaults" in the config file, and a repos
 import json, os, re, tempfile
 from pathlib import Path
 
-from config import commands
-
 CONFIG = Path("~/.config/breview/config.json").expanduser()
 CACHE = Path("~/.cache/breview").expanduser()
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
@@ -22,9 +20,11 @@ ALL = (
     setting("other_prs", "Notes", "Notes from other pull requests", "Current leaves out file summaries written before the file changed.", "current",
             (("all", "All"), ("current", "Current"), ("none", "None"))),
     setting("share", "Notes", "Share notes with your team", "Pushes review notes to a hidden ref in this repository and shows your teammates' notes. Needs saved notes. Turning it off does not remove what was already shared.", False, repo_only=True),
+    setting("auto_review", "Agent", "Start an agent review when a tab opens", "Ask shows the prompt first. On starts at once with the saved prompt, but asks when findings are posted without a check. A pull request that was already reviewed is left alone.", "off",
+            (("off", "Off"), ("ask", "Ask"), ("on", "On"))),
     setting("after_review", "Agent", "After an agent review", "Notes only, a draft for you to check, or posted to GitHub as comments that nobody has checked.", "draft",
             (("notes", "Notes only"), ("draft", "Draft"), ("post", "Post"))),
-    setting("prompt", "Agent", "Review prompt", "What to ask for in every review. Start with a command such as /review-pr to use the one in .claude on the default branch, or in your home folder. Leave empty for breview's own review.", "", ()),
+    setting("prompt", "Agent", "Review prompt", "What the agent is told when a review starts. A repository can have its own.", "", ()),
     setting("skills", "Agent", "Skills", "Files or skill folders the agent follows while reviewing, separated by commas. Leave empty for none.", (), ()),
     setting("agent", "Agent", "Agent", "Who answers questions and writes reviews. The setup guide shows how to connect each one.", "claude",
             (("claude", "Claude"), ("codex", "Codex"), ("opencode", "OpenCode"), ("ollama", "Ollama"))),
@@ -93,6 +93,8 @@ def resolve(config: dict, repo: dict) -> dict:
     """The repository with a value for every setting."""
     shared = {k: v for k, v in config.get("defaults", {}).items() if k in BY_KEY and not BY_KEY[k]["repo_only"]}
     out = {**{s["key"]: s["default"] for s in ALL}, **shared, **repo}
+    if not out["prompt"].strip():
+        out["prompt"] = shared.get("prompt", "")
     for key in BY_KEY:
         check(key, out[key], repo["name"])
     return out
@@ -134,8 +136,6 @@ def change(config: dict, name: str, key: str, text: str | None):
         missing = [p for p in value if not Path(p).expanduser().exists()]
         if missing:
             raise ValueError(f"Not found: {missing[0]}")
-    elif key == "prompt" and name:
-        commands.expand(value, target.get("path"))
     target[key] = check(key, value, name or "all repositories")
 
 

@@ -1,0 +1,76 @@
+namespace breview
+
+priv fn answer(text: str, saved: str, own: bool) -> str {
+    "{\"type\": \"prompt\", \"repo\": \"fe\", \"number\": 1, \"fresh\": true, \"text\": \"$text\", \"saved\": \"$saved\", \"own\": $own, \"command\": \"\", \"place\": \"\", \"first\": \"\", \"rules\": \"\"}"
+}
+
+test "the popup shows the prompt before a review starts" {
+    let s = reviewed()
+    press(mut s, Msg.Review)
+    assert s.start_open && s.jobs.is_empty() && s.changes.len() == 1
+    prompt_event(mut s, answer("Be brief", "Be brief", true))?
+    assert value_of(s.prompt_box) == "Be brief" && !prompt_edited(s) && prompt_note(s) == "The saved prompt for fe."
+    press(mut s, Msg.Insert { what: "{link}" })
+    assert prompt_edited(s) && s.prompt_dirty && prompt_note(s) == "Your changes are for this review only."
+    press(mut s, Msg.StartReview)
+    assert s.starting && s.jobs[0].start && !s.jobs[0].save
+    assert s.jobs[0].prompt is .Some(_)
+    review_event(mut s, 0, "{\"type\": \"started\", \"text\": \"Reviewing 2 files\"}")?
+    assert !s.starting && !s.start_open
+}
+
+test "a review that did not start keeps the popup and its prompt" {
+    let s = reviewed()
+    press(mut s, Msg.Review)
+    prompt_event(mut s, answer("Only tests", "Be brief", true))?
+    press(mut s, Msg.StartReview)
+    review_event(mut s, 0, "{\"type\": \"error\", \"text\": \"No agent\"}")?
+    end_review(mut s, 0)
+    assert s.start_open && !s.starting && value_of(s.prompt_box) == "Only tests"
+    press(mut s, Msg.UndoPrompt)
+    assert value_of(s.prompt_box) == "Be brief" && !prompt_edited(s)
+}
+
+test "an answer for another pull request is ignored" {
+    let s = reviewed()
+    press(mut s, Msg.Review)
+    s.number = 3
+    prompt_event(mut s, answer("Be brief", "", false))?
+    assert value_of(s.prompt_box).is_empty()
+}
+
+test "a prompt line is split around its command and values" {
+    assert command_end("/review-pr {link}") == 10 && command_end("Look /here") == 0 && command_end("/") == 0
+    let parts = value_parts("See {link}, not {other}")
+    assert parts.len() == 3 && parts[1].0 == "{link}" && parts[1].1 && !parts[2].1
+}
+
+test "what was typed is kept when the popup is closed and opened again" {
+    let s = reviewed()
+    press(mut s, Msg.Review)
+    prompt_event(mut s, answer("Be brief", "Be brief", true))?
+    press(mut s, Msg.Insert { what: "{title}" })
+    let typed = value_of(s.prompt_box)
+    press(mut s, Msg.CloseStart)
+    press(mut s, Msg.Review)
+    assert s.start_open && value_of(s.prompt_box) == typed
+}
+
+test "opening a pull request starts a review only when the setting says so" {
+    for want in ["off", "ask", "on"] {
+        let s = reviewed()
+        s.auto = want.clone()
+        open_event(mut s, "{\"type\": \"done\"}")?
+        assert s.start_open == (want == "ask") && reviewing(s) == (want == "on")
+    }
+}
+
+test "deleting a repository's prompt takes two clicks" {
+    let s = new_state()
+    s.scope = "o/r"
+    s.items = [Item { key: "prompt", section: "Agent", label: "Review prompt", about: "", value: "x", own: true, options: [] }]
+    press(mut s, Msg.Default { item: 0 })
+    assert s.changes.is_empty()
+    press(mut s, Msg.Default { item: 0 })
+    assert s.changes.len() == 1
+}

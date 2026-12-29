@@ -36,6 +36,10 @@ looks for `.claude/commands/review-pr.md` or `.claude/skills/review-pr/SKILL.md`
 repository, as last fetched, then in your home folder. It never uses the checked-out files, which may belong to a pull request. It works with every agent. The agent stays read-only, so it skips steps that run
 commands, start other agents or post comments. After you change the prompt, the next review looks at every file again.
 
+`{link}`, `{number}`, `{title}`, `{branch}` and `{base}` stand for the pull request being reviewed. "Start agent review" shows the
+prompt first, so it can be changed for one review or saved for the repository. "Start an agent review when a tab opens" does this
+by itself; it is off unless you turn it on.
+
 ## Keys
 
 Point at a line or a conversation and press C to comment or A to ask the agent. Cmd+Enter saves a comment, Enter asks, and Esc

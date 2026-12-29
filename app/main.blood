@@ -28,6 +28,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             sh.window_with(Win.Main, "breview", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: WINDOW_WIDTH, h: WINDOW_HEIGHT } }, theme: s.theme.window, motion: if s.still { .Reduced } else { .Full } })
             if working(s) && !s.still { sh.every("beat", std.time.millis(PULSE_EVERY), Msg.Beat) }
             if s.loading && !s.slow { sh.every("slow", std.time.millis(SLOW_AFTER), Msg.Slow) }
+            if s.prompt_dirty { sh.every("check", std.time.millis(CHECK_AFTER), Msg.CheckPrompt) }
             if s.confirm { sh.every("calm", std.time.millis(CALM_AFTER), Msg.Calm) }
             sh.on_change { info => Msg.Resized { w: info.w, h: info.h } }
         }, { _w, st, mut v => draw(st, mut v) }, update) {
@@ -104,7 +105,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 if !s.jobs[i].start { continue }
                 s.jobs[i].start = false
                 s.jobs[i].stop = false
-                let body = std.json.encode(OpenRequest { repo: s.jobs[i].repo.clone(), number: s.jobs[i].number })
+                let body = std.json.encode(ReviewRequest { repo: s.jobs[i].repo.clone(), number: s.jobs[i].number, prompt: s.jobs[i].prompt.clone(), save: s.jobs[i].save })
                 let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/review", body)?) } catch { std.sys.IoError { .. } => { s.jobs[i].status = OFFLINE; s.jobs[i].failed = true; s.jobs[i].running = false; .None } }
                 if move next is .Some(fd) { runs.push_linear((i, move fd)) }
             }

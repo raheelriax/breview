@@ -83,6 +83,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.row("scrim", ui.Box { w: .Fill, h: .Fill, style: scrim }) { mut v => v.on_click(Msg.TogglePanel) }
             v.row("over", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: SPACE_16, top: PANEL_TOP } }) { mut v => draw_panel(s, mut v) }
         }
+        if s.start_open && s.number > 0 { draw_start(s, mut v) }
         if s.drawer || s.menu != Menu.Closed {
             v.row("away", ui.Box { w: .Fill, h: .Fill, style: clear }) { mut v => v.on_click(Msg.CloseMenus) }
             v.key(.Escape, ui.Mods {}, Msg.CloseMenus)

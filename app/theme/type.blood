@@ -1,10 +1,15 @@
 namespace breview
 
-@derive(Copy, Eq) pub enum Type { PageTitle, Title, TitleQuiet, Section, Body, BodyItalic, BodyStrong, Small, SmallStrong, Caption, CaptionStrong, Code, CodeBlock }
+@derive(Copy, Eq) pub enum Type { PageTitle, Title, TitleQuiet, Section, Body, BodyItalic, BodyStrong, Small, SmallStrong, Caption, CaptionStrong, Code, CodeBlock, CodeStrong }
 
+const FACE_CODE_STRONG: u8 = 17
+const CODE_STRONG: str = "Menlo-Bold"
 const ITALIC_FACE: str = "HelveticaNeue-Italic"
 
-fn load_fonts(mut r: ui.app.Runner<Win, Msg>) needs { ui.WindowHost } { r.font(ui.FACE_USER, ITALIC_FACE) }
+fn load_fonts(mut r: ui.app.Runner<Win, Msg>) needs { ui.WindowHost } {
+    r.font(ui.FACE_USER, ITALIC_FACE)
+    r.font(FACE_CODE_STRONG, CODE_STRONG)
+}
 
 fn font_of(kind: Type) -> ui.Font {
     match kind {
@@ -20,6 +25,7 @@ fn font_of(kind: Type) -> ui.Font {
         Type.Caption => ui.Font.sized(11.0, ui.FACE_REGULAR),
         Type.CaptionStrong => ui.Font.sized(11.0, ui.FACE_SEMIBOLD),
         Type.Code => ui.Font.sized(12.0, ui.FACE_MONO),
+        Type.CodeStrong => ui.Font.sized(12.0, FACE_CODE_STRONG),
         Type.CodeBlock => ui.Font.sized(12.0, ui.FACE_MONO),
     }
 }

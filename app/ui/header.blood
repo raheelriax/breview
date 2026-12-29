@@ -12,7 +12,7 @@ fn agent_status(s: State) -> (str, str, u32) {
 
 fn review_label(s: State) -> str {
     if job_of(s, s.repo, s.number) is .Some(j) { return if s.jobs[j].failed { "Try again" } else { "Review again" } }
-    if s.mode == "post" { "Review and post" } else { "Start review" }
+    "Start agent review"
 }
 
 fn state_pill(mut v: ui.View<Msg>, t: Theme, p: Pr) {
@@ -25,6 +25,11 @@ fn state_pill(mut v: ui.View<Msg>, t: Theme, p: Pr) {
         if !open { icon(mut v, "i", shape, GLYPH_BADGE, tone) }
         v.text("l", label, ink)
     }
+}
+
+fn submit_label(s: State) -> str {
+    let n = draft_ids(s).len()
+    if n == 0 { "Submit review" } else { "Submit review · $n" }
 }
 
 fn draw_header(s: State, mut v: ui.View<Msg>) {
@@ -74,9 +79,8 @@ fn draw_header(s: State, mut v: ui.View<Msg>) {
             icon(mut v, "i", ICON_FOLD_OPEN, GLYPH_BADGE, t.muted)
         }
         button(mut v, t, "notes", if s.notes_on { "Hide notes" } else { "Show notes" }, Msg.ToggleNotes)
-        if reviewing(s) { button(mut v, t, "halt", "Stop review", Msg.StopReview) } else { agent_button(mut v, t, "agent-go", review_label(s), Msg.Review) }
-        let n = draft_ids(s).len()
-        let submit = if n == 0 { "Submit review" } else { "Submit review · $n" }
+        if reviewing(s) { labelled(mut v, "halt", ICON_STOP, "Stop review", false, t.text, second_look(t), Msg.StopReview) } else { labelled(mut v, "agent-go", ICON_AGENT, review_label(s), false, t.agent, if s.start_open { agent_look(t).with_bg(rgb(t.control_pressed)) } else { agent_look(t) }, Msg.Review) }
+        let submit = submit_label(s)
         if s.panel || !(s.picked is .None) { button(mut v, t, "submit", submit, Msg.TogglePanel) } else { primary(mut v, t, "submit", submit, Msg.TogglePanel) }
     }
 }

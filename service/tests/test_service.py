@@ -101,3 +101,21 @@ fake = app.repos["o/r"]
 app.store.replace_shared("o/r", [{**note, "id": "s1", "number": 1, "author": "bo", "text": "team finding", "created": 1}])
 finish("draft"); drafts_before = bodies(); assert drafts_before; finish("draft"); assert bodies() == drafts_before, "a teammate's finding must not enter my draft by itself"
 assert "written by bo's agent" in prompts.recall(next(a for a in app.store.annotations("o/r", 1, {"a.ts": "1"}, "h1", set()) if a["author"]))
+
+events.clear()
+app.prompt({"repo": "o/r", "number": 1, "text": None}, events.append)
+assert events[-1]["text"] == "" and not events[-1]["own"] and events[-1]["place"] == ""
+app.save_prompt("o/r", "Look at {link}")
+app.prompt({"repo": "o/r", "number": 1, "text": None}, events.append)
+assert events[-1]["own"] and events[-1]["first"] == "Look at https://github.com/o/r/pull/1"
+app.store.set_pref("prompt o/r#1", "Only tests")
+app.prompt({"repo": "o/r", "number": 1, "text": None}, events.append)
+assert events[-1]["text"] == "Only tests" and events[-1]["saved"] == "Look at {link}", "review again starts from the last prompt"
+app.prompt({"repo": "o/r", "number": 1, "text": "/nothing-here x"}, events.append)
+assert (events[-1]["command"], events[-1]["place"]) == ("nothing-here", "missing") and not events[-1]["fresh"]
+app.prompt({"repo": "", "number": 0, "text": "{number}"}, events.append)
+assert events[-1]["first"] == "123"
+
+auto = lambda state="OPEN", **set: app.auto_start({"name": "o/auto", "auto_review": "on", "after_review": "draft", **set}, {"number": 1, "state": state})
+assert (auto(), auto(auto_review="ask"), auto(auto_review="off"), auto("MERGED")) == ("on", "ask", "off", "off")
+assert auto(after_review="post") == "ask", "opening a tab must never post to GitHub"
