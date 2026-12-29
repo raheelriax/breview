@@ -18,7 +18,7 @@ fn draw_files(s: State, mut v: ui.View<Msg>) {
     let dim = v.style(words(.Body, t.muted))
     let count = v.style(words(.Caption, t.agent))
     let talk = v.style(words(.Caption, t.muted))
-    let row = v.style(ui.Style { radius: RADIUS, hover_bg: .Some(rgb(t.hover)), pressed_bg: .Some(rgb(t.row_pressed)) })
+    let row = v.style(row_look(t))
     let here = v.style(ui.Style { radius: RADIUS, bg: .Some(rgb(t.selected)) })
     let at = s.files_list.shown()
     let current = current_file(s)

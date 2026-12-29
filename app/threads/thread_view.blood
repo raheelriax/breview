@@ -90,8 +90,10 @@ fn entry_height(e: Entry, wide: u64) -> f32 {
     }
 }
 
-fn box_height(c: Composer) -> f32 { std.num.max(box_lines(c), 2).to_f32() * CARD_ROW + SPACE_8 * 2.0 }
-fn summary_height(c: Composer) -> f32 { std.num.max(box_lines(c), 3).to_f32() * CARD_ROW + SPACE_8 * 2.0 }
+fn box_height(c: Composer) -> f32 { grown(c, 2) }
+fn summary_height(c: Composer) -> f32 { grown(c, 3) }
+fn grown(c: Composer, least: u64) -> f32 { std.num.clamp(box_lines(c), least, box_most()).to_f32() * CARD_ROW + SPACE_8 * 2.0 }
+fn box_most() -> u64 { ((BOX_MOST - SPACE_8 * 2.0) / CARD_ROW).to_u64() }
 fn write_height(s: State) -> f32 { BOX_TABS + box_height(s.box) + BOX_FOOT + EDGE * 2.0 }
 
 fn talk_height(s: State, line: u64) -> f32 {
@@ -106,14 +108,15 @@ fn thread_height(s: State, line: u64) -> f32 {
     GAP * 2.0 + write_height(s) + (if said > 0.0 { said + EDGE * 2.0 + GAP } else { 0.0 })
 }
 
-fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow) {
+fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow, soft: bool) {
     let plain = v.style(words(.Body, t.text))
     let strong = v.style(words(.BodyStrong, t.text))
     let tint = v.style(fill(t.control).with_radius(RADIUS_SMALL))
     let link = v.style(words(.Body, t.accent))
     let mono = v.style(words(.CodeBlock, t.text))
-    let block = v.style(fill(t.control))
-    v.row(key, ui.Box { h: .Fixed { pt: CARD_ROW }, align: .Center, style: if r.block { block } else { ui.StyleId.none() }, pad: ui.Insets { left: if r.block { SPACE_10 } else { 0.0 } } }) { mut v =>
+    let base = if r.block { fill(t.control) } else { ui.Style.plain() }
+    let look = v.style(if soft { arriving(base, swap_motion()) } else { base })
+    v.row(key, ui.Box { h: .Fixed { pt: CARD_ROW }, align: .Center, style: look, pad: ui.Insets { left: if r.block { SPACE_10 } else { 0.0 } } }) { mut v =>
         for k in 0..r.spans.len() {
             let x = r.spans[k]
             if x.ink == Ink.Code && !r.block { chip(mut v, "$k", x.t, INLINE_CODE, SPACE_4, mono, tint) } else {
@@ -123,8 +126,9 @@ fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow) {
     }
 }
 
-fn said_rows(mut v: ui.View<Msg>, t: Theme, e: Entry, line: u64) {
-    for k in 0..e.rows.len() { md_row(mut v, t, "r$k", e.rows[k]) }
+fn said_rows(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
+    let t = s.theme
+    for k in 0..e.rows.len() { md_row(mut v, t, "r$k", e.rows[k], e.key == "live" || is_fresh(s, line)) }
     if e.hidden > 0 {
         let more = v.style(words(.Body, t.accent))
         v.row("more", ui.Box { h: .Fixed { pt: CARD_MORE }, align: .Center }) { mut v =>
@@ -146,7 +150,8 @@ fn draw_folded(mut v: ui.View<Msg>, t: Theme, e: Entry, line: u64) {
     }
 }
 
-fn draw_person(mut v: ui.View<Msg>, t: Theme, e: Entry, line: u64) {
+fn draw_person(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
+    let t = s.theme
     let name = v.style(words(.BodyStrong, t.text))
     let dim = v.style(words(.Small, t.muted))
     v.row("person", ui.Box { h: .Fill, gap: SPACE_8, pad: ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
@@ -156,7 +161,7 @@ fn draw_person(mut v: ui.View<Msg>, t: Theme, e: Entry, line: u64) {
                 v.text("who", e.who, name)
                 v.text_box("when", "commented on GitHub · ${e.when}${if e.tag.is_empty() { "" } else { " · " }}${e.tag}", .Fill, .Fixed { pt: LINE_BODY }, dim)
             }
-            said_rows(mut v, t, e, line)
+            said_rows(s, mut v, e, line)
         }
     }
 }
@@ -180,11 +185,12 @@ fn draw_note(s: State, mut v: ui.View<Msg>, e: Entry, line: u64, top: bool) {
             v.text_box("when", e.when, .Fill, .Fixed { pt: LINE_BODY }, dim)
             if e.at is .Some(i) && e.act is .Add { press_button(mut v, "add", "Add to review", true, agent_look(t), Msg.AddToReview { answer: i }) }
         }
-        said_rows(mut v, t, e, line)
+        said_rows(s, mut v, e, line)
     }
 }
 
-fn draw_pending(mut v: ui.View<Msg>, t: Theme, e: Entry, line: u64) {
+fn draw_pending(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
+    let t = s.theme
     let back = v.style(fill(t.pending_soft).with_border(EDGE, rgb(t.pending_border)).with_radius(RADIUS))
     let who = v.style(words(.BodyStrong, t.text))
     let tag = v.style(words(.BodyStrong, t.pending))
@@ -201,7 +207,7 @@ fn draw_pending(mut v: ui.View<Msg>, t: Theme, e: Entry, line: u64) {
                     danger(mut v, t, "remove", "Delete", Msg.RemoveDraft { answer: i })
                 }
             }
-            said_rows(mut v, t, e, line)
+            said_rows(s, mut v, e, line)
         }
     }
 }
@@ -230,9 +236,9 @@ fn draw_question(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
             if live && s.failed && composing(s, line) { labelled(mut v, "again", ICON_REFRESH, "Try again", true, t.muted, plain_look(t, t.muted), Msg.AskAgain { question: e.ask.clone() }) }
         }
         v.row("answer", ui.Box { h: .Fill }) { mut v =>
-            v.row("i", ui.Box { w: .Fixed { pt: ANSWER_INDENT }, h: .Fixed { pt: CARD_ROW }, align: .Center }) { mut v => icon(mut v, "i", ICON_AGENT, GLYPH, t.agent) }
+            v.row("i", ui.Box { w: .Fixed { pt: ANSWER_INDENT }, h: .Fixed { pt: CARD_ROW }, align: .Center }) { mut v => agent_icon(mut v, s, "i", ICON_AGENT, GLYPH, t.agent, live && s.busy) }
             v.col("said", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-                said_rows(mut v, t, e, line)
+                said_rows(s, mut v, e, line)
                 if live {
                     v.row("now", ui.Box { h: .Fixed { pt: CARD_ROW }, gap: SPACE_4, align: .Center }) { mut v =>
                         if s.failed { icon(mut v, "i", ICON_WARNING, GLYPH, t.danger) }
@@ -250,9 +256,9 @@ fn draw_entry(s: State, mut v: ui.View<Msg>, e: Entry, line: u64, top: bool) {
     v.col(e.key, ui.Box { h: .Fixed { pt: entry_height(e, card_columns(s)) } }) { mut v =>
         match e.look {
             Look.Folded => draw_folded(mut v, t, e, line),
-            Look.Person => draw_person(mut v, t, e, line),
+            Look.Person => draw_person(s, mut v, e, line),
             Look.Agent => draw_note(s, mut v, e, line, top),
-            Look.Pending => draw_pending(mut v, t, e, line),
+            Look.Pending => draw_pending(s, mut v, e, line),
             Look.Question => draw_question(s, mut v, e, line),
         }
         v.row("rule", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
@@ -280,8 +286,8 @@ fn draw_thread(s: State, mut v: ui.View<Msg>, line: u64) {
                 for k in 0..said.len() { draw_entry(s, mut v, said[k], line, k == 0) }
                 if !writing {
                     v.row("foot", ui.Box { h: .Fixed { pt: CARD_FOOT }, gap: SPACE_8, align: .Center, style: low, pad: ui.Insets { left: SPACE_8 } }) { mut v =>
-                        plain(mut v, t, "comment", "Comment", Msg.Reply { line: line, to: .Write })
-                        labelled(mut v, "ask", ICON_AGENT, "Ask agent", true, t.agent, plain_look(t, t.agent), Msg.Reply { line: line, to: .Ask })
+                        plain(mut v, t, "comment", "Comment  C", Msg.Reply { line: line, to: .Write })
+                        labelled(mut v, "ask", ICON_AGENT, "Ask agent  A", true, t.agent, plain_look(t, t.agent), Msg.Reply { line: line, to: .Ask })
                     }
                 }
             }

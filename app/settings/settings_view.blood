@@ -10,8 +10,11 @@ fn draw_switch(s: State, mut v: ui.View<Msg>, i: u64) {
     let base = fill(if on { t.accent_fill } else { t.control }).with_border(EDGE, rgb(if on { t.accent_fill } else { t.muted })).with_radius(RADIUS_PILL)
     let rail = v.style(if on { base } else { base.with_hover_border(rgb(t.text)) })
     let knob = v.style(fill(if on { t.on_fill } else { t.muted }).with_radius(KNOB / 2.0))
-    v.row("switch", ui.Box { w: .Fixed { pt: SWITCH_WIDTH }, h: .Fixed { pt: SWITCH }, align: .Center, justify: if on { .End } else { .Start }, style: rail, pad: ui.Insets { left: SPACE_2, right: SPACE_2 } }) { mut v =>
+    let slid = v.spring("knob$i", if on { 1.0 } else { 0.0 }, knob_motion())
+    v.row("switch", ui.Box { w: .Fixed { pt: SWITCH_WIDTH }, h: .Fixed { pt: SWITCH }, align: .Center, style: rail, pad: ui.Insets { left: SPACE_2 + slid * (SWITCH_WIDTH - KNOB - SPACE_4) } }) { mut v =>
         v.on_click(Msg.Set { item: i, value: if on { "off" } else { "on" } })
+        v.describe_switch(on)
+        v.describe_label(s.items[i].label)
         v.row("knob", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB }, style: knob }) { _v => }
     }
 }
@@ -42,12 +45,12 @@ fn scope_row(s: State, mut v: ui.View<Msg>, key: str, label: str, repo: str) {
     let t = s.theme
     let on = s.scope == repo
     let ink = v.style(words(.Body, t.text))
-    let st = v.style((if on { fill(t.selected) } else { ui.Style.plain().with_hover_bg(rgb(t.hover)).with_pressed_bg(rgb(t.row_pressed)) }).with_radius(RADIUS))
+    let st = v.style((if on { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS))
     v.row(key, ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: st, pad: ui.Insets { left: SPACE_10, right: SPACE_4 } }) { mut v =>
         v.on_click(Msg.Scope { repo: repo.clone() })
         v.text_box("n", label, .Fill, .Fixed { pt: LINE_BODY }, ink)
         if !repo.is_empty() {
-            if s.dropping == repo { danger(mut v, t, "sure", "Remove?", Msg.RemoveRepo { repo: repo.clone() }) } else { icon_button(mut v, t, "drop", ICON_TRASH, Msg.RemoveRepo { repo: repo.clone() }) }
+            if s.dropping == repo { danger(mut v, t, "sure", "Remove?", Msg.RemoveRepo { repo: repo.clone() }) } else { icon_button(mut v, t, "drop", ICON_TRASH, "Remove from breview", Msg.RemoveRepo { repo: repo.clone() }) }
         }
     }
 }

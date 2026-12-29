@@ -12,7 +12,7 @@ fn icon(mut v: ui.View<Msg>, key: str, name: str, size: f32, hex: u32) {
 }
 
 fn button_style(t: Theme, kind: Type, ink: u32) -> ui.Style {
-    words(kind, ink).with_hover_bg(rgb(t.control_hover)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS)
+    moving(words(kind, ink).with_hover_bg(rgb(t.control_hover)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS), hover_motion())
 }
 
 fn press_button(mut v: ui.View<Msg>, key: str, label: str, small: bool, look: ui.Style, move msg: Msg) {
@@ -21,7 +21,7 @@ fn press_button(mut v: ui.View<Msg>, key: str, label: str, small: bool, look: ui
 }
 
 fn primary_look(t: Theme) -> ui.Style {
-    words(.BodyStrong, t.on_fill).with_bg(rgb(t.success_fill)).with_hover_bg(rgb(t.success_fill_hover)).with_pressed_bg(rgb(t.success_fill_pressed)).with_radius(RADIUS)
+    moving(words(.BodyStrong, t.on_fill).with_bg(rgb(t.success_fill)).with_hover_bg(rgb(t.success_fill_hover)).with_pressed_bg(rgb(t.success_fill_pressed)).with_radius(RADIUS), hover_motion())
 }
 fn second_look(t: Theme) -> ui.Style { button_style(t, .Body, t.text).with_bg(rgb(t.control)) }
 fn agent_look(t: Theme) -> ui.Style { button_style(t, .Body, t.text).with_bg(rgb(t.agent_control)) }
@@ -38,13 +38,21 @@ fn quiet(mut v: ui.View<Msg>, t: Theme, key: str, label: str, on: bool, move msg
     press_button(mut v, key, label, true, if on { look.with_bg(rgb(t.control)) } else { look }, move msg)
 }
 
-fn icon_button(mut v: ui.View<Msg>, t: Theme, key: str, name: str, move msg: Msg) {
-    let st = v.style(ui.Style.plain().with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS))
-    v.row(key, ui.Box { w: .Fixed { pt: ICON_WIDTH }, h: .Fixed { pt: CONTROL_SMALL }, align: .Center, justify: .Center, style: st }) { mut v =>
-        v.on_click(move msg)
-        icon(mut v, "i", name, GLYPH_LARGE, t.muted)
+fn row_look(t: Theme) -> ui.Style { moving(ui.Style.plain().with_hover_bg(rgb(t.hover)).with_pressed_bg(rgb(t.row_pressed)).with_radius(RADIUS), hover_motion()) }
+
+fn small_button(mut v: ui.View<Msg>, t: Theme, key: str, name: str, label: str, wide: f32, high: f32, glyph: f32, left: bool, move msg: Msg) {
+    let st = v.style(moving(ui.Style.plain().with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)).with_radius(if high < CONTROL_SMALL { RADIUS_SMALL } else { RADIUS }), hover_motion()))
+    v.stack(key, ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: high } }) { mut v =>
+        v.row("b", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: st }) { mut v =>
+            v.on_click(move msg)
+            v.describe_label(label)
+            icon(mut v, "i", name, glyph, t.muted)
+        }
+        tip(mut v, t, label, wide, high, left)
     }
 }
+
+fn icon_button(mut v: ui.View<Msg>, t: Theme, key: str, name: str, label: str, move msg: Msg) { small_button(mut v, t, key, name, label, ICON_WIDTH, CONTROL_SMALL, GLYPH_LARGE, false, move msg) }
 
 fn check_box(mut v: ui.View<Msg>, t: Theme, on: bool) {
     let st = v.style((if on { fill(t.accent_fill) } else { ui.Style.plain().with_border(EDGE, rgb(t.muted)).with_hover_border(rgb(t.text)) }).with_radius(RADIUS_SMALL))
@@ -88,7 +96,7 @@ fn labelled(mut v: ui.View<Msg>, key: str, name: str, label: str, small: bool, m
 fn segment(mut v: ui.View<Msg>, t: Theme, key: str, name: str, label: str, on: bool, tall: f32, move msg: Msg) {
     let hue = if !on { t.muted } else if name.is_empty() { t.text } else { t.agent }
     let ink = v.style(words(if on { Type.BodyStrong } else { Type.Body }, hue))
-    let st = v.style((if on { fill(t.canvas) } else { ui.Style.plain().with_hover_bg(rgb(t.control_hover)).with_pressed_bg(rgb(t.row_pressed)) }).with_radius(RADIUS_SMALL))
+    let st = v.style((if on { fill(t.canvas) } else { moving(ui.Style.plain().with_hover_bg(rgb(t.control_hover)).with_pressed_bg(rgb(t.row_pressed)), hover_motion()) }).with_radius(RADIUS_SMALL))
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: tall }, gap: SPACE_6, align: .Center, style: st, pad: ui.Insets { left: SPACE_10, right: SPACE_10 } }) { mut v =>
         v.on_click(move msg)
         if !name.is_empty() { icon(mut v, "i", name, GLYPH_BADGE, hue) }

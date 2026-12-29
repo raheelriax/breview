@@ -69,6 +69,8 @@ fn select(mut s: State, i: u64) {
     s.pr_status = "Fetching changes"
     s.want_open = true
     s.loading = true
+    s.slow = false
+    s.fresh = .None
     fit(mut s)
 }
 
@@ -95,6 +97,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             Pane.Prs => { let _ = s.nav_list.scroll_by(dy) },
             Pane.Files => { let _ = s.files_list.scroll_by(dy) },
             Pane.Diff => {
+                s.fresh = .None
                 let _ = s.diff_list.scroll_by(dy)
                 let moved = s.shift.to_f64() + dx.to_f64() / WHEEL_CELL
                 s.shift = std.num.clamp(moved, 0.0, SHIFT_MAX).to_u64()
@@ -106,8 +109,13 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.CloseTab { at } => close_tab(mut s, at),
         Msg.StepTab { by } => step_tab(mut s, by),
         Msg.GoTo { file } => { let row = s.files[file].row; if row < s.slot_of.len() { let _ = s.diff_list.scroll_to(s.tops[s.slot_of[row]]) } },
-        Msg.Fold { file } => { s.folded[file] = !s.folded[file]; weave(mut s) },
-        Msg.Expand { line } => { if !s.opened.contains(line) { s.opened.push(line) }; weave(mut s) },
+        Msg.Fold { file } => {
+            s.folded[file] = !s.folded[file]
+            let end = if file + 1 < s.files.len() { s.files[file + 1].row } else { s.lines.len() }
+            s.fresh = if s.folded[file] { .None } else { .Some((s.files[file].row + 1, end)) }
+            weave(mut s)
+        },
+        Msg.Expand { line } => { if !s.opened.contains(line) { s.opened.push(line) }; s.fresh = .Some((line, line)); weave(mut s) },
         Msg.Viewed { file } => {
             s.files[file].viewed = !s.files[file].viewed
             s.folded[file] = s.files[file].viewed && s.folds
@@ -210,6 +218,9 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             if s.menu == Menu.Named { cmds.focus(ui.key("root").child("menu").child("box").child("name")) }
         },
         Msg.Stay => {},
+        Msg.Beat => s.beat = !s.beat,
+        Msg.Slow => s.slow = true,
+        Msg.Calm => s.confirm = false,
         Msg.CloseMenus => { s.menu = .Closed; s.drawer = false },
         Msg.ToggleList => {
             s.menu = .Closed

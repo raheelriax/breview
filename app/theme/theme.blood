@@ -4,6 +4,7 @@ namespace breview
 
 // Every colour in the app, named by its use. A theme is one function returning this, listed in themes.blood.
 @derive(Copy) pub struct Theme {
+    window: ui.tokens.Theme
     canvas: u32, sunken: u32, surface: u32
     control: u32, control_hover: u32, control_pressed: u32
     hover: u32, selected: u32, row_pressed: u32

@@ -17,6 +17,9 @@ pub enum Msg {
     OpenMenu { menu: Menu }
     CloseMenus
     Stay
+    Beat
+    Slow
+    Calm
     ToggleList
     ToggleTree
     FoldGroup { label: str }

@@ -41,7 +41,7 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 | `app/threads` | Questions, notes, comments and the comment box |
 | `app/review` | Running agent reviews, the draft and the submit window |
 | `app/settings` | The settings screen and the setup guide |
-| `app/theme` | Colours, text styles, sizes and icon names |
+| `app/theme` | Colours, text styles, sizes, icon names and animation timings |
 | `app/ui` | The window, its layout and menus, the header and shared widgets |
 | `service/api` | The HTTP server, and one file per group of requests |
 | `service/agents` | Running each agent, what it may read, prompts, checkouts and reviews |
@@ -56,7 +56,7 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 
 ## Themes
 
-Views never contain a colour, size, font or icon name. They use the names in `app/theme`:
+Views never contain a colour, size, font, icon name or animation timing. They use the names in `app/theme`:
 
 | File | What it holds |
 |---|---|

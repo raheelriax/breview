@@ -39,14 +39,14 @@ fn draw_tabs(s: State, mut v: ui.View<Msg>) {
     let bar = v.style(fill(t.sunken))
     let on = v.style(top_round(t.canvas))
     let off = v.style(top_round(t.sunken).with_hover_bg(rgb(t.hover)).with_pressed_bg(rgb(t.row_pressed)))
-    let close = v.style(ui.Style.plain().with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS_SMALL))
     let bright = v.style(words(.Body, t.text))
     let fresh = v.style(words(.BodyStrong, t.text))
     let dim = v.style(words(.Body, t.muted))
     let (room, first, end) = tab_room(s)
+    let wide = v.spring("tab-room", room, tab_motion())
     v.row("tabs", ui.Box { w: .Fill, h: .Fixed { pt: TABS }, gap: SPACE_2, align: .End, style: bar, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
         if !list_shown(s) {
-            v.row("lead", ui.Box { w: .Fixed { pt: CONTROLS_ROOM + ICON_WIDTH + SPACE_4 }, h: .Fill, justify: .End, align: .Center }) { mut v => icon_button(mut v, t, "show", ICON_SIDE, Msg.ToggleList) }
+            v.row("lead", ui.Box { w: .Fixed { pt: CONTROLS_ROOM + ICON_WIDTH + SPACE_4 }, h: .Fill, justify: .End, align: .Center }) { mut v => icon_button(mut v, t, "show", ICON_SIDE, "Show the list", Msg.ToggleList) }
         }
         for i in first..end {
             let m = s.marks[i]
@@ -55,16 +55,13 @@ fn draw_tabs(s: State, mut v: ui.View<Msg>) {
             let over = v.hover_within(tab_id(i))
             let closes = room >= TAB_FULL || here || over
             let words_in = if here { bright } else if shape == ICON_DONE { fresh } else if over { bright } else { dim }
-            v.row("tab$i", ui.Box { w: .Fixed { pt: room }, h: .Fixed { pt: TAB }, gap: SPACE_6, align: .Center, style: if here { on } else { off }, pad: ui.Insets { left: SPACE_8, right: SPACE_4 } }) { mut v =>
+            v.row("tab$i", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: TAB }, gap: SPACE_6, align: .Center, style: if here { on } else { off }, pad: ui.Insets { left: SPACE_8, right: SPACE_4 } }) { mut v =>
                 v.on_click(Msg.OpenTab { at: i })
-                icon(mut v, "i", shape, GLYPH, ink)
+                agent_icon(mut v, s, "i", shape, GLYPH, ink, shape == ICON_AGENT)
                 v.text("n", "#${m.number}", words_in)
                 v.text_box("t", if room < TAB_FULL && closes { "" } else { m.title.clone() }, .Fill, .Fixed { pt: LINE_BODY }, words_in)
                 if closes {
-                    v.row("x", ui.Box { w: .Fixed { pt: TAB_CLOSE }, h: .Fixed { pt: TAB_CLOSE }, align: .Center, justify: .Center, style: close }) { mut v =>
-                        v.on_click(Msg.CloseTab { at: i })
-                        icon(mut v, "i", ICON_CLOSE, GLYPH_BADGE, t.muted)
-                    }
+                    small_button(mut v, t, "x", ICON_CLOSE, "Close tab", TAB_CLOSE, TAB_CLOSE, GLYPH_BADGE, false, Msg.CloseTab { at: i })
                 }
             }
         }

@@ -24,7 +24,7 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
     let title = v.style(words(.BodyStrong, t.text))
     let open = v.style(words(.Body, t.text))
     let seen = v.style(words(.Body, t.muted))
-    let plain = v.style(ui.Style.plain().with_hover_bg(rgb(t.hover)).with_pressed_bg(rgb(t.row_pressed)).with_radius(RADIUS))
+    let plain = v.style(row_look(t))
     let picked = v.style(fill(t.selected).with_radius(RADIUS))
     let at = s.nav_list.shown()
     v.list("prs", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
@@ -53,7 +53,7 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
                             v.text_box("t", p.title, .Fill, .Fixed { pt: LINE_BODY }, if on { open } else if p.session != "seen" { title } else { seen })
                             v.row("m", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>
                                 v.text_box("n", "#${p.number} · ${p.author}", .Fill, .Fixed { pt: LINE }, sub)
-                                if !mark.is_empty() { icon(mut v, "k", sign, GLYPH_BADGE, ink); v.text("b", mark, note) }
+                                if !mark.is_empty() { agent_icon(mut v, s, "k", sign, GLYPH_BADGE, ink, sign == ICON_AGENT); v.text("b", mark, note) }
                             }
                         }
                     }

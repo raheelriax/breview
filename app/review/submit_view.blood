@@ -7,6 +7,7 @@ fn choice(mut v: ui.View<Msg>, s: State, key: str, label: str, about: str) {
     let dim = v.style(words(.Small, t.muted))
     v.row(key, ui.Box { h: .Fixed { pt: LINE_BODY * 2.0 }, gap: SPACE_8 }) { mut v =>
         v.on_click(Msg.Verdict { to: key.clone() })
+        v.describe_radio(on)
         v.col("at", ui.Box { w: .Hug, pad: ui.Insets { top: SPACE_2 } }) { mut v => radio(mut v, t, on, t.surface) }
         v.col("b", ui.Box { w: .Fill }) { mut v =>
             v.text_box("n", label, .Fill, .Fixed { pt: LINE_BODY }, name)
@@ -37,7 +38,7 @@ fn draw_draft(mut v: ui.View<Msg>, t: Theme, a: Answer, i: u64) {
 
 fn draw_panel(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
-    let card = v.style(floating(t))
+    let card = v.style(ui.Style { enter_dy: 0.0 - SPACE_8, ..passing(floating(t), panel_motion()) })
     let title = v.style(words(.Title, t.text))
     let strong = v.style(words(.BodyStrong, t.text))
     let body = v.style(words(.Body, t.text))
@@ -53,7 +54,7 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
         v.on_click(Msg.Stay)
         v.row("head", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, align: .Center }) { mut v =>
             v.text_box("t", "Submit review", .Fill, .Fixed { pt: LINE_TITLE }, title)
-            icon_button(mut v, t, "x", ICON_CLOSE, Msg.TogglePanel)
+            small_button(mut v, t, "x", ICON_CLOSE, "Close", ICON_WIDTH, CONTROL_SMALL, GLYPH_LARGE, true, Msg.TogglePanel)
         }
         draw_box(s, mut v, s.summary, .Summary, "Summary (optional)")
         v.col("verdicts", ui.Box { gap: SPACE_4 }) { mut v =>
@@ -76,8 +77,11 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
         v.row("foot", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_8, align: .Center, justify: .End }) { mut v =>
             press_button(mut v, "cancel", "Cancel", false, plain_look(t, t.muted), Msg.TogglePanel)
             if s.sending { idle_button(mut v, t, "posting", "Posting…", .Fixed { pt: PANEL_SUBMIT }) } else {
-                let look = v.style(ui.Style { text_align: .Some(.Center), ..primary_look(t) })
-                v.button_box("submit", if s.confirm { "Post to GitHub now?" } else { "Submit review" }, .Fixed { pt: PANEL_SUBMIT }, .Fixed { pt: CONTROL }, look, Msg.Submit)
+                let ink = v.style(arriving(words(.BodyStrong, t.on_fill), swap_motion()))
+                v.row("submit", ui.Box { w: .Fixed { pt: PANEL_SUBMIT }, h: .Fixed { pt: CONTROL }, align: .Center, justify: .Center, style: v.style(primary_look(t)) }) { mut v =>
+                    v.on_click(Msg.Submit)
+                    if s.confirm { v.text("sure", "Post to GitHub now?", ink) } else { v.text("l", "Submit review", ink) }
+                }
             }
         }
     }

@@ -15,11 +15,8 @@ fn draw_file_head(s: State, mut v: ui.View<Msg>, slot: u64, line: u64) {
     let dim = v.style(words(.Small, t.muted))
     let back = v.style(fill(t.canvas))
     v.row_ix(slot, ui.Box { h: .Fixed { pt: FILE_HEAD }, style: back, pad: ui.Insets { right: SPACE_8, top: FILE_GAP } }) { mut v =>
-        v.row("head", ui.Box { h: .Fill, gap: SPACE_8, align: .Center, style: head, pad: ui.Insets { left: SPACE_12, right: SPACE_12 } }) { mut v =>
-            v.row("fold", ui.Box { w: .Hug, h: .Fill, align: .Center }) { mut v =>
-                v.on_click(Msg.Fold { file: f })
-                icon(mut v, "i", if shut { ICON_FOLD_SHUT } else { ICON_FOLD_OPEN }, GLYPH_BADGE, t.muted)
-            }
+        v.row("head", ui.Box { h: .Fill, gap: SPACE_8, align: .Center, style: head, pad: ui.Insets { left: SPACE_8, right: SPACE_12 } }) { mut v =>
+            small_button(mut v, t, "fold", if shut { ICON_FOLD_SHUT } else { ICON_FOLD_OPEN }, if shut { "Unfold the file" } else { "Fold the file" }, TAB_CLOSE, TAB_CLOSE, GLYPH_BADGE, false, Msg.Fold { file: f })
             v.row("name", ui.Box { h: .Fill, align: .Center }) { mut v =>
                 v.on_click(Msg.Pick { row: line, extend: false })
                 v.text_box("p", if file.old.is_empty() || file.old == file.path { file.path.clone() } else { "${file.old} → ${file.path}" }, .Fill, .Fixed { pt: LINE }, path)
@@ -42,6 +39,14 @@ fn line_mark(s: State, line: u64) -> str {
     if own { ICON_COMMENT } else { "" }
 }
 
+// C comments on the line or conversation under the pointer, A asks the agent about it.
+fn hover_keys(s: State, mut v: ui.View<Msg>, slot: u64) {
+    let (line, id) = match s.slots[slot] { Slot.Code { line } => (line, v.scope_id().index(slot)), Slot.Thread { line } => (line, v.scope_id().child("t$line")) }
+    if !v.hover_within(id) || !(is_code(s.lines[line].kind) || s.lines[line].kind == Kind.File) { return }
+    v.key(.Char { ch: 'c' }, ui.Mods {}, Msg.Reply { line: line, to: .Write })
+    v.key(.Char { ch: 'a' }, ui.Mods {}, Msg.Reply { line: line, to: .Ask })
+}
+
 fn draw_diff(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let inks: Vec<ui.StyleId> = []
@@ -52,10 +57,13 @@ fn draw_diff(s: State, mut v: ui.View<Msg>) {
     for c in [t.canvas, t.add_bg, t.del_bg, t.section_bg] { bg.push(v.style(fill(c))) }
     let plus = v.style(fill(t.accent_fill).with_radius(RADIUS_SMALL).with_opacity(0.0).with_hover_opacity(1.0).with_inherit_hover(true))
     let range = v.style(fill(t.accent))
+    let soft = v.style(arriving(fill(t.canvas), panel_motion()))
+    let keys = !s.panel && !s.drawer && s.menu == Menu.Closed
     let at = s.diff_list.shown()
     v.list("lines", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
         for slot in at.first..at.end {
             let i: u64 = 0
+            if keys { hover_keys(s, mut v, slot) }
             match s.slots[slot] {
                 Slot.Code { line } => { i = line },
                 Slot.Thread { line } => { draw_thread(s, mut v, line); continue },
@@ -63,7 +71,7 @@ fn draw_diff(s: State, mut v: ui.View<Msg>) {
             let l = s.lines[i]
             if l.kind == Kind.File { draw_file_head(s, mut v, slot, i); continue }
             if !is_code(l.kind) {
-                v.row_ix(slot, ui.Box { h: .Fixed { pt: HUNK_ROW }, align: .Center, style: bg[0], pad: ui.Insets { right: SPACE_8 } }) { mut v =>
+                v.row_ix(slot, ui.Box { h: .Fixed { pt: HUNK_ROW }, align: .Center, style: if is_fresh(s, i) { soft } else { bg[0] }, pad: ui.Insets { right: SPACE_8 } }) { mut v =>
                     v.row("band", ui.Box { w: .Fill, h: .Fill, align: .Center, style: if l.kind == Kind.Hunk { bg[3] } else { bg[0] }, pad: ui.Insets { left: NUMBERS } }) { mut v =>
                         v.text_box("t", l.pieces[0].text, .Fill, .Fixed { pt: LINE }, hunk)
                     }
@@ -73,7 +81,7 @@ fn draw_diff(s: State, mut v: ui.View<Msg>) {
             let chosen = if s.picked is .Some(held) { i >= held.0 && i <= held.1 } else { false }
             let tone: u64 = match l.kind { Kind.Add => 1, Kind.Del => 2, _ => 0 }
             let mark = line_mark(s, i)
-            v.row_ix(slot, ui.Box { h: .Fixed { pt: DIFF_ROW }, align: .Center, style: bg[0], pad: ui.Insets { right: SPACE_8 } }) { mut v =>
+            v.row_ix(slot, ui.Box { h: .Fixed { pt: DIFF_ROW }, align: .Center, style: if is_fresh(s, i) { soft } else { bg[0] }, pad: ui.Insets { right: SPACE_8 } }) { mut v =>
               v.row("band", ui.Box { w: .Fill, h: .Fill, align: .Center, style: bg[tone] }) { mut v =>
                 v.row("mark", ui.Box { w: .Fixed { pt: MARK }, h: .Fill, align: .Center, justify: .Center, style: if mark.is_empty() { plus } else { bg[tone] } }) { mut v =>
                     if mark.is_empty() { icon(mut v, "i", ICON_ADD, GLYPH_BADGE, t.on_fill) } else { icon(mut v, "i", mark, GLYPH_MARK, if mark == ICON_AGENT { t.agent } else { t.muted }) }

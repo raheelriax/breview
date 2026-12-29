@@ -2,6 +2,7 @@ namespace breview
 
 pub fn light() -> Theme {
     Theme {
+        window: .Light,
         canvas: 0xffffff, sunken: 0xeef1f4, surface: 0xf6f8fa,
         control: 0xe9ecf0, control_hover: 0xdfe3e8, control_pressed: 0xd3d9df,
         hover: 0xe6eaee, selected: 0xdbe7f8, row_pressed: 0xd3d9df,

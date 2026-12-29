@@ -7,6 +7,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         let port = std.num.parse_u64(auth[0])?.to_u16()
         let s = new_state()
         if auth.len() > 2 { s.theme = theme_named(auth[2]) }
+        s.still = auth.len() > 3 && auth[3] == "still"
         guide(mut s, "start", "", 0)
         if std.os.args().len() > 1 { s.start = std.os.args()[1].clone() }
         let list_conn: Option<std.os.Fd> = .None
@@ -21,8 +22,11 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         defer { if move change_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
         let r = ui.app.Runner.open<Win, Msg>()
         defer r.close()
-        while r.next(mut s, { _s, mut sh =>
-            sh.window(Win.Main, "breview", WINDOW_WIDTH, WINDOW_HEIGHT)
+        while r.next(mut s, { s, mut sh =>
+            sh.window_with(Win.Main, "breview", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: WINDOW_WIDTH, h: WINDOW_HEIGHT } }, theme: s.theme.window, motion: if s.still { .Reduced } else { .Full } })
+            if working(s) && !s.still { sh.every("beat", std.time.millis(PULSE_EVERY), Msg.Beat) }
+            if s.loading && !s.slow { sh.every("slow", std.time.millis(SLOW_AFTER), Msg.Slow) }
+            if s.confirm { sh.every("calm", std.time.millis(CALM_AFTER), Msg.Calm) }
             sh.on_change { info => Msg.Resized { w: info.w, h: info.h } }
         }, { _w, st, mut v => draw(st, mut v) }, update) {
             if s.want_list {

@@ -8,9 +8,9 @@ fn draw_side(s: State, mut v: ui.View<Msg>, over: bool) {
         v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Prs, move e) }
         v.row("top", ui.Box { h: .Fixed { pt: LIST_BAR }, gap: SPACE_4, align: .Center, pad: ui.Insets { left: CONTROLS_ROOM } }) { mut v =>
             v.text_box("status", if s.list_status.ends_with("pull requests") { "" } else { s.list_status.clone() }, .Fill, .Fixed { pt: LINE }, dim)
-            icon_button(mut v, t, "hide", ICON_SIDE, Msg.ToggleList)
-            icon_button(mut v, t, "refresh", ICON_REFRESH, Msg.Refresh)
-            icon_button(mut v, t, "settings", ICON_SETTINGS, Msg.Settings)
+            icon_button(mut v, t, "hide", ICON_SIDE, "Hide the list", Msg.ToggleList)
+            icon_button(mut v, t, "refresh", ICON_REFRESH, "Refresh", Msg.Refresh)
+            icon_button(mut v, t, "settings", ICON_SETTINGS, "Settings", Msg.Settings)
         }
         draw_grouping(s, mut v)
         v.col("body", ui.Box { h: .Fill }) { mut v =>
@@ -22,6 +22,7 @@ fn draw_side(s: State, mut v: ui.View<Msg>, over: bool) {
 fn draw_waiting(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     if !s.loading { empty_state(mut v, t, ICON_NO_PR, s.pr_status, ""); return }
+    if !s.slow { return }
     let head = v.style(top_round(t.surface))
     let bar = v.style(fill(t.control).with_radius(RADIUS_SMALL))
     v.col("waiting", ui.Box { h: .Fill, gap: SPACE_10, pad: ui.Insets { top: FILE_GAP, right: SPACE_8 } }) { mut v =>
@@ -45,8 +46,9 @@ fn draw_main(s: State, mut v: ui.View<Msg>) {
         if s.number == 0 { empty_state(mut v, t, ICON_NO_PR, "No pull request open", s.pr_status); return }
         draw_header(s, mut v)
         v.row("split", ui.Box { h: .Fill }) { mut v =>
-            if !s.hide_tree {
-                v.col("files", ui.Box { w: .Fixed { pt: tree_width(s) }, h: .Fill, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v => draw_files(s, mut v) }
+            let tree = v.spring("tree", tree_width(s), column_motion())
+            if tree > EDGE {
+                v.col("files", ui.Box { w: .Fixed { pt: tree }, h: .Fill, style: v.style(ui.Style { clip_children: tree != tree_width(s), ..ui.Style.plain() }), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v => draw_files(s, mut v) }
                 v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Files, move e) }
             }
             v.col("diff", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: if s.hide_tree { SPACE_8 } else { 0.0 } } }) { mut v => if s.lines.is_empty() { draw_waiting(s, mut v) } else { draw_diff(s, mut v) } }
@@ -59,7 +61,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let back = v.style(fill(t.canvas))
     let clear = v.style(ui.Style.plain().with_bg(ui.Color.clear()))
-    let scrim = v.style(ui.Style.plain().with_bg(ui.Color.from_rgb(t.scrim.hex, t.scrim.alpha)))
+    let scrim = v.style(passing(ui.Style.plain().with_bg(ui.Color.from_rgb(t.scrim.hex, t.scrim.alpha)), panel_motion()))
+    let slides = v.style(arriving(ui.Style.plain(), menu_motion()))
     v.stack("root", ui.Box { w: .Fill, h: .Fill, style: back }) { mut v =>
         v.row("frame", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             tab_keys(s, mut v)
@@ -67,7 +70,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                 v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v => if s.guiding { draw_guide(s, mut v) } else { draw_settings(s, mut v) } }
                 return
             }
-            if list_shown(s) { draw_side(s, mut v, false) }
+            let side = v.spring("list", side_width(s), column_motion())
+            if side > EDGE { v.row("list", ui.Box { w: .Fixed { pt: side }, h: .Fill, justify: .End, style: v.style(ui.Style { clip_children: side != side_width(s), ..fill(t.sunken) }) }) { mut v => draw_side(s, mut v, false) } }
             draw_main(s, mut v)
         }
         if s.guiding || s.settings { return }
@@ -79,7 +83,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.row("away", ui.Box { w: .Fill, h: .Fill, style: clear }) { mut v => v.on_click(Msg.CloseMenus) }
             v.key(.Escape, ui.Mods {}, Msg.CloseMenus)
         }
-        if s.drawer { v.row("drawer", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill }) { mut v => v.on_click(Msg.Stay); draw_side(s, mut v, true) } }
+        if s.drawer { v.row("drawer", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill, style: slides }) { mut v => v.on_click(Msg.Stay); draw_side(s, mut v, true) } }
         if s.menu == Menu.Grouping { draw_group_menu(s, mut v) }
         if s.menu == Menu.Named { draw_name_menu(s, mut v) }
     }

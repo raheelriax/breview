@@ -33,7 +33,7 @@ fn draw_step(s: State, mut v: ui.View<Msg>, i: u64) {
                     v.row("gap", ui.Box { h: .Fixed { pt: SPACE_6 } }) { _v => }
                     v.row("do", ui.Box { h: .Fixed { pt: COMMAND }, align: .Center, style: frame_look, pad: ui.Insets { left: SPACE_10, right: SPACE_4 } }) { mut v =>
                         v.text_box("c", x.command, .Fill, .Fixed { pt: LINE_BODY }, code)
-                        icon_button(mut v, t, "copy", if s.copied == i + 1 { ICON_CHECK } else { ICON_COPY }, Msg.CopyStep { step: i })
+                        icon_button(mut v, t, "copy", if s.copied == i + 1 { ICON_CHECK } else { ICON_COPY }, if s.copied == i + 1 { "Copied" } else { "Copy the command" }, Msg.CopyStep { step: i })
                     }
                 }
                 if !x.link.is_empty() {

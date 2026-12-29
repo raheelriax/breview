@@ -2,6 +2,7 @@ namespace breview
 
 pub fn dark() -> Theme {
     Theme {
+        window: .Dark,
         canvas: 0x0d1117, sunken: 0x010409, surface: 0x161b22,
         control: 0x21262d, control_hover: 0x2b3139, control_pressed: 0x323943,
         hover: 0x141a22, selected: 0x1c2430, row_pressed: 0x2a3038,

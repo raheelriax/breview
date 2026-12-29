@@ -13,7 +13,8 @@ fn draw_box(s: State, mut v: ui.View<Msg>, c: Composer, which: Which, hint: str)
     let bare = v.style(words(.Body, if value_of(c).is_empty() { t.muted } else { t.text }).with_bg(ui.Color.clear()).with_pad_xy(0.0, SPACE_2))
     let frame = v.style(fill(t.canvas).with_border(EDGE, rgb(if sends { t.accent } else { t.border })).with_radius(RADIUS))
     v.col("area", ui.Box { h: .Fixed { pt: if sends { box_height(c) } else { summary_height(c) } }, style: frame, pad: ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
-        for k in 0..c.before.len() { v.text_box("b$k", c.before[k].t, .Fill, .Fixed { pt: CARD_ROW }, ink) }
+        let (first, end) = box_window(c)
+        for k in first..std.num.min(c.before.len(), end) { v.text_box("b$k", c.before[k].t, .Fill, .Fixed { pt: CARD_ROW }, ink) }
         v.text_field("field", if c.before.is_empty() && c.after.is_empty() { hint } else { " " }, c.line, ui.FieldSpec { style: bare, h: .Fixed { pt: CARD_ROW } }) { move change => Msg.Edit { which: which, change: move change } }
         if sends && s.tab == Tab.Ask && s.editing.is_empty() { v.on_key(.Enter, ui.Mods {}, Msg.Send) } else { v.on_key(.Enter, ui.Mods {}, Msg.Key { which: which, key: .Break }) }
         if sends { v.on_key(.Enter, ui.Mods { cmd: true }, Msg.Send) }
@@ -23,8 +24,17 @@ fn draw_box(s: State, mut v: ui.View<Msg>, c: Composer, which: Which, hint: str)
             if c.line.selection.caret == 0 && c.line.selection.anchor == 0 { v.on_key(.Backspace, ui.Mods {}, Msg.Key { which: which, key: .Join }) }
         }
         if !c.after.is_empty() { v.on_key(.Down, ui.Mods {}, Msg.Key { which: which, key: .Down }) }
-        for k in 0..c.after.len() { v.text_box("a$k", c.after[c.after.len() - 1 - k].t, .Fill, .Fixed { pt: CARD_ROW }, ink) }
+        for k in 0..end - c.before.len() - 1 { v.text_box("a$k", c.after[c.after.len() - 1 - k].t, .Fill, .Fixed { pt: CARD_ROW }, ink) }
     }
+}
+
+// The box stops growing at BOX_MOST, then shows only the lines around the one being typed.
+fn box_window(c: Composer) -> (u64, u64) {
+    let all = box_lines(c)
+    let most = box_most()
+    if all <= most { return (0, all) }
+    let first = std.num.min(if c.before.len() > most / 2 { c.before.len() - most / 2 } else { 0 }, all - most)
+    (first, first + most)
 }
 
 fn send_label(s: State, asking: bool) -> str {
@@ -37,7 +47,10 @@ fn draw_write(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let editing = !s.editing.is_empty()
     let asking = s.tab == Tab.Ask && !editing
-    let frame_look = v.style(fill(if asking { t.agent_soft } else { t.canvas }).with_border(EDGE, rgb(if asking { t.agent } else { t.border })).with_radius(RADIUS_CARD))
+    let asks = v.spring("asks", if asking { 1.0 } else { 0.0 }, swap_motion())
+    let tone = ui.Style.plain().with_bg(rgb(t.canvas).mix_srgb(rgb(t.agent_soft), asks)).with_border(EDGE, rgb(t.border).mix_srgb(rgb(t.agent), asks)).with_radius(RADIUS_CARD)
+    let line = if s.picked is .Some(held) { held.1 } else { 0 }
+    let frame_look = v.style(if is_fresh(s, line) { arriving(tone, grow_motion()) } else { tone })
     let rail = v.style(fill(t.control).with_radius(RADIUS))
     let dim = v.style(words(.Small, t.muted))
     let hint = if !s.notice.is_empty() { s.notice.clone() } else if asking { "↩ to ask · esc to cancel" } else { "⌘↩ to save · esc to cancel" }
