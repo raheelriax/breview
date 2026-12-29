@@ -6,6 +6,9 @@ pub enum Msg {
     Scroll { pane: Pane, dy: f32, dx: f32 }
     Resized { w: f32, h: f32 }
     OpenPr { pr: u64 }
+    OpenTab { at: u64 }
+    CloseTab { at: u64 }
+    StepTab { by: u64 }
     GoTo { file: u64 }
     Viewed { file: u64 }
     GroupBy { group: Group }

@@ -156,7 +156,7 @@ fn open_event(mut s: State, line: str) fails { std.json.Bad } {
         return
     }
     if line.starts_with("{\"type\": \"answers\"") { take_answers(mut s, line)?; return }
-    if line.starts_with("{\"type\": \"done\"") { return }
+    if line.starts_with("{\"type\": \"done\"") { s.loading = false; return }
     let e = std.json.decode<TextEvent>(line)?
     s.pr_status = move e.text
 }

@@ -28,6 +28,15 @@ the repositories added in Settings.
 
 Add other repositories under Settings to see them every time.
 
+## Tabs
+
+Each pull request you open gets a tab. Click it, or use Cmd+1 to Cmd+9, Ctrl+Tab and Ctrl+Shift+Tab. A tab keeps your place in
+the diff and the comment you are typing.
+
+"Review with agent" runs per pull request, so several can be reviewed at once while you read another. The tab and the list show
+which ones are running, and a green tick marks one that finished while you were elsewhere. Closing a tab does not stop its
+review. All reviews together run at most six agents at a time. Tabs are not reopened after you quit.
+
 ## Settings
 
 Everything is optional. "Settings" at the top left has a page for all repositories and one for each repository, whose own values

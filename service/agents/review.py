@@ -1,5 +1,6 @@
 """The agent's own review: describes each changed file and pins notes to lines, saving them as they arrive."""
-import asyncio, re
+import asyncio, re, threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from agents import cli, prompts, sdk
@@ -8,6 +9,7 @@ from agents import cli, prompts, sdk
 SKIPPED = re.compile(r"(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|uv\.lock|Cargo\.lock)$")
 LAST = re.compile(r"\.generated\.|/generated/|\.min\.(js|css)$|\.snap$")
 BATCH, LONG, MAX_BATCHES, AT_ONCE = 40000, 4000, 6, 3
+SEATS = threading.BoundedSemaphore(6)
 KINDS = ("explain", "concern", "bug")
 TOOLS = ("mcp__review__describe_file", "mcp__review__add_note")
 SYSTEM = (
@@ -146,6 +148,17 @@ def tools(files: dict, save):
     return {"review": create_sdk_mcp_server("review", tools=[describe_file, add_note])}
 
 
+@asynccontextmanager
+async def seat():
+    """One of the agents that all open reviews share, so that starting many reviews does not overload the computer."""
+    while not SEATS.acquire(blocking=False):
+        await asyncio.sleep(0.2)
+    try:
+        yield
+    finally:
+        SEATS.release()
+
+
 async def review(root: Path, indexed: bool, title: str, names: str, files: list[dict], known: list[dict], seen: dict, start, save, finish, emit, system: str = SYSTEM, folders: tuple = (), brain: tuple = sdk.CLAUDE) -> set:
     gate, started, failures, finished = asyncio.Semaphore(AT_ONCE), set(), [], set()
     left, todo = {}, []
@@ -158,7 +171,7 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
         todo += waiting
 
     async def one(batch: list[dict]):
-        async with gate:
+        async with gate, seat():
             mine, told = {part["path"]: part for part in batch}, set()
             fresh = [path for path in mine if path not in started]
             started.update(fresh)

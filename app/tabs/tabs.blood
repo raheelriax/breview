@@ -1,0 +1,135 @@
+namespace breview
+
+// Everything on screen for one pull request, kept while another one is shown.
+pub struct Page {
+    repo: str, number: u64, title: str, head: str, loaded: bool
+    files: Vec<File>, lines: Vec<Line>, answers: Vec<Answer>, tree: Vec<Leaf>, folded: Vec<bool>, opened: Vec<u64>
+    slots: Vec<Slot>, slot_of: Vec<u64>, spots: Vec<Spot>, noted: Vec<bool>, note_counts: Vec<u64>, tops: Vec<i64>
+    files_list: ui.VList, diff_list: ui.VList, shift: u64, picked: Option<(u64, u64)>, live_line: u64
+    box: Composer, tab: Tab, editing: str, summary: Composer, saved_summary: str, verdict: str, notes_on: bool, name: ui.TextField
+}
+
+pub struct Mark { repo: str, number: u64, title: str }
+
+fn pr_at(s: State, repo: str, number: u64) -> Option<u64> {
+    for i in 0..s.prs.len() { if s.prs[i].repo == repo && s.prs[i].number == number { return .Some(i) } }
+    .None
+}
+
+fn is_open(s: State, m: Mark) -> bool { m.repo == s.repo && m.number == s.number }
+
+fn park(mut s: State) {
+    if s.number == 0 { return }
+    if value_of(s.summary) != s.saved_summary { save_summary(mut s) }
+    s.want_open = false
+    s.want_leave = true
+    s.parked.push(Page {
+        repo: s.repo.clone(), number: s.number, title: s.title.clone(), head: s.head.clone(), loaded: !s.loading,
+        files: std.mem.take(mut s.files), lines: std.mem.take(mut s.lines), answers: std.mem.take(mut s.answers), tree: std.mem.take(mut s.tree),
+        folded: std.mem.take(mut s.folded), opened: std.mem.take(mut s.opened), slots: std.mem.take(mut s.slots), slot_of: std.mem.take(mut s.slot_of),
+        spots: std.mem.take(mut s.spots), noted: std.mem.take(mut s.noted), note_counts: std.mem.take(mut s.note_counts), tops: std.mem.take(mut s.tops),
+        files_list: std.mem.replace(mut s.files_list, empty_list(FILE_ROW)), diff_list: std.mem.replace(mut s.diff_list, empty_list(DIFF_ROW)),
+        shift: s.shift, picked: s.picked, live_line: s.live_line,
+        box: std.mem.replace(mut s.box, Composer {}), tab: s.tab, editing: s.editing.clone(), summary: std.mem.replace(mut s.summary, Composer {}),
+        saved_summary: s.saved_summary.clone(), verdict: s.verdict.clone(), notes_on: s.notes_on, name: std.mem.replace(mut s.name, ui.TextField {}),
+    })
+}
+
+fn unpark(mut s: State, repo: str, number: u64) -> Option<Page> {
+    let found: Option<Page> = .None
+    let rest: Vec<Page> = []
+    for p in move std.mem.take(mut s.parked) {
+        if p.repo == repo && p.number == number { found = .Some(move p) } else { rest.push(move p) }
+    }
+    s.parked = move rest
+    move found
+}
+
+fn resume(mut s: State, move p: Page) {
+    s.files = move p.files
+    s.lines = move p.lines
+    s.answers = move p.answers
+    s.tree = move p.tree
+    s.folded = move p.folded
+    s.opened = move p.opened
+    s.slots = move p.slots
+    s.slot_of = move p.slot_of
+    s.spots = move p.spots
+    s.noted = move p.noted
+    s.note_counts = move p.note_counts
+    s.tops = move p.tops
+    s.files_list = move p.files_list
+    s.diff_list = move p.diff_list
+    s.shift = p.shift
+    s.picked = p.picked
+    s.live_line = p.live_line
+    s.box = move p.box
+    s.tab = p.tab
+    s.editing = move p.editing
+    s.summary = move p.summary
+    s.saved_summary = move p.saved_summary
+    s.verdict = move p.verdict
+    s.notes_on = p.notes_on
+    s.name = move p.name
+    s.head = move p.head
+    s.loading = false
+    s.want_open = false
+    s.pr_status = "${s.files.len()} files"
+    fit(mut s)
+    weave(mut s)
+    change(mut s, "refresh", "", blank(), "")
+}
+
+// Shows a pull request in its tab, adding the tab when there is none.
+fn open_pr(mut s: State, i: u64) {
+    let repo = s.prs[i].repo.clone()
+    let number = s.prs[i].number
+    let fresh = s.prs[i].session == "changed"
+    for j in mut s.jobs { if j.repo == repo && j.number == number { j.seen = true } }
+    if s.repo == repo && s.number == number && !fresh && s.head != "" {
+        s.settings = false
+        s.guiding = false
+        return
+    }
+    if s.repo != repo || s.number != number { park(mut s) }
+    let known = false
+    for m in s.marks { if m.repo == repo && m.number == number { known = true } }
+    if !known { s.marks.push(Mark { repo: repo.clone(), number: number, title: s.prs[i].title.clone() }) }
+    let held = unpark(mut s, repo, number)
+    select(mut s, i)
+    if move held is .Some(page) { if page.loaded && !fresh { resume(mut s, move page) } }
+}
+
+fn close_tab(mut s: State, at: u64) {
+    let repo = s.marks[at].repo.clone()
+    let number = s.marks[at].number
+    let shown = is_open(s, s.marks[at])
+    if shown { park(mut s) }
+    let _ = unpark(mut s, repo, number)
+    let rest: Vec<Mark> = []
+    for i in 0..s.marks.len() { if i != at { rest.push(s.marks[i].clone()) } }
+    s.marks = move rest
+    if !shown { return }
+    s.repo = ""
+    s.number = 0
+    s.title = ""
+    s.head = ""
+    s.panel = false
+    s.picked = .None
+    s.loading = false
+    s.pr_status = "Choose a pull request"
+    fit(mut s)
+    if s.marks.is_empty() { return }
+    let next = std.num.min(at, s.marks.len() - 1)
+    if pr_at(s, s.marks[next].repo, s.marks[next].number) is .Some(i) { open_pr(mut s, i) }
+}
+
+fn step_tab(mut s: State, by: u64) {
+    for i in 0..s.marks.len() {
+        if is_open(s, s.marks[i]) {
+            let next = (i + by) % s.marks.len()
+            if pr_at(s, s.marks[next].repo, s.marks[next].number) is .Some(p) { open_pr(mut s, p) }
+            return
+        }
+    }
+}

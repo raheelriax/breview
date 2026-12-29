@@ -1,0 +1,39 @@
+namespace breview
+
+// An agent review of one pull request. Several can run at once, whichever tab is shown.
+pub struct Job { repo: str, number: u64, status: str = "Starting the review", running: bool = true, start: bool = true, stop: bool = false, failed: bool = false, seen: bool = false, inbox: std.bytes.Bytes }
+
+fn job_of(s: State, repo: str, number: u64) -> Option<u64> {
+    for i in 0..s.jobs.len() { if s.jobs[i].repo == repo && s.jobs[i].number == number { return .Some(i) } }
+    .None
+}
+
+fn reviewing(s: State) -> bool { if job_of(s, s.repo, s.number) is .Some(j) { s.jobs[j].running } else { false } }
+
+fn start_review(mut s: State) {
+    if s.lines.is_empty() || reviewing(s) { return }
+    let job = Job { repo: s.repo.clone(), number: s.number, inbox: std.bytes.Bytes.new() }
+    if job_of(s, s.repo, s.number) is .Some(j) { job.stop = s.jobs[j].stop; s.jobs[j] = move job } else { s.jobs.push(move job) }
+}
+
+fn stop_review(mut s: State) {
+    if job_of(s, s.repo, s.number) is .Some(j) {
+        s.jobs[j].running = false
+        s.jobs[j].start = false
+        s.jobs[j].stop = true
+        s.jobs[j].status = "Review stopped"
+    }
+}
+
+fn review_event(mut s: State, j: u64, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
+    if line.starts_with("{\"type\": \"done\"") { return }
+    let e = std.json.decode<TextEvent>(line)?
+    if e.r#type == "error" { s.jobs[j].failed = true }
+    s.jobs[j].status = move e.text
+}
+
+fn end_review(mut s: State, j: u64) {
+    s.jobs[j].running = false
+    s.jobs[j].seen = s.jobs[j].repo == s.repo && s.jobs[j].number == s.number
+}

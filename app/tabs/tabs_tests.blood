@@ -1,0 +1,95 @@
+namespace breview
+
+priv fn tab_names(s: State) -> str {
+    let out = ""
+    for m in s.marks { out.push(if is_open(s, m) { "[${m.number}] " } else { "${m.number} " }) }
+    out
+}
+
+test "switching tabs keeps the diff, the selection and the typed comment" {
+    let s = reviewed()
+    s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }]
+    s.loading = false
+    s.head = "h1"
+    weave(mut s)
+    pick(mut s, 4, false)
+    write_text(mut s.box, "half a thought")
+    press(mut s, Msg.OpenPr { pr: 1 })
+    assert tab_names(s) == "1 [2] " && s.lines.is_empty() && value_of(s.box) == "" && s.want_open
+    press(mut s, Msg.OpenTab { at: 0 })
+    assert tab_names(s) == "[1] 2 " && s.lines.len() == 9 && s.files.len() == 2 && s.head == "h1" && !s.want_open
+    assert value_of(s.box) == "half a thought" && where(s) != ""
+    assert std.json.decode<DraftRequest>(s.changes[s.changes.len() - 1].body)?.action == "refresh"
+}
+
+test "a pull request left while loading, or with new commits, is fetched again" {
+    let s = reviewed()
+    s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }]
+    press(mut s, Msg.OpenPr { pr: 1 })
+    press(mut s, Msg.OpenPr { pr: 0 })
+    assert s.want_open && s.lines.is_empty()
+    s.loading = false
+    s.head = "h1"
+    s.want_open = false
+    press(mut s, Msg.OpenPr { pr: 0 })
+    assert !s.want_open
+    s.prs[0].session = "changed"
+    press(mut s, Msg.OpenPr { pr: 0 })
+    assert s.want_open && tab_names(s) == "[1] 2 "
+}
+
+test "closing the open tab shows its neighbour, and closing the last one leaves none" {
+    let s = reviewed()
+    s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }]
+    press(mut s, Msg.OpenPr { pr: 1 })
+    press(mut s, Msg.OpenPr { pr: 2 })
+    press(mut s, Msg.StepTab { by: 1 })
+    assert tab_names(s) == "[1] 2 3 "
+    press(mut s, Msg.CloseTab { at: 1 })
+    assert tab_names(s) == "[1] 3 "
+    press(mut s, Msg.CloseTab { at: 0 })
+    assert tab_names(s) == "[3] "
+    press(mut s, Msg.CloseTab { at: 0 })
+    assert s.marks.is_empty() && s.number == 0 && s.parked.is_empty()
+}
+
+test "reviews of two pull requests run side by side" {
+    let s = reviewed()
+    s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }]
+    s.loading = false
+    press(mut s, Msg.Review)
+    press(mut s, Msg.OpenPr { pr: 1 })
+    assert !reviewing(s) && header_status(s) == ""
+    s.lines = [s.parked[0].lines[0].clone()]
+    press(mut s, Msg.Review)
+    assert s.jobs.len() == 2 && s.jobs[0].running && s.jobs[1].running
+    press(mut s, Msg.StopReview)
+    assert s.jobs[0].running && !s.jobs[1].running && s.jobs[1].stop
+    review_event(mut s, 0, "{\"type\": \"status\", \"text\": \"Reviewing 2 files\"}")?
+    assert header_status(s) == "Review stopped"
+    end_review(mut s, 0)
+    assert tab_state(s, s.marks[0]).0 == "checkmark.circle"
+    press(mut s, Msg.OpenTab { at: 0 })
+    assert header_status(s) == "Reviewing 2 files" && tab_state(s, s.marks[0]).0 == "arrow.triangle.pull"
+}
+
+test "tabs open by click and by keyboard, and the cross closes one" {
+    let s = reviewed()
+    s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }]
+    press(mut s, Msg.OpenPr { pr: 1 })
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let left = side_width(s.width) + 6.0
+    w.input_with(mut s, .Down { x: left + 60.0, y: TABS / 2.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: left + 60.0, y: TABS / 2.0 }, draw, routed)
+    assert tab_names(s) == "[1] 2 "
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Key { key: .Char { ch: 50 }, mods: ui.Mods { cmd: true } }, draw, routed)
+    assert tab_names(s) == "1 [2] "
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Down { x: left + TAB_WIDTH - 14.0, y: TABS / 2.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: left + TAB_WIDTH - 14.0, y: TABS / 2.0 }, draw, routed)
+    assert tab_names(s) == "[2] "
+}

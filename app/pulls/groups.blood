@@ -88,7 +88,7 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
         rebuild_nav(mut s)
         for p in s.prs { if p.number == s.number && p.repo == s.repo { s.mode = p.mode.clone(); s.asks = p.confirm; s.folds = p.fold } }
         for i in 0..s.prs.len() {
-            if "${s.prs[i].repo}#${s.prs[i].number}" == s.start { s.start = ""; select(mut s, i); break }
+            if "${s.prs[i].repo}#${s.prs[i].number}" == s.start { s.start = ""; open_pr(mut s, i); break }
         }
     }
 }

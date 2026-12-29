@@ -2,7 +2,7 @@ namespace breview
 
 fn header_status(s: State) -> str {
     if !s.notice.is_empty() { return s.notice.clone() }
-    if s.review_repo == s.repo && s.review_number == s.number { s.review_status.clone() } else { "" }
+    if job_of(s, s.repo, s.number) is .Some(j) { s.jobs[j].status.clone() } else { "" }
 }
 
 fn draw_header(s: State, mut v: ui.View<Msg>) {
@@ -15,7 +15,7 @@ fn draw_header(s: State, mut v: ui.View<Msg>) {
     let branch = v.style(words(11.5, ui.FACE_MONO, t.accent))
     let tint = v.style(ui.Style.plain().with_bg(rgb(t.hunk)).with_radius(5.0))
     let field = v.style(words(12.0, ui.FACE_REGULAR, if s.name.value.is_empty() { t.muted } else { t.text }).with_bg(rgb(t.canvas)).with_border(1.0, rgb(t.border)).with_radius(6.0).with_pad_xy(8.0, 4.0))
-    v.col("header", ui.Box { h: .Fixed { pt: HEADER }, justify: .End, gap: 7.0, pad: ui.Insets { left: 14.0, right: 14.0, bottom: 9.0 } }) { mut v =>
+    v.col("header", ui.Box { h: .Fixed { pt: HEADER - TABS }, justify: .End, gap: 7.0, pad: ui.Insets { left: 14.0, right: 14.0, bottom: 9.0 } }) { mut v =>
         if s.number == 0 { v.text("none", s.pr_status, dim); return }
         v.row("title", ui.Box { gap: 8.0, align: .Center }) { mut v =>
             if cell_count(s.title).to_f32() * 10.5 < s.width - side_width(s.width) - 110.0 { v.text("t", s.title, title) } else { v.text_box("t", s.title, .Fill, .Fixed { pt: 24.0 }, title) }
@@ -44,7 +44,7 @@ fn draw_header(s: State, mut v: ui.View<Msg>) {
             v.text_field("group", "Custom group", s.name, ui.FieldSpec { w: .Fixed { pt: 120.0 }, h: .Fixed { pt: 27.0 }, style: field }) { move change => Msg.Naming(move change) }
             v.on_key(.Enter, ui.Mods {}, Msg.SaveName)
             button(mut v, t, "notes", if s.notes_on { "Hide notes" } else { "Show notes" }, Msg.ToggleNotes)
-            if s.reviewing { button(mut v, t, "halt", "Stop review", Msg.StopReview) } else { button(mut v, t, "agent", if s.mode == "post" { "Review and post" } else { "Review with agent" }, Msg.Review) }
+            if reviewing(s) { button(mut v, t, "halt", "Stop review", Msg.StopReview) } else { button(mut v, t, "agent", if s.mode == "post" { "Review and post" } else { "Review with agent" }, Msg.Review) }
             let n = draft_ids(s).len()
             primary(mut v, t, "submit", if n == 0 { "Submit review ▾" } else { "Submit review  $n ▾" }, Msg.TogglePanel)
         }

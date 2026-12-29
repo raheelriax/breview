@@ -50,13 +50,11 @@ pub struct State {
     noted: Vec<bool> = []
     note_counts: Vec<u64> = []
     notes_on: bool = true
-    reviewing: bool = false
-    review_status: str = ""
-    review_repo: str = ""
-    review_number: u64 = 0
-    reviews: std.bytes.Bytes
-    want_review: bool = false
-    want_review_stop: bool = false
+    jobs: Vec<Job> = []
+    marks: Vec<Mark> = []
+    parked: Vec<Page> = []
+    loading: bool = false
+    want_leave: bool = false
     start: str = ""
     mode: str = ""
     head: str = ""
@@ -91,6 +89,6 @@ fn empty_list(row: f32) -> ui.VList { ui.VList.from(MAX_ROWS, 0, [], [], 800.0, 
 fn new_state() -> State {
     State {
         theme: github_dark(), nav_list: empty_list(PR_ROW), files_list: empty_list(FILE_ROW), diff_list: empty_list(DIFF_ROW),
-        listing: std.bytes.Bytes.new(), opening: std.bytes.Bytes.new(), asking: std.bytes.Bytes.new(), reviews: std.bytes.Bytes.new(), changing: std.bytes.Bytes.new(),
+        listing: std.bytes.Bytes.new(), opening: std.bytes.Bytes.new(), asking: std.bytes.Bytes.new(), changing: std.bytes.Bytes.new(),
     }
 }

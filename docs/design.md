@@ -36,9 +36,10 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 |---|---|
 | `app/core` | State, messages, the update function, and the connection to the service |
 | `app/pulls` | The list of pull requests and its grouping |
+| `app/tabs` | Open pull requests, and what each one keeps while another is shown |
 | `app/diff` | Diff rows, the file tree and how they are drawn |
 | `app/threads` | Questions, notes, comments and the comment box |
-| `app/review` | The draft and the submit window |
+| `app/review` | Running agent reviews, the draft and the submit window |
 | `app/settings` | The settings screen and the setup guide |
 | `app/ui` | Theme, sizes, shared widgets and the window |
 | `service/api` | The HTTP server, and one file per group of requests |

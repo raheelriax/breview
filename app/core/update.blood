@@ -28,7 +28,6 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
 }
 
 fn select(mut s: State, i: u64) {
-    if s.number > 0 && value_of(s.summary) != s.saved_summary { save_summary(mut s) }
     stop_editing(mut s)
     s.box = Composer {}
     s.summary = Composer {}
@@ -67,6 +66,7 @@ fn select(mut s: State, i: u64) {
     s.shift = 0
     s.pr_status = "Fetching changes"
     s.want_open = true
+    s.loading = true
     fit(mut s)
 }
 
@@ -88,7 +88,10 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             },
         },
         Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; s.height = h; fit(mut s); if wide { weave(mut s) } },
-        Msg.OpenPr { pr } => select(mut s, pr),
+        Msg.OpenPr { pr } => open_pr(mut s, pr),
+        Msg.OpenTab { at } => { if pr_at(s, s.marks[at].repo, s.marks[at].number) is .Some(i) { open_pr(mut s, i) } },
+        Msg.CloseTab { at } => close_tab(mut s, at),
+        Msg.StepTab { by } => step_tab(mut s, by),
         Msg.GoTo { file } => { let row = s.files[file].row; if row < s.slot_of.len() { let _ = s.diff_list.scroll_to(s.tops[s.slot_of[row]]) } },
         Msg.Fold { file } => { s.folded[file] = !s.folded[file]; weave(mut s) },
         Msg.Expand { line } => { if !s.opened.contains(line) { s.opened.push(line) }; weave(mut s) },
@@ -123,13 +126,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Close => close_dock(mut s),
         Msg.OpenNote { answer } => { let at = s.spots[answer]; show(mut s, at.from, at.to); focus_box(s, mut cmds) },
         Msg.ToggleNotes => { s.notes_on = !s.notes_on; weave(mut s) },
-        Msg.Review => { if !s.reviewing && !s.lines.is_empty() {
-            s.reviewing = true
-            s.want_review = true
-            s.review_repo = s.repo.clone()
-            s.review_number = s.number
-            s.review_status = "Starting the review"
-        } },
+        Msg.Review => start_review(mut s),
         Msg.AddComment => add_comment(mut s),
         Msg.AddToReview { answer } => { let a = s.answers[answer].clone(); change(mut s, "add", "", a, a.answer) },
         Msg.RemoveDraft { answer } => { let a = s.answers[answer].clone(); stop_editing(mut s); change(mut s, "remove", a.id, a, "") },
@@ -178,7 +175,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             guide(mut s, "close", "", 0)
             s.want_list = true
         },
-        Msg.StopReview => { s.reviewing = false; s.want_review_stop = true; s.review_status = "Review stopped" },
+        Msg.StopReview => stop_review(mut s),
         Msg.SaveName => {
             for p in mut s.prs { if p.number == s.number && p.repo == s.repo { p.custom = s.name.value.trim().clone() } }
             s.outbox.push(Post { path: "/custom", body: std.json.encode(CustomRequest { repo: s.repo.clone(), number: s.number, name: s.name.value.clone() }) })

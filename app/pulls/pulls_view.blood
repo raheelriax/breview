@@ -35,7 +35,7 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
                 Nav.Item { pr, depth } => {
                     let p = s.prs[pr]
                     let on = p.number == s.number && p.repo == s.repo
-                    let (mark, ink) = badge(t, p)
+                    let (mark, ink) = if job_of(s, p.repo, p.number) is .Some(j) && s.jobs[j].running { ("Agent reviewing", t.accent) } else { badge(t, p) }
                     let (shape, tone) = state_mark(t, p)
                     v.row_ix(i, ui.Box { h: .Fixed { pt: PR_ROW }, gap: 7.0, align: .Center, style: if on { picked } else { plain }, pad: ui.Insets { left: 10.0 + depth.to_f32() * 12.0, right: 8.0 } }) { mut v =>
                         v.on_click(Msg.OpenPr { pr: pr })

@@ -7,6 +7,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     let rule = v.style(ui.Style.plain().with_bg(rgb(t.border)))
     let dim = v.style(words(11.5, ui.FACE_REGULAR, t.muted))
     v.row("root", ui.Box { h: .Fill, style: main }) { mut v =>
+        tab_keys(s, mut v)
         v.col("side", ui.Box { w: .Fixed { pt: side_width(s.width) - 1.0 }, h: .Fill, style: side }) { mut v =>
             v.col("top", ui.Box { h: .Fixed { pt: TOP }, gap: 3.0, justify: .End, pad: ui.Insets { left: 10.0, right: 8.0, bottom: 7.0 } }) { mut v =>
                 v.row("s", ui.Box { gap: 6.0, align: .Center, justify: .End }) { mut v =>
@@ -23,6 +24,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             if s.guiding { draw_guide(s, mut v); return }
             if s.settings { draw_settings(s, mut v); return }
+            draw_tabs(s, mut v)
             draw_header(s, mut v)
             v.row("split", ui.Box { h: .Fill }) { mut v =>
                 v.col("files", ui.Box { w: .Fixed { pt: files_width(s.width) }, h: .Fill, pad: ui.Insets { left: 8.0, right: 8.0 } }) { mut v => draw_files(s, mut v) }

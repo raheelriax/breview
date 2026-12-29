@@ -1,0 +1,50 @@
+namespace breview
+
+const TAB_WIDTH: f32 = 210.0
+
+fn tab_state(s: State, m: Mark) -> (str, u32) {
+    let t = s.theme
+    if job_of(s, m.repo, m.number) is .Some(j) {
+        if s.jobs[j].running { return ("sparkles", t.accent) }
+        if s.jobs[j].failed { return ("exclamationmark.triangle", t.red) }
+        if !s.jobs[j].seen { return ("checkmark.circle", t.green) }
+    }
+    ("arrow.triangle.pull", t.muted)
+}
+
+fn tab_id(i: u64) -> ui.Id { ui.key("root").child("main").child("tabs").child("tab$i") }
+
+fn tab_keys(s: State, mut v: ui.View<Msg>) {
+    let count = s.marks.len()
+    if count == 0 { return }
+    v.key(.Tab, ui.Mods { ctrl: true }, Msg.StepTab { by: 1 })
+    v.key(.Tab, ui.Mods { ctrl: true, shift: true }, Msg.StepTab { by: count - 1 })
+    for i in 0..std.num.min(count, 9) { v.key(.Char { ch: 49 + i.to_u32() }, ui.Mods { cmd: true }, Msg.OpenTab { at: i }) }
+}
+
+fn draw_tabs(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let bar = v.style(ui.Style.plain().with_bg(rgb(t.inset)))
+    let on = v.style(ui.Style.plain().with_bg(rgb(t.canvas)).with_border(1.0, rgb(t.border)).with_radius(6.0))
+    let off = v.style(ui.Style { radius: 6.0, hover_bg: .Some(rgb(t.subtle)) })
+    let bright = v.style(words(12.0, ui.FACE_MEDIUM, t.text))
+    let dim = v.style(words(12.0, ui.FACE_REGULAR, t.muted))
+    let count = std.num.max(s.marks.len(), 1).to_f32()
+    let room = std.num.clamp((s.width - side_width(s.width) - 12.0) / count - 4.0, 44.0, TAB_WIDTH)
+    v.row("tabs", ui.Box { w: .Fill, h: .Fixed { pt: TABS }, gap: 4.0, align: .Center, style: bar, pad: ui.Insets { left: 6.0, right: 6.0 } }) { mut v =>
+        for i in 0..s.marks.len() {
+            let m = s.marks[i]
+            let here = is_open(s, m)
+            let (shape, ink) = tab_state(s, m)
+            v.row("tab$i", ui.Box { w: .Fixed { pt: room }, h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center, style: if here { on } else { off }, pad: ui.Insets { left: 9.0, right: 4.0 } }) { mut v =>
+                v.on_click(Msg.OpenTab { at: i })
+                icon(mut v, "i", shape, 12.0, ink)
+                v.text_box("t", "#${m.number} ${m.title}", .Fill, .Fixed { pt: LINE }, if here { bright } else { dim })
+                v.row("x", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center, style: off }) { mut v =>
+                    v.on_click(Msg.CloseTab { at: i })
+                    icon(mut v, "i", "xmark", 9.0, t.muted)
+                }
+            }
+        }
+    }
+}

@@ -1,5 +1,5 @@
 """Splitting a review into parts, and the reviewer's own skills."""
-import asyncio, tempfile
+import asyncio, tempfile, threading
 from pathlib import Path
 
 from agents import access, prompts, review
@@ -55,3 +55,31 @@ for bad in ("~", "/", "/nowhere"):
         raise AssertionError(bad)
     except ValueError:
         pass
+
+working, most = 0, 0
+counting = threading.Lock()
+
+
+async def slow(*_):
+    global working, most
+    with counting:
+        working += 1
+        most = max(most, working)
+    await asyncio.sleep(0.1)
+    with counting:
+        working -= 1
+
+
+def many():
+    files = [sized(name, *lines(20)) for name in "abc"]
+    asyncio.run(review.review(None, False, "", "", files, [], {}, lambda _: None, lambda _: None, lambda *_: None, lambda _: None))
+
+
+review.sdk.run_agent = slow
+together = [threading.Thread(target=many) for _ in range(3)]
+for thread in together:
+    thread.start()
+for thread in together:
+    thread.join()
+review.sdk.run_agent = real[0]
+assert most == 6 and working == 0, most

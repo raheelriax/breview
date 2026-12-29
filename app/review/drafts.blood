@@ -65,10 +65,3 @@ fn submit(mut s: State) {
         repo: s.repo.clone(), number: s.number, summary: value_of(s.summary), verdict: s.verdict.clone(), ids: draft_ids(s), head: s.head.clone(),
     }) })
 }
-
-fn review_event(mut s: State, line: str) fails { std.json.Bad } {
-    if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
-    if line.starts_with("{\"type\": \"done\"") { return }
-    let e = std.json.decode<TextEvent>(line)?
-    s.review_status = move e.text
-}

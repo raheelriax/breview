@@ -60,7 +60,7 @@ test "a new draft on screen cancels the confirmation, and typed summary text sur
     assert s.confirm
     take_answers(mut s, "{\"type\": \"answers\", \"repo\": \"fe\", \"number\": 1, \"answers\": [], \"summary\": \"from agent\", \"verdict\": \"comment\"}")?
     assert !s.confirm && value_of(s.summary) == "typing"
-    select(mut s, 1)
+    open_pr(mut s, 1)
     let kept = std.json.decode<DraftRequest>(s.changes[0].body)?
     assert kept.action == "summary" && kept.body == "typing" && kept.number == 1 && value_of(s.summary) == ""
 }
