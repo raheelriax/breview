@@ -24,7 +24,7 @@ ALL = (
     setting("share", "Notes", "Share notes with your team", "Pushes review notes to a hidden ref in this repository and shows your teammates' notes. Needs saved notes. Turning it off does not remove what was already shared.", False, repo_only=True),
     setting("after_review", "Agent", "After an agent review", "Notes only, a draft for you to check, or posted to GitHub as comments that nobody has checked.", "draft",
             (("notes", "Notes only"), ("draft", "Draft"), ("post", "Post"))),
-    setting("prompt", "Agent", "Review prompt", "What to ask for in every review. Start with a command such as /review-pr to use the one in the repository's .claude folder or in yours. Leave empty for breview's own review.", "", ()),
+    setting("prompt", "Agent", "Review prompt", "What to ask for in every review. Start with a command such as /review-pr to use the one in .claude on the default branch, or in your home folder. Leave empty for breview's own review.", "", ()),
     setting("skills", "Agent", "Skills", "Files or skill folders the agent follows while reviewing, separated by commas. Leave empty for none.", (), ()),
     setting("agent", "Agent", "Agent", "Who answers questions and writes reviews. The setup guide shows how to connect each one.", "claude",
             (("claude", "Claude"), ("codex", "Codex"), ("opencode", "OpenCode"), ("ollama", "Ollama"))),
