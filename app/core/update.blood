@@ -116,6 +116,16 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.OpenPr { pr } => { s.drawer = false; open_pr(mut s, pr); rebuild_nav(mut s) },
         Msg.OpenTab { at } => { if pr_at(s, s.marks[at].repo, s.marks[at].number) is .Some(i) { open_pr(mut s, i) } },
         Msg.CloseTab { at } => { close_tab(mut s, at); rebuild_nav(mut s) },
+        Msg.GoHome => { if s.number > 0 { park(mut s); show_home(mut s); rebuild_nav(mut s) }; s.settings = false; s.guiding = false },
+        Msg.LoadHome => s.want_home = true,
+        Msg.OpenRow { part, at } => open_row(mut s, part, at, .Nothing),
+        Msg.ActRow { part, at } => {
+            if part == Part.Reviewing { let (repo, number) = row_key(s, part, at); if job_of(s, repo, number) is .Some(j) { halt(mut s, j) }; return }
+            open_row(mut s, part, at, if part == Part.Ready { .Submit } else { .Review })
+        },
+        Msg.AllRows { part } => s.home_all.push(part),
+        Msg.MoreRecent => s.home_more += RECENT_MORE,
+        Msg.ToPart { part } => cmds.focus(part_id(part)),
         Msg.StepTab { by } => step_tab(mut s, by),
         Msg.GoTo { file } => go_to_file(mut s, file),
         Msg.SearchFiles(change) => { let _ = s.file_search.apply_change(change); searched_files(mut s) },
@@ -320,7 +330,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.AllRepos => { s.hidden = []; regroup(mut s) },
         Msg.SortBy { by } => { s.sort = by; regroup(mut s) },
         Msg.PickName { name } => { s.name.set(name); save_name(mut s) },
-        Msg.Refresh => { s.want_list = true; s.list_status = "Refreshing" },
+        Msg.Refresh => { s.want_list = true; s.want_home = true; s.list_status = "Refreshing" },
     }
 }
 

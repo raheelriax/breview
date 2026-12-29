@@ -44,7 +44,7 @@ fn draw_main(s: State, mut v: ui.View<Msg>) {
             empty_state(mut v, t, ICON_OFFLINE, OFFLINE, "Close breview and open it again if this does not go away.")
             return
         }
-        if s.number == 0 { empty_state(mut v, t, ICON_NO_PR, "No pull request open", s.pr_status); return }
+        if s.number == 0 { draw_home(s, mut v); return }
         draw_header(s, mut v)
         v.row("split", ui.Box { h: .Fill }) { mut v =>
             let tree = v.spring("tree", tree_width(s), column_motion())

@@ -33,6 +33,16 @@ namespace breview
 @derive(std.Json) struct FilesEvent { r#type: str, files: Vec<File>, total: u64, head: str, start: str = "off" }
 @derive(std.Json) struct RowsEvent { r#type: str, rows: Vec<Row> }
 @derive(std.Json) struct PrefsEvent { r#type: str, group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64, sort: str = "", hidden: Vec<str> = [], shut: Vec<str> = [], opened: bool = false }
+@derive(std.Json) struct SeeRequest { repo: str, number: u64 }
+@derive(std.Json) struct ProgressEvent { r#type: str, done: u64, total: u64, notes: u64 }
+@derive(std.Json) pub struct HomeRow { pr: Pr, about: str, icon: str, bugs: u64, checks: u64, line: str, unread: u64 }
+@derive(std.Json) pub struct HomeCount { repo: str, today: u64, week: u64, month: u64 }
+
+// What the Home page shows. "known" is what GitHub has told so far: nothing, "open" or "all".
+@derive(std.Json) pub struct HomeEvent {
+    r#type: str = "", reach: str = "loading", known: str = "", date: str = "", counts: Vec<HomeCount> = [], ready: Vec<HomeRow> = []
+    feedback: Vec<HomeRow> = [], waiting: Vec<HomeRow> = [], fresh: Vec<HomeRow> = [], recent: Vec<HomeRow> = []
+}
 @derive(std.Json) struct TextEvent { r#type: str, text: str }
 @derive(std.Json) pub struct Choice { value: str, label: str }
 

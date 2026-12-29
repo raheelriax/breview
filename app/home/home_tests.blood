@@ -1,0 +1,64 @@
+namespace breview
+
+priv fn home_row(s: State, i: u64, about: str) -> HomeRow { HomeRow { pr: s.prs[i].clone(), about: about.clone(), icon: "", bugs: 0, checks: 0, line: "", unread: 0 } }
+
+priv fn at_home() -> State {
+    let s = new_state()
+    s.prs = sample_prs()
+    s.home.known = "all"
+    s.home.reach = "ok"
+    s.home.counts = [HomeCount { repo: "fe", today: 1, week: 2, month: 3 }, HomeCount { repo: "be", today: 10, week: 20, month: 30 }]
+    s.home.ready = [home_row(s, 0, "a"), home_row(s, 1, "b")]
+    rebuild_nav(mut s)
+    s
+}
+
+test "Home follows the repositories that are shown" {
+    let s = at_home()
+    assert home_rows(s, .Ready).len() == 2 && reviewed_counts(s).2 == 33
+    press(mut s, Msg.OnlyRepo { repo: "be" })
+    assert home_rows(s, .Ready).len() == 1 && reviewed_counts(s).0 == 10
+}
+
+test "running reviews and failed ones have their own sections" {
+    let s = at_home()
+    s.home.feedback = [home_row(s, 0, "partly written")]
+    s.jobs = [Job { repo: "fe", number: 1, start: false, inbox: std.bytes.Bytes.new() }]
+    review_event(mut s, 0, "{\"type\": \"progress\", \"done\": 2, \"total\": 7, \"notes\": 1}")?
+    assert home_rows(s, .Reviewing)[0].about == "fe #1 · 2 of 7 files · 1 note so far" && home_rows(s, .Feedback).is_empty()
+    s.jobs[0].running = false
+    s.jobs[0].failed = true
+    assert home_rows(s, .Reviewing).is_empty() && home_rows(s, .Feedback)[0].about == "fe #1 · failed after 2 of 7 files · 1 note kept"
+    s.jobs[0].running = true
+    press(mut s, Msg.ActRow { part: .Reviewing, at: 0 })
+    assert s.jobs[0].stop && !s.jobs[0].running
+}
+
+test "a row opens its pull request, also one that is not in the list, and then submits" {
+    let s = at_home()
+    let far = home_row(s, 0, "merged")
+    far.pr.number = 77
+    s.home.ready = [move far]
+    press(mut s, Msg.ActRow { part: .Ready, at: 0 })
+    assert s.number == 77 && s.want_open && !s.panel && s.outbox.any({ p => p.path == "/see" })
+    open_event(mut s, "{\"type\": \"done\"}")?
+    assert s.panel && s.after_open == Then.Nothing
+}
+
+test "Home keeps the tabs, and stepping leads back to the first" {
+    let s = at_home()
+    press(mut s, Msg.OpenPr { pr: 0 })
+    press(mut s, Msg.OpenPr { pr: 1 })
+    press(mut s, Msg.GoHome)
+    assert s.number == 0 && s.marks.len() == 2 && s.want_home
+    press(mut s, Msg.StepTab { by: 1 })
+    assert s.number == s.marks[0].number
+}
+
+test "long sections stop at five rows until all are asked for" {
+    let s = at_home()
+    assert shown_rows(s, .Waiting, 9) == 5 && shown_rows(s, .Recent, 9) == 4
+    press(mut s, Msg.AllRows { part: .Waiting })
+    press(mut s, Msg.MoreRecent)
+    assert shown_rows(s, .Waiting, 9) == 9 && shown_rows(s, .Recent, 9) == 9
+}

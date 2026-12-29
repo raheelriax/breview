@@ -163,7 +163,7 @@ async def seat():
 
 async def review(root: Path, indexed: bool, title: str, names: str, files: list[dict], known: list[dict], seen: dict, start, save, finish, emit, system: str = SYSTEM, folders: tuple = (), brain: tuple = sdk.CLAUDE) -> set:
     gate, started, failures, finished = asyncio.Semaphore(AT_ONCE), set(), [], set()
-    left, todo = {}, []
+    left, todo, noted = {}, [], []
     for file in files:
         parts = parts_of(file)
         waiting = [p for p in parts if seen.get(p["part"]) != file["digest"]]
@@ -171,6 +171,9 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
             started.add(file["path"])
         left[file["path"]] = {p["part"] for p in waiting}
         todo += waiting
+
+    def progress():
+        emit({"type": "progress", "done": len(finished), "total": len(files), "notes": len(noted)})
 
     async def one(batch: list[dict]):
         async with gate, seat():
@@ -183,6 +186,9 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
                 save(note)
                 if note["kind"] == "about":
                     told.add(note["path"])
+                else:
+                    noted.append(note)
+                    progress()
 
             def status(event):
                 if event["type"] == "status":
@@ -206,7 +212,9 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
                 if not left[path]:
                     finished.add(path)
                     finish(path, mine[path]["digest"])
+            progress()
 
+    progress()
     await asyncio.gather(*(one(b) for b in batches(todo)[:MAX_BATCHES]))
     if failures:
         raise RuntimeError(f"{len(finished)} of {len(files)} files reviewed. {failures[0]}")

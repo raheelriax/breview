@@ -14,6 +14,8 @@ fn tab_id(i: u64) -> ui.Id { frame("tabs").child("tab$i") }
 
 fn tab_keys(s: State, mut v: ui.View<Msg>) {
     let count = s.marks.len()
+    let home_keys: [u32; 2] = ['h', 'H']
+    for c in home_keys { v.key(.Char { ch: c }, ui.Mods { cmd: true, shift: true }, Msg.GoHome) }
     if count == 0 { return }
     v.key(.Tab, ui.Mods { ctrl: true }, Msg.StepTab { by: 1 })
     v.key(.Tab, ui.Mods { ctrl: true, shift: true }, Msg.StepTab { by: count - 1 })
@@ -24,7 +26,7 @@ fn tab_keys(s: State, mut v: ui.View<Msg>) {
 fn tab_room(s: State) -> (f32, u64, u64) {
     let count = s.marks.len()
     if count == 0 { return (TAB_WIDTH, 0, 0) }
-    let free = main_width(s) - SPACE_8 * 2.0 - (if list_shown(s) { 0.0 } else { CONTROLS_ROOM + ICON_WIDTH + SPACE_8 })
+    let free = main_width(s) - SPACE_8 * 2.0 - HOME_BUTTON - SPACE_2 - (if list_shown(s) { 0.0 } else { CONTROLS_ROOM + ICON_WIDTH + SPACE_8 })
     let fits = std.num.max((free / (TAB_MIN + SPACE_2)).to_u64(), 1)
     let drawn = std.num.min(count, fits)
     let wide = std.num.clamp(free / drawn.to_f32() - SPACE_2, TAB_MIN, TAB_WIDTH)
@@ -47,6 +49,12 @@ fn draw_tabs(s: State, mut v: ui.View<Msg>) {
     v.row("tabs", ui.Box { w: .Fill, h: .Fixed { pt: TABS }, gap: SPACE_2, align: .End, style: bar, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
         if !list_shown(s) {
             v.row("lead", ui.Box { w: .Fixed { pt: CONTROLS_ROOM + ICON_WIDTH + SPACE_4 }, h: .Fill, justify: .End, align: .Center }) { mut v => icon_button(mut v, t, "show", ICON_SIDE, "Show the list", Msg.ToggleList) }
+        }
+        let home = s.number == 0
+        v.row("home", ui.Box { w: .Fixed { pt: HOME_BUTTON }, h: .Fixed { pt: TAB }, align: .Center, justify: .Center, style: if home { on } else { off } }) { mut v =>
+            v.on_click(Msg.GoHome)
+            v.describe_label("Home")
+            icon(mut v, "i", ICON_HOME, GLYPH_HOME, if home || v.hover_within(frame("tabs").child("home")) { t.text } else { t.muted })
         }
         for i in first..end {
             let m = s.marks[i]

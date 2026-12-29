@@ -45,6 +45,12 @@ by itself; it is off unless you turn it on.
 Point at a line or a conversation and press C to comment or A to ask the agent. Cmd+Enter saves the comment or asks, and Esc
 cancels. Tab moves between buttons. With Reduce Motion on in macOS when breview starts, nothing slides or pulses.
 
+## Home
+
+Home shows what needs you: reviews ready to submit, reviews waiting for you, running and finished agent reviews, and new commits
+on what you reviewed. It also counts the pull requests you reviewed today, this week and this month, including those reviewed on
+github.com. It opens with breview; go back to it with the house button or Cmd+Shift+H.
+
 ## Finding things
 
 Press / to search the pull requests by title, number, author, ticket, branch or repository, and T to search the files of the
