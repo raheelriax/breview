@@ -48,7 +48,7 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
     for a in s.answers { if a.kind == "draft" { count += 1; listed += draft_height(a) + SPACE_12 } }
     let warned = !s.notice.is_empty() && !s.sending
     let warning = if warned { wrapped(s.notice, PANEL_COLUMNS).to_f32() * LINE_BODY + SPACE_8 * 2.0 } else { 0.0 }
-    let base = SPACE_16 * 2.0 + CONTROL_SMALL + summary_height(s.summary) + VERDICTS + LINE_BODY + CONTROL + PANEL_GAPS + warning + (if warned { SPACE_12 } else { 0.0 })
+    let base = SPACE_16 * 2.0 + CONTROL_SMALL + TOOLBAR + mid_height(s, .Summary) + VERDICTS + LINE_BODY + CONTROL + PANEL_GAPS + warning + (if warned { SPACE_12 } else { 0.0 })
     let room = std.num.max(std.num.min(listed, s.height - PANEL_ROOM - base), 0.0)
     v.col("panel", ui.Box { w: .Fixed { pt: std.num.min(s.width - SPACE_16 * 2.0, PANEL_WIDTH) }, h: .Hug, gap: SPACE_12, style: card, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_16, bottom: SPACE_16 } }) { mut v =>
         v.on_click(Msg.Stay)
@@ -56,7 +56,12 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
             v.text_box("t", "Submit review", .Fill, .Fixed { pt: LINE_TITLE }, title)
             small_button(mut v, t, "x", ICON_CLOSE, "Close", ICON_WIDTH, CONTROL_SMALL, GLYPH_LARGE, true, Msg.TogglePanel)
         }
-        draw_box(s, mut v, s.summary, .Summary, "Summary (optional)")
+        let seen = previewing(s, .Summary)
+        v.row("dress", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, align: .Center, justify: if seen { .End } else { .Start } }) { mut v =>
+            if !seen { draw_tools(mut v, t, .Summary) }
+            quiet(mut v, t, "see", if seen { "Write" } else { "Preview" }, false, Msg.Preview { which: .Summary })
+        }
+        if seen { draw_preview(s, mut v, s.summary, .Summary) } else { draw_box(s, mut v, s.summary, .Summary, "Summary (optional)") }
         v.col("verdicts", ui.Box { gap: SPACE_4 }) { mut v =>
             choice(mut v, s, "comment", "Comment", "Feedback without approving or blocking.")
             choice(mut v, s, "approve", "Approve", "Approve these changes.")

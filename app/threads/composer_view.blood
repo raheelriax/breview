@@ -6,6 +6,32 @@ fn field_id(line: u64) -> ui.Id {
     frame("split").child("diff").child("lines").child("t$line").child("write").child("mid").child("area").child("field")
 }
 
+fn summary_id() -> ui.Id { ui.key("root").child("over").child("panel").child("area").child("field") }
+
+fn draw_tools(mut v: ui.View<Msg>, t: Theme, which: Which) {
+    let tools: Vec<(Format, str, str)> = [
+        (Format.Heading, ICON_HEADING, "Heading"), (Format.Bold, ICON_BOLD, "Bold  ⌘B"), (Format.Italic, ICON_ITALIC, "Italic  ⌘I"), (Format.Quote, ICON_QUOTE, "Quote"),
+        (Format.Code, ICON_CODE, "Code  ⌘E"), (Format.Link, ICON_LINK, "Link  ⌘K"), (Format.Bullets, ICON_BULLETS, "Bulleted list"), (Format.Numbers, ICON_NUMBERS, "Numbered list"), (Format.Tasks, ICON_TASKS, "Task list"),
+    ]
+    v.row("tools", ui.Box { h: .Fixed { pt: TOOLBAR }, gap: SPACE_2 }) { mut v =>
+        for k in 0..tools.len() { small_button(mut v, t, "f$k", tools[k].1, tools[k].2, ICON_WIDTH, CONTROL_SMALL, GLYPH, false, Msg.Format { which: which, how: tools[k].0 }) }
+    }
+}
+
+fn draw_preview(s: State, mut v: ui.View<Msg>, c: Composer, which: Which) {
+    let t = s.theme
+    let rows = markdown(value_of(c), if which == Which.Comment { card_columns(s) } else { PANEL_COLUMNS })
+    let dim = v.style(words(.Body, t.muted))
+    let frame = v.style(fill(t.canvas).with_border(EDGE, rgb(t.border)).with_radius(RADIUS))
+    v.key(.Enter, ui.Mods { cmd: true }, if which == Which.Comment { Msg.Send } else { Msg.Stay })
+    v.col("shown", ui.Box { h: .Fixed { pt: mid_height(s, which) }, style: frame, pad: ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+        v.scroll("rows", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            if rows.is_empty() { v.text("none", "Nothing to preview", dim) }
+            for k in 0..rows.len() { md_row(mut v, t, "r$k", rows[k], false) }
+        }
+    }
+}
+
 fn draw_box(s: State, mut v: ui.View<Msg>, c: Composer, which: Which, hint: str) {
     let t = s.theme
     let sends = which == Which.Comment
@@ -19,6 +45,10 @@ fn draw_box(s: State, mut v: ui.View<Msg>, c: Composer, which: Which, hint: str)
         if sends && s.tab == Tab.Ask && s.editing.is_empty() { v.on_key(.Enter, ui.Mods {}, Msg.Send) } else { v.on_key(.Enter, ui.Mods {}, Msg.Key { which: which, key: .Break }) }
         if sends { v.on_key(.Enter, ui.Mods { cmd: true }, Msg.Send) }
         v.on_key(.Escape, ui.Mods {}, if sends { Msg.Leave } else { Msg.TogglePanel })
+        v.on_key(.Char { ch: 'b' }, ui.Mods { cmd: true }, Msg.Format { which: which, how: .Bold })
+        v.on_key(.Char { ch: 'i' }, ui.Mods { cmd: true }, Msg.Format { which: which, how: .Italic })
+        v.on_key(.Char { ch: 'e' }, ui.Mods { cmd: true }, Msg.Format { which: which, how: .Code })
+        v.on_key(.Char { ch: 'k' }, ui.Mods { cmd: true }, Msg.Format { which: which, how: .Link })
         if !c.before.is_empty() {
             v.on_key(.Up, ui.Mods {}, Msg.Key { which: which, key: .Up })
             if c.line.selection.caret == 0 && c.line.selection.anchor == 0 { v.on_key(.Backspace, ui.Mods {}, Msg.Key { which: which, key: .Join }) }
@@ -46,6 +76,7 @@ fn send_label(s: State, asking: bool) -> str {
 fn draw_write(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let editing = !s.editing.is_empty()
+    let seen = previewing(s, .Comment)
     let asking = s.tab == Tab.Ask && !editing
     let asks = v.spring("asks", if asking { 1.0 } else { 0.0 }, swap_motion())
     let tone = ui.Style.plain().with_bg(rgb(t.canvas).mix_srgb(rgb(t.agent_soft), asks)).with_border(EDGE, rgb(t.border).mix_srgb(rgb(t.agent), asks)).with_radius(RADIUS_CARD)
@@ -57,14 +88,17 @@ fn draw_write(s: State, mut v: ui.View<Msg>) {
     v.col("write", ui.Box { w: .Fixed { pt: card_width(s) }, h: .Fixed { pt: write_height(s) }, style: frame_look, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: EDGE, bottom: EDGE } }) { mut v =>
         v.row("tabs", ui.Box { h: .Fixed { pt: BOX_TABS }, gap: SPACE_8, align: .Center }) { mut v =>
             v.row("modes", track(CONTROL_SMALL, rail)) { mut v =>
-                segment(mut v, t, "w", "", if editing { "Edit" } else { "Write" }, !asking, CONTROL_SMALL, Msg.TabTo { to: .Write })
-                if !editing { segment(mut v, t, "a", ICON_AGENT, "Ask agent", asking, CONTROL_SMALL, Msg.TabTo { to: .Ask }) }
+                segment(mut v, t, "w", "", if editing { "Edit" } else { "Write" }, !asking && !seen, CONTROL_SMALL, Msg.TabTo { to: .Write })
+                segment(mut v, t, "p", "", "Preview", seen, CONTROL_SMALL, if seen { Msg.Stay } else { Msg.Preview { which: .Comment } })
+                if !editing { segment(mut v, t, "a", ICON_AGENT, "Ask agent", asking && !seen, CONTROL_SMALL, Msg.TabTo { to: .Ask }) }
             }
             if asking { icon(mut v, "private", ICON_PRIVATE, GLYPH_BADGE, t.muted) }
             v.text_box("where", if asking { "Private question for the agent. Never posted." } else { "Comment for GitHub. Posted when you submit." }, .Fill, .Fixed { pt: LINE_BODY }, dim)
             if s.picked is .Some(held) { v.text("p", spot_label(place_of(s, held.0, held.1)), dim) }
         }
-        v.row("mid", ui.Box { h: .Fixed { pt: box_height(s.box) } }) { mut v =>
+        if tools_height(s) > 0.0 { draw_tools(mut v, t, .Comment) }
+        v.row("mid", ui.Box { h: .Fixed { pt: mid_height(s, .Comment) } }) { mut v =>
+            if seen { draw_preview(s, mut v, s.box, .Comment); return }
             draw_box(s, mut v, s.box, .Comment, if asking { "Ask what this code does, or follow up" } else { "Leave a comment" })
         }
         v.row("foot", ui.Box { h: .Fixed { pt: BOX_FOOT }, gap: SPACE_8, align: .Center }) { mut v =>

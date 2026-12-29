@@ -141,7 +141,16 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Key { which, key } => {
             if which == Which.Comment { box_key(mut s.box, key); settle(mut s) } else { box_key(mut s.summary, key) }
         },
-        Msg.TabTo { to } => { s.tab = to; focus_box(s, mut cmds) },
+        Msg.TabTo { to } => { s.tab = to; s.preview = .None; settle(mut s); focus_box(s, mut cmds) },
+        Msg.Format { which, how } => {
+            if which == Which.Comment { format_box(mut s.box, how); settle(mut s); focus_box(s, mut cmds) } else { format_box(mut s.summary, how); s.confirm = false; cmds.focus(summary_id()) }
+        },
+        Msg.Preview { which } => {
+            let on = if s.preview is .Some(now) { now == which } else { false }
+            s.preview = if on { .None } else { .Some(which) }
+            if which == Which.Comment { s.tab = .Write }
+            settle(mut s)
+        },
         Msg.Send => { if s.tab == Tab.Ask && s.editing.is_empty() { ask_typed(mut s) } else { add_comment(mut s) } },
         Msg.Naming(change) => { let _ = s.name.apply_change(change) },
         Msg.AskAgain { question } => ask(mut s, question, true),
@@ -172,6 +181,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             let open = !s.panel
             if value_of(s.summary) != s.saved_summary { save_summary(mut s) }
             s.confirm = false
+            s.preview = .None
             s.panel = open
         },
         Msg.SaveSummary => save_summary(mut s),

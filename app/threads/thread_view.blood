@@ -90,11 +90,19 @@ fn entry_height(e: Entry, wide: u64) -> f32 {
     }
 }
 
-fn box_height(c: Composer) -> f32 { grown(c, 2) }
-fn summary_height(c: Composer) -> f32 { grown(c, 3) }
-fn grown(c: Composer, least: u64) -> f32 { std.num.clamp(box_lines(c), least, box_most()).to_f32() * CARD_ROW + SPACE_8 * 2.0 }
+fn box_height(c: Composer) -> f32 { rows_height(box_lines(c), 2) }
+fn summary_height(c: Composer) -> f32 { rows_height(box_lines(c), 3) }
+fn rows_height(rows: u64, least: u64) -> f32 { std.num.clamp(rows, least, box_most()).to_f32() * CARD_ROW + SPACE_8 * 2.0 }
+fn previewing(s: State, which: Which) -> bool { if s.preview is .Some(on) { on == which } else { false } }
+fn mid_height(s: State, which: Which) -> f32 {
+    let comment = which == Which.Comment
+    let least: u64 = if comment { 2 } else { 3 }
+    let rows = if !previewing(s, which) { box_lines(if comment { s.box } else { s.summary }) } else if comment { markdown(value_of(s.box), card_columns(s)).len() } else { markdown(value_of(s.summary), PANEL_COLUMNS).len() }
+    rows_height(rows, least)
+}
+fn tools_height(s: State) -> f32 { if previewing(s, .Comment) || (s.tab == Tab.Ask && s.editing.is_empty()) { 0.0 } else { TOOLBAR } }
 fn box_most() -> u64 { ((BOX_MOST - SPACE_8 * 2.0) / CARD_ROW).to_u64() }
-fn write_height(s: State) -> f32 { BOX_TABS + box_height(s.box) + BOX_FOOT + EDGE * 2.0 }
+fn write_height(s: State) -> f32 { BOX_TABS + tools_height(s) + mid_height(s, .Comment) + BOX_FOOT + EDGE * 2.0 }
 
 fn talk_height(s: State, line: u64) -> f32 {
     let h: f32 = 0.0
@@ -109,18 +117,30 @@ fn thread_height(s: State, line: u64) -> f32 {
 }
 
 fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow, soft: bool) {
-    let plain = v.style(words(.Body, t.text))
+    let plain = v.style(words(.Body, if r.quote { t.muted } else { t.text }))
     let strong = v.style(words(.BodyStrong, t.text))
     let tint = v.style(fill(t.control).with_radius(RADIUS_SMALL))
     let link = v.style(words(.Body, t.accent))
+    let slant = v.style(words(.BodyItalic, t.text))
+    let faint = v.style(words(.Body, t.muted))
+    let bar = v.style(fill(t.border))
     let mono = v.style(words(.CodeBlock, t.text))
     let base = if r.block { fill(t.control) } else { ui.Style.plain() }
     let look = v.style(if soft { arriving(base, swap_motion()) } else { base })
     v.row(key, ui.Box { h: .Fixed { pt: CARD_ROW }, align: .Center, style: look, pad: ui.Insets { left: if r.block { SPACE_10 } else { 0.0 } } }) { mut v =>
+        if r.quote { v.row("bar", ui.Box { w: .Fixed { pt: SPACE_12 }, h: .Fill }) { mut v => v.row("line", ui.Box { w: .Fixed { pt: SPACE_2 }, h: .Fill, style: bar }) { _v => } } }
         for k in 0..r.spans.len() {
             let x = r.spans[k]
+            if x.ink == Ink.Struck {
+                let wide = v.measure_text(x.t, font_of(.Body))
+                v.stack("$k", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: LINE_BODY } }) { mut v =>
+                    v.text("t", x.t, faint)
+                    v.col("cut", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v => v.row("line", ui.Box { w: .Fill, h: .Fixed { pt: EDGE }, style: v.style(fill(t.muted)) }) { _v => } }
+                }
+                continue
+            }
             if x.ink == Ink.Code && !r.block { chip(mut v, "$k", x.t, INLINE_CODE, SPACE_4, mono, tint) } else {
-                v.text("$k", x.t, if r.block { mono } else { match x.ink { Ink.Strong => strong, Ink.Link => link, _ => plain } })
+                v.text("$k", x.t, if r.block { mono } else { match x.ink { Ink.Strong => strong, Ink.Link => link, Ink.Italic => slant, _ => plain } })
             }
         }
     }

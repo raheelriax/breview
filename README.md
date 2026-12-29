@@ -41,6 +41,11 @@ commands, start other agents or post comments. After you change the prompt, the 
 Point at a line or a conversation and press C to comment or A to ask the agent. Cmd+Enter saves a comment, Enter asks, and Esc
 cancels. Tab moves between buttons. With Reduce Motion on in macOS when breview starts, nothing slides or pulses.
 
+## Comments
+
+Comments and the review summary are written in Markdown, with a toolbar for headings, bold, italic, quotes, code, links and
+lists. Cmd+B, Cmd+I, Cmd+E and Cmd+K do bold, italic, code and link. Enter continues a list. Preview shows how the text looks.
+
 ## Tabs
 
 Each pull request you open gets a tab. Click it, or use Cmd+1 to Cmd+9, Ctrl+Tab and Ctrl+Shift+Tab. A tab keeps your place in

@@ -1,8 +1,8 @@
 namespace breview
 
-@derive(Copy, Eq) pub enum Ink { Plain, Strong, Code, Link }
+@derive(Copy, Eq) pub enum Ink { Plain, Strong, Italic, Struck, Code, Link }
 pub struct Span { t: str, ink: Ink }
-pub struct MdRow { spans: Vec<Span>, block: bool }
+pub struct MdRow { spans: Vec<Span>, block: bool, quote: bool = false }
 
 // Splits one line of Markdown into styled pieces. Unmatched markers stay as text.
 fn inline(text: str, strong: bool) -> Vec<Span> {
@@ -18,6 +18,12 @@ fn inline(text: str, strong: bool) -> Vec<Span> {
         let found = Ink.Plain
         if b == '`' { close = find_from(text, "`", i + 1); found = .Code }
         if b == '*' && i + 1 < end && text.byte(i + 1) == '*' { close = find_from(text, "**", i + 2); open = 2; found = .Strong }
+        if (b == '*' || b == '_') && found == Ink.Plain && edge_at(text, i, false) && i + 1 < end && text.byte(i + 1) != b && text.byte(i + 1) != ' ' {
+            close = find_from(text, text[i..i + 1], i + 1)
+            if close > 0 && (text.byte(close - 1) == ' ' || !edge_at(text, close + 1, true)) { close = 0 }
+            found = .Italic
+        }
+        if b == '~' && i + 1 < end && text.byte(i + 1) == '~' { close = find_from(text, "~~", i + 2); open = 2; found = .Struck }
         if b == '[' {
             let mid = find_from(text, "](", i + 1)
             if mid > 0 && find_from(text, ")", mid + 2) > 0 { close = mid; found = .Link }
@@ -30,6 +36,13 @@ fn inline(text: str, strong: bool) -> Vec<Span> {
     }
     if from < end { out.push(Span { t: text[from..end].clone(), ink: ink }) }
     out
+}
+
+// True when a word cannot continue past this place, so snake_case is not read as italic.
+fn edge_at(text: str, i: u64, after: bool) -> bool {
+    if after && i >= text.len() || !after && i == 0 { return true }
+    let b = text.byte(if after { i } else { i - 1 })
+    !(b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b == '_' || b == '*' || b >= 0x80)
 }
 
 // The first match at or after `at`, or 0 when there is none.
@@ -67,15 +80,20 @@ fn markdown(text: str, columns: u64) -> Vec<MdRow> {
             continue
         }
         if l.trim().is_empty() { continue }
-        let body = l.clone()
+        let first = out.len()
+        let quote = l.trim().starts_with(">")
+        let body = if quote { let t = l.trim(); t[1..t.len()].trim().clone() } else { l.clone() }
+        if body.is_empty() { continue }
         let lead = ""
         let heading = body.starts_with("#")
         if heading { while body.starts_with("#") { body = body[1..body.len()].clone() }; body = body.trim().clone() }
         let inner = body.trim().clone()
         if inner.starts_with("- ") || inner.starts_with("* ") {
             for _i in 0..find_from(body, inner, 0) { lead.push(" ") }
-            lead.push("•  ")
-            body = inner[2..inner.len()].clone()
+            let open = inner.starts_with("- [ ] ")
+            let done = inner.starts_with("- [x] ")
+            lead.push(if open { "☐  " } else if done { "☑  " } else { "•  " })
+            body = inner[(if open || done { 6 } else { 2 })..inner.len()].clone()
         }
         let row = MdRow { spans: [], block: false }
         if !lead.is_empty() { add_span(mut row, lead, .Plain) }
@@ -103,6 +121,7 @@ fn markdown(text: str, columns: u64) -> Vec<MdRow> {
             }
         }
         out.push(move row)
+        for i in first..out.len() { out[i].quote = quote }
     }
     out
 }
