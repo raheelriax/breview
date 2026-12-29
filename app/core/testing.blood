@@ -20,7 +20,7 @@ priv fn sample_prs() -> Vec<Pr> {
     [pr(1, "fe", "ana", ["AB-1", "AB-2"], "open"), pr(2, "be", "bo", ["AB-1"], "open"), pr(3, "fe", "bo", [], "open"), pr(4, "fe", "ana", ["AB-1"], "merged")]
 }
 
-priv fn changed_file(path: str, row: u64) -> File { File { path: path.clone(), old: "", added: 1, deleted: 0, row: row, digest: "d", viewed: false, comments: 0 } }
+priv fn changed_file(path: str, row: u64) -> File { File { path: path.clone(), old: "", state: "changed", added: 1, deleted: 0, row: row, digest: "d", viewed: false, comments: 0 } }
 
 priv fn routed(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     update(mut s, move msg, mut cmds)
@@ -32,7 +32,7 @@ priv fn reviewed() -> State {
     s.prs = sample_prs()
     rebuild_nav(mut s)
     select(mut s, 0)
-    let f = File { path: "src/a.ts", old: "", added: 0, deleted: 0, row: 0, digest: "d", viewed: false, comments: 0 }
+    let f = File { path: "src/a.ts", old: "", state: "changed", added: 0, deleted: 0, row: 0, digest: "d", viewed: false, comments: 0 }
     s.files = [f.clone(), File { path: "src/b.ts", row: 7, ..f.clone() }]
     s.folded = [false, false]
     for r in [

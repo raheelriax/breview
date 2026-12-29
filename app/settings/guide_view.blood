@@ -1,38 +1,79 @@
 namespace breview
 
-fn tour() -> Vec<(str, str, str)> { [
-    (ICON_LIST, "Pick a pull request", "The list on the left can be grouped by repository, author, ticket or your own groups. Viewed files are remembered."),
-    (ICON_COMMENT, "Ask about any line", "Click a line in the diff, type a question and press Ask. The answer stays pinned there and is reused next time."),
-    (ICON_AGENT, "Review with agent", "The agent explains each file and pins notes to lines. Nothing is posted unless you choose that in Settings."),
-    (ICON_DONE, "Submit your review", "Your comments and the notes you add wait as a draft. Check them, then press Submit review."),
+fn tour() -> Vec<(str, str)> { [
+    ("Pick a pull request", "Use Group by above the list to sort by repository, author, ticket or your own groups. Viewed files are remembered."),
+    ("Ask about any line", "Click a line in the diff, choose Ask agent and type a question. The answer stays pinned there and is reused next time."),
+    ("Start a review", "The agent explains each file and pins notes to lines. Nothing is posted unless you choose that in Settings."),
+    ("Submit your review", "Your comments and the notes you add wait as a draft. Check them, then press Submit review."),
 ] }
 
-fn step_mark(t: Theme, state: str, number: u64) -> (str, u32, u32) {
-    if state == "done" { ("✓", t.on_fill, t.accent_fill) } else { ("$number", if state == "todo" { t.text } else { t.muted }, t.control) }
+fn step_state(t: Theme, state: str) -> (str, u32, str) {
+    if state == "done" { return (ICON_DONE, t.success, "Done") }
+    if state == "todo" { return (ICON_STEP, t.text, "To do") }
+    (ICON_STEP_OPTIONAL, t.muted, "Optional")
 }
 
 fn draw_step(s: State, mut v: ui.View<Msg>, i: u64) {
     let t = s.theme
     let x = s.steps[i]
-    let (mark, ink, tone) = step_mark(t, x.state, i + 1)
-    let circle = v.style(ui.Style.plain().with_bg(rgb(tone)).with_border(EDGE, rgb(t.border)).with_radius(RADIUS_PANEL))
-    let sign = v.style(words(.SmallStrong, ink))
-    let name = v.style(words(.BodyStrong, if x.state == "done" { t.muted } else { t.text }))
-    let dim = v.style(words(.Small, t.muted))
-    let code = v.style(words(.Code, t.text))
-    let frame = v.style(fill(t.sunken).with_border(EDGE, rgb(t.border)).with_radius(RADIUS))
-    v.row("p$i", ui.Box { gap: SPACE_14, pad: ui.Insets { top: SPACE_8, bottom: SPACE_8, right: SPACE_8 } }) { mut v =>
-        v.row("mark", ui.Box { w: .Fixed { pt: STEP_MARK }, h: .Fixed { pt: STEP_MARK }, align: .Center, justify: .Center, style: circle }) { mut v => v.text("n", mark, sign) }
-        v.col("words", ui.Box { w: .Fill, gap: SPACE_6, pad: ui.Insets { top: SPACE_4 } }) { mut v =>
-            v.text("l", if x.state == "optional" { "${x.title} (optional)" } else { x.title }, name)
+    let (sign, ink, label) = step_state(t, x.state)
+    let name = v.style(words(.BodyStrong, t.text))
+    let state = v.style(words(.Small, ink))
+    let dim = v.style(words(.Body, t.muted))
+    let code = v.style(words(.CodeBlock, t.text))
+    let frame_look = v.style(fill(t.control).with_radius(RADIUS))
+    let rule = v.style(fill(t.border_subtle))
+    v.row("p$i", ui.Box { gap: SPACE_12, pad: ui.Insets { top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
+        icon(mut v, "mark", sign, GLYPH_STEP - GLYPH_ROOM, ink)
+        v.col("words", ui.Box { w: .Fill }) { mut v =>
+            v.row("l", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_8, align: .Center }) { mut v => v.text("l", x.title, name); v.text("s", label, state) }
             if x.state != "done" {
                 v.text_box("a", x.about, .Fill, .Hug, dim)
-                v.row("do", ui.Box { gap: SPACE_8, align: .Center }) { mut v =>
-                    if !x.command.is_empty() {
-                        v.row("code", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL }, align: .Center, style: frame, pad: ui.Insets { left: SPACE_10, right: SPACE_10 } }) { mut v => v.text("c", x.command, code) }
-                        button(mut v, t, "copy", if s.copied == i + 1 { "Copied" } else { "Copy" }, Msg.CopyStep { step: i })
+                if !x.command.is_empty() {
+                    v.row("gap", ui.Box { h: .Fixed { pt: SPACE_6 } }) { _v => }
+                    v.row("do", ui.Box { h: .Fixed { pt: COMMAND }, align: .Center, style: frame_look, pad: ui.Insets { left: SPACE_10, right: SPACE_4 } }) { mut v =>
+                        v.text_box("c", x.command, .Fill, .Fixed { pt: LINE_BODY }, code)
+                        icon_button(mut v, t, "copy", if s.copied == i + 1 { ICON_CHECK } else { ICON_COPY }, Msg.CopyStep { step: i })
                     }
-                    if !x.link.is_empty() { quiet(mut v, t, "link", "Open page", false, Msg.OpenStep { step: i }) }
+                }
+                if !x.link.is_empty() {
+                    v.row("gap2", ui.Box { h: .Fixed { pt: SPACE_6 } }) { _v => }
+                    labelled(mut v, "link", ICON_OPEN, "Open page", true, t.text, second_look(t), Msg.OpenStep { step: i })
+                }
+            }
+        }
+    }
+    v.row("r$i", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
+}
+
+fn draw_agents(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    v.row("agents", ui.Box { gap: SPACE_12, pad: ui.Insets { top: SPACE_16, bottom: SPACE_12 } }) { mut v =>
+        for a in s.agents {
+            let on = a.value == s.agent
+            let ink = v.style(words(if on { Type.BodyStrong } else { Type.Body }, t.text))
+            let base = if on { fill(t.selected).with_border(EDGE, rgb(t.accent)) } else { fill(t.surface).with_border(EDGE, rgb(t.border)).with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.row_pressed)) }
+            let st = v.style(base.with_radius(RADIUS_CARD))
+            v.row(a.value, ui.Box { w: .Fill, h: .Fixed { pt: AGENT_CARD }, align: .Center, style: st, pad: ui.Insets { left: SPACE_12, right: SPACE_12 } }) { mut v =>
+                v.on_click(Msg.ChooseAgent { name: a.value.clone() })
+                v.text_box("l", a.label, .Fill, .Fixed { pt: LINE_BODY }, ink)
+                if on { icon(mut v, "i", ICON_CHECK, GLYPH, t.accent) }
+            }
+        }
+    }
+}
+
+fn draw_tips(mut v: ui.View<Msg>, t: Theme) {
+    let name = v.style(words(.BodyStrong, t.text))
+    let dim = v.style(words(.Small, t.muted))
+    let tip = v.style(fill(t.surface).with_radius(RADIUS_CARD))
+    let tips = tour()
+    for k in 0..tips.len() / 2 {
+        v.row("pair$k", ui.Box { gap: SPACE_12, pad: ui.Insets { bottom: SPACE_12 } }) { mut v =>
+            for i in k * 2..k * 2 + 2 {
+                v.col("t$i", ui.Box { w: .Fill, style: tip, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
+                    v.text("l", tips[i].0, name)
+                    v.text_box("a", tips[i].1, .Fill, .Hug, dim)
                 }
             }
         }
@@ -42,48 +83,24 @@ fn draw_step(s: State, mut v: ui.View<Msg>, i: u64) {
 fn draw_guide(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let title = v.style(words(.PageTitle, t.text))
-    let head = v.style(words(.Section, t.text))
-    let name = v.style(words(.BodyStrong, t.text))
-    let dim = v.style(words(.Small, t.muted))
-    let warn = v.style(words(.Small, t.pending))
-    let rule = v.style(fill(t.border))
-    let frame = v.style(fill(t.sunken).with_border(EDGE, rgb(t.border)).with_radius(RADIUS))
+    let head = v.style(words(.Section, t.muted))
+    let dim = v.style(words(.Body, t.muted))
+    let edge = page_edge(s.width)
     let left: u64 = 0
     for x in s.steps { if x.state == "todo" { left += 1 } }
-    v.col("guide", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: SPACE_24, right: SPACE_24, top: SPACE_32 } }) { mut v =>
-        v.row("head", ui.Box { h: .Fixed { pt: PAGE_HEAD }, gap: SPACE_12, align: .Center }) { mut v =>
+    v.col("guide", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.scroll("steps", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: PAGE_TOP, bottom: SPACE_32 } }) { mut v =>
             v.text("t", "Set up breview", title)
-            v.text_box("notice", s.notice, .Fill, .Fixed { pt: LINE }, warn)
-            button(mut v, t, "again", "Check again", Msg.CheckSteps)
-            if left == 0 { primary(mut v, t, "close", "Start reviewing", Msg.CloseGuide) } else { button(mut v, t, "close", "Close", Msg.CloseGuide) }
-        }
-        v.row("rule", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
-        v.scroll("steps", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-            v.col("who", ui.Box { gap: SPACE_8, pad: ui.Insets { top: SPACE_16, bottom: SPACE_8 } }) { mut v =>
-                v.text("t", "Which agent do you want to use?", head)
-                v.row("choices", ui.Box { w: .Hug, h: .Fixed { pt: SIDEBAR_ROW }, gap: SPACE_2, align: .Center, style: frame, pad: ui.Insets { left: SPACE_4, right: SPACE_4 } }) { mut v =>
-                    for a in s.agents { quiet(mut v, t, a.value, a.label, s.agent == a.value, Msg.ChooseAgent { name: a.value.clone() }) }
-                }
-                v.text("a", "You can change this later in Settings.", dim)
-            }
-            v.row("status", ui.Box { pad: ui.Insets { top: SPACE_12, bottom: SPACE_6 } }) { mut v =>
-                v.text("left", if left == 0 { "Everything is ready" } else if left == 1 { "1 step left. Run its command in a terminal, then press Check again." } else { "$left steps left. Run each command in a terminal, then press Check again." }, head)
-            }
+            v.text("about", if !s.notice.is_empty() { s.notice.clone() } else if left == 0 { "Everything is ready." } else { "Choose an agent, then finish the steps." }, dim)
+            draw_agents(s, mut v)
             for i in 0..s.steps.len() { draw_step(s, mut v, i) }
-            v.col("tour", ui.Box { gap: SPACE_10, pad: ui.Insets { top: SPACE_24, bottom: SPACE_32 } }) { mut v =>
-                v.text("t", "Your first review", head)
-                v.row("r", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
-                let tips = tour()
-                for i in 0..tips.len() {
-                    v.row("t$i", ui.Box { gap: SPACE_14, pad: ui.Insets { top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
-                        icon(mut v, "i", tips[i].0, GLYPH_STEP, if tips[i].0 == ICON_AGENT { t.agent } else { t.accent })
-                        v.col("words", ui.Box { w: .Fill, gap: SPACE_4 }) { mut v =>
-                            v.text("l", tips[i].1, name)
-                            v.text_box("a", tips[i].2, .Fill, .Hug, dim)
-                        }
-                    }
-                }
+            v.row("go", ui.Box { gap: SPACE_8, justify: .End, pad: ui.Insets { top: SPACE_16, bottom: SPACE_24 } }) { mut v =>
+                if left > 0 { press_button(mut v, "later", "Not now", false, plain_look(t, t.muted), Msg.CloseGuide) }
+                labelled(mut v, "again", ICON_REFRESH, "Check again", false, t.text, second_look(t), Msg.CheckSteps)
+                if left == 0 { primary(mut v, t, "close", "Start reviewing", Msg.CloseGuide) } else { idle_button(mut v, t, "close", "Start reviewing", .Hug) }
             }
+            v.row("using", ui.Box { pad: ui.Insets { bottom: SPACE_10 } }) { mut v => v.text("t", "Using breview", head) }
+            draw_tips(mut v, t)
         }
     }
 }

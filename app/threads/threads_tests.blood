@@ -105,9 +105,9 @@ test "clicking a note opens its thread, and a follow-up carries it" {
     let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
     s.tab = .Ask
-    let y = HEADER + FILE_HEAD + HUNK_ROW + DIFF_ROW * 3.0 + thread_height(s, 4) - GAP - CARD_FOOT / 2.0
-    w.input_with(mut s, .Down { x: 900.0, y: y }, draw, routed)
-    w.input_with(mut s, .Up { x: 900.0, y: y }, draw, routed)
+    let ask = w.rect_of(frame("split").child("diff").child("lines").child("t4").child("card").child("foot").child("ask")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    w.input_with(mut s, .Down { x: ask.x + ask.w / 2.0, y: ask.y + ask.h / 2.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: ask.x + ask.w / 2.0, y: ask.y + ask.h / 2.0 }, draw, routed)
     assert where(s) == "src/a.ts  line 5"
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
     w.input_with(mut s, .Commit { text: "sure?" }, draw, routed)
@@ -125,7 +125,7 @@ test "typing in the comment box grows it, and Cmd Enter adds the comment" {
         press(mut s, Msg.Edit { which: .Comment, change: ui.FieldChange { operation: .Type, selection: s.box.line.selection, text: part.clone() } })
         press(mut s, Msg.Key { which: .Comment, key: .Break })
     }
-    assert laid_height(s, s.slot_of[4] + 1) == short + ui.engine.units(CARD_ROW * 2.0)
+    assert laid_height(s, s.slot_of[4] + 1) == short + ui.engine.units(CARD_ROW * 4.0)
     press(mut s, Msg.Send)
     let sent = std.json.decode<DraftRequest>(s.changes[0].body)?
     assert sent.body == "one\ntwo\nthree\nfour\nfive" && laid_height(s, s.slot_of[4] + 1) == short

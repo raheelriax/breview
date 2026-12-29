@@ -81,6 +81,14 @@ pub struct State {
     copied: u64 = 0
     asks: bool = true
     folds: bool = true
+    menu: Menu = .Closed
+    drawer: bool = false
+    leaving: bool = false
+    adding: bool = false
+    dropping: str = ""
+    hide_list: bool = false
+    hide_tree: bool = false
+    shut: Vec<str> = ["Archived"]
 }
 
 pub struct Post { path: str, body: str }

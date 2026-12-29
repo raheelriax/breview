@@ -6,8 +6,9 @@ fn current_file(s: State) -> u64 {
 }
 
 fn file_mark(t: Theme, f: File) -> (str, u32) {
-    if !f.old.is_empty() && f.old != f.path { return (ICON_FILE_RENAMED, t.accent) }
-    if f.deleted == 0 && f.added > 0 { return (ICON_FILE_ADDED, t.success) }
+    if f.state == "added" { return (ICON_FILE_ADDED, t.success) }
+    if f.state == "deleted" { return (ICON_FILE_DELETED, t.danger) }
+    if f.state == "renamed" { return (ICON_FILE_RENAMED, t.accent) }
     (ICON_FILE_CHANGED, t.pending)
 }
 
@@ -17,26 +18,30 @@ fn draw_files(s: State, mut v: ui.View<Msg>) {
     let dim = v.style(words(.Body, t.muted))
     let count = v.style(words(.Caption, t.agent))
     let talk = v.style(words(.Caption, t.muted))
-    let row = v.style(ui.Style { radius: RADIUS, hover_bg: .Some(rgb(t.hover)) })
+    let row = v.style(ui.Style { radius: RADIUS, hover_bg: .Some(rgb(t.hover)), pressed_bg: .Some(rgb(t.row_pressed)) })
     let here = v.style(ui.Style { radius: RADIUS, bg: .Some(rgb(t.selected)) })
     let at = s.files_list.shown()
     let current = current_file(s)
+    let total = v.style(words(.Small, t.muted))
+    v.row("count", ui.Box { h: .Fixed { pt: TREE_HEAD }, align: .Center, pad: ui.Insets { left: SPACE_8 } }) { mut v =>
+        if !s.files.is_empty() { v.text("n", if s.files.len() == 1 { "1 file" } else { "${s.files.len()} files" }, total) }
+    }
     v.list("files", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
         for i in at.first..at.end {
             match s.tree[i] {
                 Leaf.Folder { name: folder, depth } => {
-                    v.row_ix(i, ui.Box { h: .Fixed { pt: FILE_ROW }, gap: SPACE_6, align: .Center, pad: ui.Insets { left: SPACE_8 + depth.to_f32() * TREE_INDENT, right: SPACE_6 } }) { mut v =>
+                    v.row_ix(i, ui.Box { h: .Fixed { pt: FILE_ROW }, gap: SPACE_8, align: .Center, pad: ui.Insets { left: SPACE_8 + depth.to_f32() * TREE_INDENT, right: SPACE_6 } }) { mut v =>
                         icon(mut v, "i", ICON_FOLDER, GLYPH_FILE, t.muted)
-                        v.text_box("n", folder, .Fill, .Fixed { pt: LINE }, name)
+                        v.text_box("n", folder, .Fill, .Fixed { pt: LINE_BODY }, dim)
                     }
                 },
                 Leaf.Item { file, depth } => {
                     let f = s.files[file]
                     let (shape, ink) = file_mark(t, f)
-                    v.row_ix(i, ui.Box { h: .Fixed { pt: FILE_ROW }, gap: SPACE_6, align: .Center, style: if file == current { here } else { row }, pad: ui.Insets { left: SPACE_8 + depth.to_f32() * TREE_INDENT, right: SPACE_8 } }) { mut v =>
+                    v.row_ix(i, ui.Box { h: .Fixed { pt: FILE_ROW }, gap: SPACE_8, align: .Center, style: if file == current { here } else { row }, pad: ui.Insets { left: SPACE_8 + depth.to_f32() * TREE_INDENT, right: SPACE_8 } }) { mut v =>
                         v.on_click(Msg.GoTo { file: file })
                         icon(mut v, "s", shape, GLYPH_FILE, ink)
-                        v.text_box("n", file_name(f.path), .Fill, .Fixed { pt: LINE }, if f.viewed { dim } else { name })
+                        v.text_box("n", file_name(f.path), .Fill, .Fixed { pt: LINE_BODY }, if f.viewed { dim } else { name })
                         if file < s.note_counts.len() && s.note_counts[file] > 0 { icon(mut v, "a", ICON_AGENT, GLYPH_TINY, t.agent); v.text("k", "${s.note_counts[file]}", count) }
                         if f.comments > 0 { icon(mut v, "c", ICON_COMMENT, GLYPH_TINY, t.muted); v.text("m", "${f.comments}", talk) }
                         if f.viewed { icon(mut v, "i", ICON_CHECK, GLYPH_BADGE, t.muted) }

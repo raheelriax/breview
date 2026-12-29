@@ -6,69 +6,59 @@ fn state_mark(t: Theme, p: Pr) -> (str, u32) {
     if p.draft { (ICON_PR_DRAFT, t.muted) } else { (ICON_PR_OPEN, t.success) }
 }
 
-fn badge(t: Theme, p: Pr) -> (str, u32) {
-    if p.session == "changed" { return ("New commits", t.accent) }
-    if p.review == "approved" { return ("Approved", t.success) }
-    if p.review == "changes_requested" { return ("Changes requested", t.danger) }
-    if p.draft && p.state == "open" { return ("Draft", t.muted) }
-    ("", t.muted)
+fn badge(s: State, p: Pr) -> (str, str, u32) {
+    let t = s.theme
+    if job_of(s, p.repo, p.number) is .Some(j) && s.jobs[j].running { return (ICON_AGENT, "Agent reviewing", t.agent) }
+    if p.session == "changed" { return (ICON_REFRESH, "New commits", t.accent) }
+    if p.review == "changes_requested" { return (ICON_WARNING, "Changes requested", t.danger) }
+    if p.review == "approved" { return (ICON_DONE, "Approved", t.success) }
+    if p.draft && p.state == "open" { return (ICON_PR_DRAFT, "Draft", t.muted) }
+    ("", "", t.muted)
 }
 
 fn draw_prs(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
-    let head = v.style(words(.SmallStrong, t.text))
+    let head = v.style(words(.BodyStrong, t.text))
+    let sub = v.style(words(.Caption, t.muted))
+    let count = v.style(words(.Body, t.muted))
     let title = v.style(words(.BodyStrong, t.text))
+    let open = v.style(words(.Body, t.text))
     let seen = v.style(words(.Body, t.muted))
-    let dim = v.style(words(.Caption, t.muted))
-    let plain = v.style(ui.Style { radius: RADIUS, hover_bg: .Some(rgb(t.hover)) })
-    let picked = v.style(ui.Style { radius: RADIUS, bg: .Some(rgb(t.selected)) })
+    let plain = v.style(ui.Style.plain().with_hover_bg(rgb(t.hover)).with_pressed_bg(rgb(t.row_pressed)).with_radius(RADIUS))
+    let picked = v.style(fill(t.selected).with_radius(RADIUS))
     let at = s.nav_list.shown()
     v.list("prs", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
         for i in at.first..at.end {
             match s.nav[i] {
-                Nav.Head { label, count, depth } => {
-                    v.row_ix(i, ui.Box { h: .Fixed { pt: HEAD_ROW }, gap: SPACE_6, align: .Center, pad: ui.Insets { left: SPACE_10 + depth.to_f32() * TREE_INDENT, right: SPACE_8 } }) { mut v =>
-                        v.text("t", label, head)
-                        v.text("n", "$count", dim)
+                Nav.Head { label, count: n, depth } => {
+                    let shut = s.shut.contains(label)
+                    v.row_ix(i, ui.Box { h: .Fixed { pt: HEAD_ROW }, gap: SPACE_6, align: .Center, style: plain, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+                        v.on_click(Msg.FoldGroup { label: label.clone() })
+                        if shut { icon(mut v, "f", ICON_FOLD_SHUT, GLYPH_BADGE, t.muted) }
+                        if label == "Archived" { icon(mut v, "a", ICON_ARCHIVED, GLYPH_FILE, t.muted) }
+                        v.text("t", label, if depth > 0 { sub } else if label == "Archived" { count } else { head })
+                        v.text("n", "$n", if depth > 0 { sub } else { count })
                     }
                 },
-                Nav.Item { pr, depth } => {
+                Nav.Item { pr, .. } => {
                     let p = s.prs[pr]
                     let on = p.number == s.number && p.repo == s.repo
-                    let (mark, ink) = if job_of(s, p.repo, p.number) is .Some(j) && s.jobs[j].running { ("Agent reviewing", t.agent) } else { badge(t, p) }
+                    let (sign, mark, ink) = badge(s, p)
                     let (shape, tone) = state_mark(t, p)
-                    v.row_ix(i, ui.Box { h: .Fixed { pt: PR_ROW }, gap: SPACE_8, align: .Center, style: if on { picked } else { plain }, pad: ui.Insets { left: SPACE_10 + depth.to_f32() * TREE_INDENT, right: SPACE_8 } }) { mut v =>
+                    let note = v.style(words(.Caption, ink))
+                    v.row_ix(i, ui.Box { h: .Fixed { pt: PR_ROW }, gap: SPACE_8, style: if on { picked } else { plain }, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
                         v.on_click(Msg.OpenPr { pr: pr })
-                        v.col("i", ui.Box { w: .Hug, h: .Fill, pad: ui.Insets { top: SPACE_8 } }) { mut v => icon(mut v, "s", shape, GLYPH_LARGE, tone) }
-                        v.col("b", ui.Box { gap: SPACE_4 }) { mut v =>
-                            v.text_box("t", p.title, .Fill, .Fixed { pt: LINE_BODY }, if on || p.session != "seen" { title } else { seen })
-                            v.row("m", ui.Box { gap: SPACE_6, align: .Center }) { mut v =>
-                                v.text("n", "#${p.number} by ${p.author}", dim)
-                                if !mark.is_empty() { pill(mut v, "b", mark, ink) }
+                        icon(mut v, "s", shape, GLYPH_LARGE, tone)
+                        v.col("b", ui.Box { h: .Fill }) { mut v =>
+                            v.text_box("t", p.title, .Fill, .Fixed { pt: LINE_BODY }, if on { open } else if p.session != "seen" { title } else { seen })
+                            v.row("m", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>
+                                v.text_box("n", "#${p.number} · ${p.author}", .Fill, .Fixed { pt: LINE }, sub)
+                                if !mark.is_empty() { icon(mut v, "k", sign, GLYPH_BADGE, ink); v.text("b", mark, note) }
                             }
                         }
                     }
                 },
             }
         }
-    }
-}
-
-fn group_title(g: Group) -> str {
-    match g { Group.Repo => "Repo", Group.Author => "Author", Group.Ticket => "Ticket", Group.Custom => "Custom", Group.None => "None" }
-}
-
-fn group_rows(mut v: ui.View<Msg>, s: State) {
-    let t = s.theme
-    let hint = v.style(words(.Caption, t.muted))
-    let first: Vec<Group> = [.Repo, .Author, .Ticket, .Custom]
-    let second: Vec<Group> = [.None, .Repo, .Author, .Ticket]
-    v.row("by", ui.Box { gap: SPACE_2, align: .Center }) { mut v =>
-        v.row("l", ui.Box { w: .Fixed { pt: GROUP_LABEL } }) { mut v => v.text("l", "Group", hint) }
-        for g in first { quiet(mut v, t, group_name(g), group_title(g), s.group == g, Msg.GroupBy { group: g }) }
-    }
-    v.row("then", ui.Box { gap: SPACE_2, align: .Center }) { mut v =>
-        v.row("l", ui.Box { w: .Fixed { pt: GROUP_LABEL } }) { mut v => v.text("l", "Then", hint) }
-        for g in second { quiet(mut v, t, group_name(g), group_title(g), s.then == g, Msg.ThenBy { group: g }) }
     }
 }

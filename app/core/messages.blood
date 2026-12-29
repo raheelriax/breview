@@ -14,18 +14,26 @@ pub enum Msg {
     GroupBy { group: Group }
     ThenBy { group: Group }
     Refresh
+    OpenMenu { menu: Menu }
+    CloseMenus
+    Stay
+    ToggleList
+    ToggleTree
+    FoldGroup { label: str }
+    PickName { name: str }
     Pick { row: u64, extend: bool }
     Edit { which: Which, change: ui.FieldChange }
     Key { which: Which, key: BoxKey }
     TabTo { to: Tab }
     Fold { file: u64 }
     Expand { line: u64 }
-    Reply { line: u64 }
+    Reply { line: u64, to: Tab }
     Send
     Naming(ui.FieldChange)
     AskAgain { question: str }
     Stop
     Close
+    Leave
     OpenNote { answer: u64 }
     Review
     StopReview
@@ -47,7 +55,8 @@ pub enum Msg {
     SaveText { item: u64 }
     RepoName(ui.FieldChange)
     AddRepo
-    RemoveRepo
+    RemoveRepo { repo: str }
+    NameRepo { on: bool }
     Guide
     CloseGuide
     CheckSteps

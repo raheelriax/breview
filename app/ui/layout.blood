@@ -1,0 +1,20 @@
+namespace breview
+
+@derive(Copy, Eq) pub enum Menu { Closed, Grouping, Named }
+
+fn narrow(s: State) -> bool { s.width < NARROW }
+fn list_shown(s: State) -> bool { !narrow(s) && !s.hide_list }
+fn side_width(s: State) -> f32 { if list_shown(s) { SIDE } else { 0.0 } }
+fn tree_width(s: State) -> f32 { if s.hide_tree { 0.0 } else if narrow(s) { TREE_NARROW } else { TREE } }
+fn main_width(s: State) -> f32 { s.width - side_width(s) }
+fn diff_width(s: State) -> f32 { main_width(s) - (if s.hide_tree { SPACE_8 } else { tree_width(s) }) }
+fn columns(s: State) -> u64 { std.num.max((diff_width(s) - GUTTER - SPACE_8 * 2.0) / CELL, 1.0).to_u64() }
+fn card_width(s: State) -> f32 { std.num.clamp(diff_width(s) - NUMBERS - SPACE_8, CARD_MIN, CARD_MAX) }
+fn card_columns(s: State) -> u64 { ((card_width(s) - SPACE_14 * 2.0 - SPACE_10) / TEXT_CELL).to_u64() }
+
+fn frame(move key: str) -> ui.Id { ui.key("root").child("frame").child("main").child(key) }
+
+fn relay(mut s: State) {
+    fit(mut s)
+    if s.picked is .Some(held) { weave(mut s); reveal(mut s, held.1) } else { weave(mut s) }
+}

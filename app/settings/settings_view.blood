@@ -1,107 +1,131 @@
 namespace breview
 
 fn switch_id(item: u64) -> ui.Id {
-    ui.key("root").child("main").child("options").child("body").child("rows").child("i$item").child("control").child("switch")
+    frame("options").child("rows").child("i$item").child("control").child("switch")
 }
 
 fn draw_switch(s: State, mut v: ui.View<Msg>, i: u64) {
     let t = s.theme
     let on = s.items[i].value == "on"
-    let track = v.style(ui.Style.plain().with_bg(rgb(if on { t.accent_fill } else { t.control })).with_border(EDGE, rgb(if on { t.accent_fill } else { t.muted })).with_radius(RADIUS_PILL))
+    let base = fill(if on { t.accent_fill } else { t.control }).with_border(EDGE, rgb(if on { t.accent_fill } else { t.muted })).with_radius(RADIUS_PILL)
+    let rail = v.style(if on { base } else { base.with_hover_border(rgb(t.text)) })
     let knob = v.style(fill(if on { t.on_fill } else { t.muted }).with_radius(KNOB / 2.0))
-    let state = v.style(words(.Small, t.muted))
-    v.row("switch", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL }, gap: SPACE_8, align: .Center }) { mut v =>
+    v.row("switch", ui.Box { w: .Fixed { pt: SWITCH_WIDTH }, h: .Fixed { pt: SWITCH }, align: .Center, justify: if on { .End } else { .Start }, style: rail, pad: ui.Insets { left: SPACE_2, right: SPACE_2 } }) { mut v =>
         v.on_click(Msg.Set { item: i, value: if on { "off" } else { "on" } })
-        v.text("l", if on { "On" } else { "Off" }, state)
-        v.row("track", ui.Box { w: .Fixed { pt: SWITCH_WIDTH }, h: .Fixed { pt: SWITCH }, align: .Center, justify: if on { .End } else { .Start }, style: track, pad: ui.Insets { left: SPACE_2, right: SPACE_2 } }) { mut v =>
-            v.row("knob", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB }, style: knob }) { _v => }
-        }
+        v.row("knob", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB }, style: knob }) { _v => }
     }
 }
 
 fn draw_choices(s: State, mut v: ui.View<Msg>, i: u64) {
     let t = s.theme
-    let frame = v.style(fill(t.sunken).with_border(EDGE, rgb(t.border)).with_radius(RADIUS))
-    v.row("choices", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL }, gap: SPACE_2, align: .Center, style: frame, pad: ui.Insets { left: SPACE_4, right: SPACE_4 } }) { mut v =>
-        for o in s.items[i].options { quiet(mut v, t, o.value, o.label, s.items[i].value == o.value, Msg.Set { item: i, value: o.value.clone() }) }
+    let rail = v.style(fill(t.control).with_radius(RADIUS))
+    v.row("choices", track(SEGMENT, rail)) { mut v =>
+        for o in s.items[i].options { segment(mut v, t, o.value, "", o.label, s.items[i].value == o.value, SEGMENT, Msg.Set { item: i, value: o.value.clone() }) }
     }
+}
+
+fn field_look(t: Theme, empty: bool) -> ui.Style {
+    words(.Body, if empty { t.muted } else { t.text }).with_bg(rgb(t.surface)).with_border(EDGE, rgb(t.border)).with_hover_border(rgb(t.muted)).with_radius(RADIUS).with_pad_xy(SPACE_8, SPACE_4)
 }
 
 fn draw_typed(s: State, mut v: ui.View<Msg>, i: u64) {
     let t = s.theme
-    let field = v.style(words(.Code, t.text).with_bg(rgb(t.sunken)).with_border(EDGE, rgb(t.border)).with_radius(RADIUS).with_pad_xy(SPACE_8, SPACE_6))
-    v.row("typed", ui.Box { w: .Hug, gap: SPACE_6, align: .Center }) { mut v =>
+    let field = v.style(field_look(t, s.typed[i].value.is_empty()))
+    v.row("typed", ui.Box { w: .Hug, gap: SPACE_8, align: .Center }) { mut v =>
+        if s.typed[i].value != s.items[i].value { button(mut v, t, "save", "Save", Msg.SaveText { item: i }) }
         v.text_field("field", s.items[i].label, s.typed[i], ui.FieldSpec { w: .Fixed { pt: FIELD }, h: .Fixed { pt: CONTROL }, style: field }) { move change => Msg.Typing { item: i, change: move change } }
         v.on_key(.Enter, ui.Mods {}, Msg.SaveText { item: i })
-        if s.typed[i].value != s.items[i].value { primary(mut v, t, "save", "Save", Msg.SaveText { item: i }) }
     }
 }
+
+fn scope_row(s: State, mut v: ui.View<Msg>, key: str, label: str, repo: str) {
+    let t = s.theme
+    let on = s.scope == repo
+    let ink = v.style(words(.Body, t.text))
+    let st = v.style((if on { fill(t.selected) } else { ui.Style.plain().with_hover_bg(rgb(t.hover)).with_pressed_bg(rgb(t.row_pressed)) }).with_radius(RADIUS))
+    v.row(key, ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: st, pad: ui.Insets { left: SPACE_10, right: SPACE_4 } }) { mut v =>
+        v.on_click(Msg.Scope { repo: repo.clone() })
+        v.text_box("n", label, .Fill, .Fixed { pt: LINE_BODY }, ink)
+        if !repo.is_empty() {
+            if s.dropping == repo { danger(mut v, t, "sure", "Remove?", Msg.RemoveRepo { repo: repo.clone() }) } else { icon_button(mut v, t, "drop", ICON_TRASH, Msg.RemoveRepo { repo: repo.clone() }) }
+        }
+    }
+}
+
+fn draw_scopes(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let side = v.style(fill(t.sunken))
+    let title = v.style(words(.Title, t.text))
+    let back = plain_look(t, t.muted)
+    v.col("scopes", ui.Box { w: .Fixed { pt: SIDEBAR }, h: .Fill, gap: SPACE_2, style: side, pad: ui.Insets { left: SPACE_8, right: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+        v.row("top", ui.Box { h: .Fixed { pt: LIST_BAR }, align: .Center, justify: .End }) { mut v => labelled(mut v, "back", ICON_BACK, "Back", true, t.muted, back, Msg.Settings) }
+        v.row("title", ui.Box { h: .Fixed { pt: LIST_BAR }, align: .Center, pad: ui.Insets { left: SPACE_10 } }) { mut v => v.text("t", "Settings", title) }
+        scope_row(s, mut v, "all", "All repositories", "")
+        for r in s.scopes { scope_row(s, mut v, r, r, r) }
+        if s.adding {
+            let box = v.style(fill(t.surface).with_radius(RADIUS))
+            let field = v.style(field_look(t, s.new_repo.value.is_empty()))
+            v.col("add", ui.Box { gap: SPACE_8, style: box, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+                v.text_field("field", "OWNER/NAME", s.new_repo, ui.FieldSpec { h: .Fixed { pt: CONTROL }, style: field }) { move change => Msg.RepoName(move change) }
+                v.on_key(.Enter, ui.Mods {}, Msg.AddRepo)
+                v.row("do", ui.Box { gap: SPACE_4, justify: .End }) { mut v =>
+                    plain(mut v, t, "cancel", "Cancel", Msg.NameRepo { on: false })
+                    press_button(mut v, "go", "Add", true, second_look(t), Msg.AddRepo)
+                }
+            }
+        } else {
+            labelled(mut v, "new", ICON_ADD, "Add repository", false, t.muted, back, Msg.NameRepo { on: true })
+        }
+        v.row("room", ui.Box { h: .Fill }) { _v => }
+        press_button(mut v, "guide", "Setup guide", false, back, Msg.Guide)
+    }
+}
+
+fn draw_setting(s: State, mut v: ui.View<Msg>, i: u64) {
+    let t = s.theme
+    let x = s.items[i]
+    let name = v.style(words(.BodyStrong, t.text))
+    let dim = v.style(words(.Small, t.muted))
+    let tag = v.style(words(.CaptionStrong, t.accent))
+    let ring = v.style(ui.Style.plain().with_border(EDGE, rgb(t.accent)).with_radius(RADIUS_SMALL))
+    let rule = v.style(fill(t.border_subtle))
+    v.row("i$i", ui.Box { min_h: SETTING, gap: SPACE_24, align: .Center, pad: ui.Insets { top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+        v.col("words", ui.Box { w: .Fill }) { mut v =>
+            v.row("l", ui.Box { min_h: LINE_BODY, gap: SPACE_8, align: .Center }) { mut v =>
+                v.text("l", x.label, name)
+                if x.own && !s.scope.is_empty() { chip(mut v, "own", "Changed for this repository", INLINE_CODE, SPACE_6, tag, ring) }
+                if x.own && x.key != "share" { press_button(mut v, "default", "Use default", true, plain_look(t, t.accent), Msg.Default { item: i }) }
+            }
+            v.text_box("a", x.about, .Fill, .Hug, dim)
+        }
+        v.row("control", ui.Box { w: .Hug, align: .Center }) { mut v =>
+            if x.options.is_empty() { draw_typed(s, mut v, i) } else if x.options[0].value == "on" { draw_switch(s, mut v, i) } else { draw_choices(s, mut v, i) }
+        }
+    }
+    v.row("r$i", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
+}
+
+fn page_edge(room: f32) -> f32 { std.num.max((room - PAGE) / 2.0, SPACE_24) }
 
 fn draw_settings(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let title = v.style(words(.PageTitle, t.text))
     let head = v.style(words(.Section, t.text))
-    let name = v.style(words(.BodyStrong, t.text))
-    let dim = v.style(words(.Small, t.muted))
-    let warn = v.style(words(.Small, t.pending))
-    let rule = v.style(fill(t.border))
-    let field = v.style(words(.Small, if s.new_repo.value.is_empty() { t.muted } else { t.text }).with_bg(rgb(t.canvas)).with_border(EDGE, rgb(t.border)).with_radius(RADIUS).with_pad_xy(SPACE_8, SPACE_6))
-    let row = v.style(ui.Style { radius: RADIUS, hover_bg: .Some(rgb(t.hover)) })
-    let here = v.style(ui.Style { radius: RADIUS, bg: .Some(rgb(t.selected)) })
-    let link = v.style(words(.Body, t.text))
-    v.col("options", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: SPACE_24, right: SPACE_24, top: SPACE_32 } }) { mut v =>
-        v.row("head", ui.Box { h: .Fixed { pt: PAGE_HEAD }, gap: SPACE_12, align: .Center }) { mut v =>
-            v.text("t", "Settings", title)
-            v.text_box("notice", s.notice, .Fill, .Fixed { pt: LINE }, warn)
-            button(mut v, t, "guide", "Setup guide", Msg.Guide)
-            button(mut v, t, "close", "Close", Msg.Settings)
-        }
-        v.row("rule", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
-        v.row("body", ui.Box { h: .Fill, gap: SPACE_24, pad: ui.Insets { top: SPACE_14 } }) { mut v =>
-            v.col("scopes", ui.Box { w: .Fixed { pt: SIDEBAR }, h: .Fill, gap: SPACE_2 }) { mut v =>
-                v.row("all", ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: if s.scope.is_empty() { here } else { row }, pad: ui.Insets { left: SPACE_10, right: SPACE_8 } }) { mut v =>
-                    v.on_click(Msg.Scope { repo: "" })
-                    v.text("n", "All repositories", link)
+    let dim = v.style(words(.Body, t.muted))
+    let warn = v.style(words(.Body, t.pending))
+    let edge = page_edge(s.width - SIDEBAR)
+    v.key(.Escape, ui.Mods {}, Msg.Settings)
+    v.row("options", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        draw_scopes(s, mut v)
+        v.scroll("rows", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: SPACE_32, bottom: SPACE_32 } }) { mut v =>
+            v.text("t", if s.scope.is_empty() { "All repositories" } else { s.scope.clone() }, title)
+            v.text("scope", if s.scope.is_empty() { "Used by every repository that does not set its own value." } else { "These values replace the ones in All repositories." }, dim)
+            if !s.notice.is_empty() { v.text_box("notice", s.notice, .Fill, .Hug, warn) }
+            for i in 0..s.items.len() {
+                if i == 0 || s.items[i - 1].section != s.items[i].section {
+                    v.row("s$i", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", s.items[i].section, head) }
                 }
-                for r in s.scopes {
-                    v.row(r, ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: if s.scope == r { here } else { row }, pad: ui.Insets { left: SPACE_10, right: SPACE_8 } }) { mut v =>
-                        v.on_click(Msg.Scope { repo: r.clone() })
-                        v.text_box("n", r, .Fill, .Fixed { pt: LINE }, link)
-                    }
-                }
-                v.row("add", ui.Box { h: .Fixed { pt: PAGE_HEAD }, gap: SPACE_6, align: .Center }) { mut v =>
-                    v.text_field("field", "OWNER/NAME", s.new_repo, ui.FieldSpec { h: .Fixed { pt: CONTROL }, style: field }) { move change => Msg.RepoName(move change) }
-                    v.on_key(.Enter, ui.Mods {}, Msg.AddRepo)
-                    button(mut v, t, "go", "Add", Msg.AddRepo)
-                }
-            }
-            v.scroll("rows", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-                v.text("scope", if s.scope.is_empty() { "These apply to every repository that does not set its own value." } else { "These apply to ${s.scope} only. The rest follow All repositories." }, dim)
-                for i in 0..s.items.len() {
-                    let x = s.items[i]
-                    if i == 0 || s.items[i - 1].section != x.section {
-                        v.col("s$i", ui.Box { gap: SPACE_8, pad: ui.Insets { top: SPACE_24, bottom: SPACE_4 } }) { mut v =>
-                            v.text("t", x.section, head)
-                            v.row("r", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
-                        }
-                    }
-                    v.row("i$i", ui.Box { gap: SPACE_24, align: .Center, pad: ui.Insets { top: SPACE_8, bottom: SPACE_8, right: SPACE_8 } }) { mut v =>
-                        v.col("words", ui.Box { w: .Fill, gap: SPACE_4 }) { mut v =>
-                            v.text("l", x.label, name)
-                            v.text_box("a", x.about, .Fill, .Hug, dim)
-                        }
-                        v.row("control", ui.Box { w: .Hug, gap: SPACE_8, align: .Center }) { mut v =>
-                            if x.own && !(x.key == "share") { quiet(mut v, t, "default", "Use default", false, Msg.Default { item: i }) }
-                            if x.options.is_empty() { draw_typed(s, mut v, i) } else if x.options[0].value == "on" { draw_switch(s, mut v, i) } else { draw_choices(s, mut v, i) }
-                        }
-                    }
-                }
-                if !s.scope.is_empty() {
-                    v.row("remove", ui.Box { gap: SPACE_24, align: .Center, pad: ui.Insets { top: SPACE_24, bottom: SPACE_24, right: SPACE_8 } }) { mut v =>
-                        v.text_box("a", "Takes this repository and its settings out of the app. Saved notes stay on this Mac.", .Fill, .Hug, dim)
-                        button(mut v, t, "go", "Remove repository", Msg.RemoveRepo)
-                    }
-                }
+                draw_setting(s, mut v, i)
             }
         }
     }

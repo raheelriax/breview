@@ -33,6 +33,9 @@ test "a custom group is saved and shown" {
     let cmds = ui.Cmds.new<Msg>()
     update(mut s, Msg.SaveName, mut cmds)
     update(mut s, Msg.GroupBy { group: .Custom }, mut cmds)
-    assert outline(s.nav, s.prs) == "0:Mine(1) #1 0:No group(2) #2 #3 0:Archived(1) #4 "
+    assert outline(s.nav, s.prs) == "0:Mine(1) #1 0:No group(2) #2 #3 0:Archived(1) "
     assert s.outbox[0].path == "/custom"
+    update(mut s, Msg.FoldGroup { label: "Archived" }, mut cmds)
+    update(mut s, Msg.FoldGroup { label: "No group" }, mut cmds)
+    assert outline(s.nav, s.prs) == "0:Mine(1) #1 0:No group(2) 0:Archived(1) #4 "
 }

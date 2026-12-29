@@ -42,7 +42,7 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 | `app/review` | Running agent reviews, the draft and the submit window |
 | `app/settings` | The settings screen and the setup guide |
 | `app/theme` | Colours, text styles, sizes and icon names |
-| `app/ui` | Shared widgets, the header and the window |
+| `app/ui` | The window, its layout and menus, the header and shared widgets |
 | `service/api` | The HTTP server, and one file per group of requests |
 | `service/agents` | Running each agent, what it may read, prompts, checkouts and reviews |
 | `service/github` | `gh` and git, parsing patches, building a review |

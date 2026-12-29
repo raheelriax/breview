@@ -10,7 +10,7 @@ fn tab_state(s: State, m: Mark) -> (str, u32) {
     (ICON_PR_OPEN, t.muted)
 }
 
-fn tab_id(i: u64) -> ui.Id { ui.key("root").child("main").child("tabs").child("tab$i") }
+fn tab_id(i: u64) -> ui.Id { frame("tabs").child("tab$i") }
 
 fn tab_keys(s: State, mut v: ui.View<Msg>) {
     let count = s.marks.len()
@@ -20,27 +20,51 @@ fn tab_keys(s: State, mut v: ui.View<Msg>) {
     for i in 0..std.num.min(count, 9) { v.key(.Char { ch: 49 + i.to_u32() }, ui.Mods { cmd: true }, Msg.OpenTab { at: i }) }
 }
 
+// Tabs share the bar. When they would get too narrow, only those around the open one are drawn.
+fn tab_room(s: State) -> (f32, u64, u64) {
+    let count = s.marks.len()
+    if count == 0 { return (TAB_WIDTH, 0, 0) }
+    let free = main_width(s) - SPACE_8 * 2.0 - (if list_shown(s) { 0.0 } else { CONTROLS_ROOM + ICON_WIDTH + SPACE_8 })
+    let fits = std.num.max((free / (TAB_MIN + SPACE_2)).to_u64(), 1)
+    let drawn = std.num.min(count, fits)
+    let wide = std.num.clamp(free / drawn.to_f32() - SPACE_2, TAB_MIN, TAB_WIDTH)
+    let here: u64 = 0
+    for i in 0..count { if is_open(s, s.marks[i]) { here = i } }
+    let first = if here + 1 > drawn { here + 1 - drawn } else { 0 }
+    (wide, first, first + drawn)
+}
+
 fn draw_tabs(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let bar = v.style(fill(t.sunken))
-    let on = v.style(fill(t.canvas).with_border(EDGE, rgb(t.border)).with_radius(RADIUS))
-    let off = v.style(ui.Style { radius: RADIUS, hover_bg: .Some(rgb(t.hover)) })
-    let bright = v.style(words(.SmallStrong, t.text))
-    let dim = v.style(words(.Small, t.muted))
-    let count = std.num.max(s.marks.len(), 1).to_f32()
-    let room = std.num.clamp((s.width - side_width(s.width) - SPACE_12) / count - SPACE_4, TAB_MIN, TAB_WIDTH)
-    v.row("tabs", ui.Box { w: .Fill, h: .Fixed { pt: TABS }, gap: SPACE_4, align: .Center, style: bar, pad: ui.Insets { left: SPACE_6, right: SPACE_6 } }) { mut v =>
-        for i in 0..s.marks.len() {
+    let on = v.style(top_round(t.canvas))
+    let off = v.style(top_round(t.sunken).with_hover_bg(rgb(t.hover)).with_pressed_bg(rgb(t.row_pressed)))
+    let close = v.style(ui.Style.plain().with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS_SMALL))
+    let bright = v.style(words(.Body, t.text))
+    let fresh = v.style(words(.BodyStrong, t.text))
+    let dim = v.style(words(.Body, t.muted))
+    let (room, first, end) = tab_room(s)
+    v.row("tabs", ui.Box { w: .Fill, h: .Fixed { pt: TABS }, gap: SPACE_2, align: .End, style: bar, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+        if !list_shown(s) {
+            v.row("lead", ui.Box { w: .Fixed { pt: CONTROLS_ROOM + ICON_WIDTH + SPACE_4 }, h: .Fill, justify: .End, align: .Center }) { mut v => icon_button(mut v, t, "show", ICON_SIDE, Msg.ToggleList) }
+        }
+        for i in first..end {
             let m = s.marks[i]
             let here = is_open(s, m)
             let (shape, ink) = tab_state(s, m)
+            let over = v.hover_within(tab_id(i))
+            let closes = room >= TAB_FULL || here || over
+            let words_in = if here { bright } else if shape == ICON_DONE { fresh } else if over { bright } else { dim }
             v.row("tab$i", ui.Box { w: .Fixed { pt: room }, h: .Fixed { pt: TAB }, gap: SPACE_6, align: .Center, style: if here { on } else { off }, pad: ui.Insets { left: SPACE_8, right: SPACE_4 } }) { mut v =>
                 v.on_click(Msg.OpenTab { at: i })
                 icon(mut v, "i", shape, GLYPH, ink)
-                v.text_box("t", "#${m.number} ${m.title}", .Fill, .Fixed { pt: LINE }, if here { bright } else { dim })
-                v.row("x", ui.Box { w: .Fixed { pt: TAB_CLOSE }, h: .Fixed { pt: TAB_CLOSE }, align: .Center, justify: .Center, style: off }) { mut v =>
-                    v.on_click(Msg.CloseTab { at: i })
-                    icon(mut v, "i", ICON_CLOSE, GLYPH_TINY, t.muted)
+                v.text("n", "#${m.number}", words_in)
+                v.text_box("t", if room < TAB_FULL && closes { "" } else { m.title.clone() }, .Fill, .Fixed { pt: LINE_BODY }, words_in)
+                if closes {
+                    v.row("x", ui.Box { w: .Fixed { pt: TAB_CLOSE }, h: .Fixed { pt: TAB_CLOSE }, align: .Center, justify: .Center, style: close }) { mut v =>
+                        v.on_click(Msg.CloseTab { at: i })
+                        icon(mut v, "i", ICON_CLOSE, GLYPH_BADGE, t.muted)
+                    }
                 }
             }
         }

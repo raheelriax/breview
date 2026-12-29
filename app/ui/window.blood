@@ -1,42 +1,86 @@
 namespace breview
 
+fn draw_side(s: State, mut v: ui.View<Msg>, over: bool) {
+    let t = s.theme
+    let dim = v.style(words(.Caption, t.muted))
+    let side = v.style(if over { ui.Style { shadow_blur: SHADOW_BLUR, shadow_dy: SHADOW_DROP, shadow_alpha: t.shadow.alpha, ..fill(t.sunken) } } else { fill(t.sunken) })
+    v.col("side", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill, style: side, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+        v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Prs, move e) }
+        v.row("top", ui.Box { h: .Fixed { pt: LIST_BAR }, gap: SPACE_4, align: .Center, pad: ui.Insets { left: CONTROLS_ROOM } }) { mut v =>
+            v.text_box("status", if s.list_status.ends_with("pull requests") { "" } else { s.list_status.clone() }, .Fill, .Fixed { pt: LINE }, dim)
+            icon_button(mut v, t, "hide", ICON_SIDE, Msg.ToggleList)
+            icon_button(mut v, t, "refresh", ICON_REFRESH, Msg.Refresh)
+            icon_button(mut v, t, "settings", ICON_SETTINGS, Msg.Settings)
+        }
+        draw_grouping(s, mut v)
+        v.col("body", ui.Box { h: .Fill }) { mut v =>
+            if s.prs.is_empty() { empty_state(mut v, t, ICON_NO_PRS, if s.list_status == "0 pull requests" { "No pull requests found" } else { s.list_status.clone() }, "") } else { draw_prs(s, mut v) }
+        }
+    }
+}
+
+fn draw_waiting(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    if !s.loading { empty_state(mut v, t, ICON_NO_PR, s.pr_status, ""); return }
+    let head = v.style(top_round(t.surface))
+    let bar = v.style(fill(t.control).with_radius(RADIUS_SMALL))
+    v.col("waiting", ui.Box { h: .Fill, gap: SPACE_10, pad: ui.Insets { top: FILE_GAP, right: SPACE_8 } }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed { pt: FILE_BAR }, style: head }) { _v => }
+        for i in 0..SKELETON_BARS {
+            v.row("b$i", ui.Box { h: .Fixed { pt: SKELETON }, pad: ui.Insets { left: NUMBERS } }) { mut v =>
+                v.row("bar", ui.Box { w: .Fixed { pt: CARD_MIN + (i * 7 % 5).to_f32() * PAGE_TOP }, h: .Fill, style: bar }) { _v => }
+            }
+        }
+    }
+}
+
+fn draw_main(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        draw_tabs(s, mut v)
+        if s.list_status == OFFLINE && s.prs.is_empty() {
+            empty_state(mut v, t, ICON_OFFLINE, OFFLINE, "Close breview and open it again if this does not go away.")
+            return
+        }
+        if s.number == 0 { empty_state(mut v, t, ICON_NO_PR, "No pull request open", s.pr_status); return }
+        draw_header(s, mut v)
+        v.row("split", ui.Box { h: .Fill }) { mut v =>
+            if !s.hide_tree {
+                v.col("files", ui.Box { w: .Fixed { pt: tree_width(s) }, h: .Fill, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v => draw_files(s, mut v) }
+                v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Files, move e) }
+            }
+            v.col("diff", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: if s.hide_tree { SPACE_8 } else { 0.0 } } }) { mut v => if s.lines.is_empty() { draw_waiting(s, mut v) } else { draw_diff(s, mut v) } }
+            v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Diff, move e) }
+        }
+    }
+}
+
 fn draw(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
-    let side = v.style(fill(t.sunken))
-    let main = v.style(fill(t.canvas))
-    let rule = v.style(fill(t.border))
-    let dim = v.style(words(.Caption, t.muted))
-    v.row("root", ui.Box { h: .Fill, style: main }) { mut v =>
-        tab_keys(s, mut v)
-        v.col("side", ui.Box { w: .Fixed { pt: side_width(s.width) - EDGE }, h: .Fill, style: side }) { mut v =>
-            v.col("top", ui.Box { h: .Fixed { pt: TOP }, gap: SPACE_4, justify: .End, pad: ui.Insets { left: SPACE_10, right: SPACE_8, bottom: SPACE_8 } }) { mut v =>
-                v.row("s", ui.Box { gap: SPACE_6, align: .Center, justify: .End }) { mut v =>
-                    v.text("status", s.list_status, dim)
-                    quiet(mut v, t, "refresh", "Refresh", false, Msg.Refresh)
-                    quiet(mut v, t, "settings", "Settings", s.settings, Msg.Settings)
-                }
-                group_rows(mut v, s)
+    let back = v.style(fill(t.canvas))
+    let clear = v.style(ui.Style.plain().with_bg(ui.Color.clear()))
+    let scrim = v.style(ui.Style.plain().with_bg(ui.Color.from_rgb(t.scrim.hex, t.scrim.alpha)))
+    v.stack("root", ui.Box { w: .Fill, h: .Fill, style: back }) { mut v =>
+        v.row("frame", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            tab_keys(s, mut v)
+            if s.guiding || s.settings {
+                v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v => if s.guiding { draw_guide(s, mut v) } else { draw_settings(s, mut v) } }
+                return
             }
-            v.col("body", ui.Box { h: .Fill, pad: ui.Insets { left: SPACE_6, right: SPACE_6 } }) { mut v => draw_prs(s, mut v) }
-            v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Prs, move e) }
+            if list_shown(s) { draw_side(s, mut v, false) }
+            draw_main(s, mut v)
         }
-        v.col("rule", ui.Box { w: .Fixed { pt: EDGE }, h: .Fill, style: rule }) { _v => }
-        v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-            if s.guiding { draw_guide(s, mut v); return }
-            if s.settings { draw_settings(s, mut v); return }
-            draw_tabs(s, mut v)
-            draw_header(s, mut v)
-            v.row("split", ui.Box { h: .Fill }) { mut v =>
-                v.col("files", ui.Box { w: .Fixed { pt: files_width(s.width) }, h: .Fill, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v => draw_files(s, mut v) }
-                v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Files, move e) }
-                v.stack("diff", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-                    draw_diff(s, mut v)
-                    if s.panel {
-                        v.row("over", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: SPACE_14, top: SPACE_2 } }) { mut v => draw_panel(s, mut v) }
-                    }
-                }
-                v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Diff, move e) }
-            }
+        if s.guiding || s.settings { return }
+        if s.panel && s.number > 0 {
+            v.row("scrim", ui.Box { w: .Fill, h: .Fill, style: scrim }) { mut v => v.on_click(Msg.TogglePanel) }
+            v.row("over", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: SPACE_16, top: PANEL_TOP } }) { mut v => draw_panel(s, mut v) }
         }
+        if s.drawer || s.menu != Menu.Closed {
+            v.row("away", ui.Box { w: .Fill, h: .Fill, style: clear }) { mut v => v.on_click(Msg.CloseMenus) }
+            v.key(.Escape, ui.Mods {}, Msg.CloseMenus)
+        }
+        if s.drawer { v.row("drawer", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill }) { mut v => v.on_click(Msg.Stay); draw_side(s, mut v, true) } }
+        if s.menu == Menu.Grouping { draw_group_menu(s, mut v) }
+        if s.menu == Menu.Named { draw_name_menu(s, mut v) }
     }
 }

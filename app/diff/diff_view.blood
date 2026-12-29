@@ -6,18 +6,19 @@ fn draw_file_head(s: State, mut v: ui.View<Msg>, slot: u64, line: u64) {
     let t = s.theme
     let f = file_at(s, line)
     let file = s.files[f]
-    let head = v.style(ui.Style { hover_bg: .Some(rgb(t.control_hover)), ..ui.Style.plain().with_bg(rgb(if composing(s, line) { t.selected } else { t.surface })).with_border(EDGE, rgb(t.border)).with_radius(RADIUS) })
-    let path = v.style(words(.Code, t.text))
-    let plus = v.style(words(.SmallStrong, t.success))
-    let minus = v.style(words(.SmallStrong, t.danger))
+    let shut = file_folded(s, line)
+    let tone = if composing(s, line) { t.selected } else { t.surface }
+    let head = v.style(if shut { fill(tone).with_radius(RADIUS_CARD) } else { top_round(tone) })
+    let path = v.style(words(.CodeBlock, t.text))
+    let plus = v.style(words(.Small, t.success))
+    let minus = v.style(words(.Small, t.danger))
     let dim = v.style(words(.Small, t.muted))
-    let seen = v.style(ui.Style { hover_bg: .Some(rgb(t.control)), ..ui.Style.plain().with_border(EDGE, rgb(t.border)).with_radius(RADIUS) })
     let back = v.style(fill(t.canvas))
     v.row_ix(slot, ui.Box { h: .Fixed { pt: FILE_HEAD }, style: back, pad: ui.Insets { right: SPACE_8, top: FILE_GAP } }) { mut v =>
-        v.row("head", ui.Box { h: .Fill, gap: SPACE_8, align: .Center, style: head, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
-            v.row("fold", ui.Box { w: .Fixed { pt: CONTROL_SMALL }, h: .Fill, align: .Center }) { mut v =>
+        v.row("head", ui.Box { h: .Fill, gap: SPACE_8, align: .Center, style: head, pad: ui.Insets { left: SPACE_12, right: SPACE_12 } }) { mut v =>
+            v.row("fold", ui.Box { w: .Hug, h: .Fill, align: .Center }) { mut v =>
                 v.on_click(Msg.Fold { file: f })
-                icon(mut v, "i", if file_folded(s, line) { ICON_FOLD_SHUT } else { ICON_FOLD_OPEN }, GLYPH_BADGE, t.muted)
+                icon(mut v, "i", if shut { ICON_FOLD_SHUT } else { ICON_FOLD_OPEN }, GLYPH_BADGE, t.muted)
             }
             v.row("name", ui.Box { h: .Fill, align: .Center }) { mut v =>
                 v.on_click(Msg.Pick { row: line, extend: false })
@@ -25,13 +26,20 @@ fn draw_file_head(s: State, mut v: ui.View<Msg>, slot: u64, line: u64) {
             }
             v.text("added", "+${file.added}", plus)
             v.text("deleted", "−${file.deleted}", minus)
-            v.row("viewed", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_6, align: .Center, style: seen, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+            v.row("viewed", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_6, align: .Center }) { mut v =>
                 v.on_click(Msg.Viewed { file: f })
-                icon(mut v, "i", if file.viewed { ICON_BOX_ON } else { ICON_BOX_OFF }, GLYPH_LARGE, if file.viewed { t.accent } else { t.muted })
+                check_box(mut v, t, file.viewed)
                 v.text("l", "Viewed", dim)
             }
         }
     }
+}
+
+// The agent's mark wins when a line has both kinds of note.
+fn line_mark(s: State, line: u64) -> str {
+    let own = line + 1 < s.lines.len() && s.lines[line + 1].kind == Kind.Author
+    if s.noted[line] { for n in pinned(s, line) { if s.answers[n].kind != "draft" { return ICON_AGENT }; own = true } }
+    if own { ICON_COMMENT } else { "" }
 }
 
 fn draw_diff(s: State, mut v: ui.View<Msg>) {
@@ -39,10 +47,9 @@ fn draw_diff(s: State, mut v: ui.View<Msg>) {
     let inks: Vec<ui.StyleId> = []
     for c in [t.text, t.keyword, t.literal, t.comment, t.number, t.kind, t.function] { inks.push(v.style(words(.Code, c))) }
     let quiet_ink = v.style(words(.CodeBlock, t.muted))
-    let noted = v.style(words(.CodeBlock, t.accent))
     let hunk = v.style(words(.Code, t.muted))
     let bg: Vec<ui.StyleId> = []
-    for c in [t.canvas, t.canvas, t.add_bg, t.add_bg, t.del_bg, t.del_bg, t.section_bg, t.section_bg] { bg.push(v.style(ui.Style.plain().with_bg(rgb(c)))) }
+    for c in [t.canvas, t.add_bg, t.del_bg, t.section_bg] { bg.push(v.style(fill(c))) }
     let plus = v.style(fill(t.accent_fill).with_radius(RADIUS_SMALL).with_opacity(0.0).with_hover_opacity(1.0).with_inherit_hover(true))
     let range = v.style(fill(t.accent))
     let at = s.diff_list.shown()
@@ -56,34 +63,35 @@ fn draw_diff(s: State, mut v: ui.View<Msg>) {
             let l = s.lines[i]
             if l.kind == Kind.File { draw_file_head(s, mut v, slot, i); continue }
             if !is_code(l.kind) {
-                v.row_ix(slot, ui.Box { h: .Fixed { pt: HUNK_ROW }, align: .Center, style: if l.kind == Kind.Hunk { bg[6] } else { bg[0] } }) { mut v =>
-                    v.row("edge", ui.Box { w: .Fixed { pt: NUMBER * 2.0 }, h: .Fill, style: if l.kind == Kind.Hunk { bg[7] } else { bg[0] } }) { _v => }
-                    v.row("gap", ui.Box { w: .Fixed { pt: RANGE_BAR + SIGN } }) { _v => }
-                    v.text_box("t", l.pieces[0].text, .Fill, .Fixed { pt: LINE }, hunk)
+                v.row_ix(slot, ui.Box { h: .Fixed { pt: HUNK_ROW }, align: .Center, style: bg[0], pad: ui.Insets { right: SPACE_8 } }) { mut v =>
+                    v.row("band", ui.Box { w: .Fill, h: .Fill, align: .Center, style: if l.kind == Kind.Hunk { bg[3] } else { bg[0] }, pad: ui.Insets { left: NUMBERS } }) { mut v =>
+                        v.text_box("t", l.pieces[0].text, .Fill, .Fixed { pt: LINE }, hunk)
+                    }
                 }
                 continue
             }
             let chosen = if s.picked is .Some(held) { i >= held.0 && i <= held.1 } else { false }
-            let tone: u64 = match l.kind { Kind.Add => 2, Kind.Del => 4, _ => 0 }
-            let ink = if s.noted[i] { noted } else { quiet_ink }
-            v.row_ix(slot, ui.Box { h: .Fixed { pt: DIFF_ROW }, align: .Center, style: bg[tone] }) { mut v =>
-                v.row("n", ui.Box { w: .Fixed { pt: NUMBER * 2.0 }, h: .Fill, align: .Center, style: bg[tone + 1] }) { mut v =>
-                    v.row("old", ui.Box { w: .Fixed { pt: NUMBER }, justify: .End, pad: ui.Insets { right: SPACE_8 } }) { mut v => v.text("t", number_text(l.old), ink) }
-                    v.row("new", ui.Box { w: .Fixed { pt: NUMBER }, justify: .End, pad: ui.Insets { right: SPACE_8 } }) { mut v => v.text("t", number_text(l.new), ink) }
+            let tone: u64 = match l.kind { Kind.Add => 1, Kind.Del => 2, _ => 0 }
+            let mark = line_mark(s, i)
+            v.row_ix(slot, ui.Box { h: .Fixed { pt: DIFF_ROW }, align: .Center, style: bg[0], pad: ui.Insets { right: SPACE_8 } }) { mut v =>
+              v.row("band", ui.Box { w: .Fill, h: .Fill, align: .Center, style: bg[tone] }) { mut v =>
+                v.row("mark", ui.Box { w: .Fixed { pt: MARK }, h: .Fill, align: .Center, justify: .Center, style: if mark.is_empty() { plus } else { bg[tone] } }) { mut v =>
+                    if mark.is_empty() { icon(mut v, "i", ICON_ADD, GLYPH_BADGE, t.on_fill) } else { icon(mut v, "i", mark, GLYPH_MARK, if mark == ICON_AGENT { t.agent } else { t.muted }) }
                 }
+                v.row("old", ui.Box { w: .Fixed { pt: OLD }, justify: .End }) { mut v => v.text("t", number_text(l.old), quiet_ink) }
+                v.row("new", ui.Box { w: .Fixed { pt: NEW }, justify: .End }) { mut v => v.text("t", number_text(l.new), quiet_ink) }
+                v.row("gap", ui.Box { w: .Fixed { pt: SPACE_8 } }) { _v => }
                 v.row("range", ui.Box { w: .Fixed { pt: RANGE_BAR }, h: .Fill, style: if chosen { range } else { bg[tone] } }) { _v => }
                 v.row("sign", ui.Box { w: .Fixed { pt: SIGN }, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                     v.text("t", match l.kind { Kind.Add => "+", Kind.Del => "−", _ => " " }, inks[0])
                 }
                 let skip = s.shift
-                let room = columns(s.width)
+                let room = columns(s)
                 for k in 0..l.pieces.len() {
                     let part = visible(l.pieces[k], mut skip, mut room)
                     if !part.is_empty() { v.text_box("$k", part, .Fixed { pt: cell_count(part).to_f32() * CELL }, .Fixed { pt: LINE }, inks[l.pieces[k].ink]) }
                 }
-                v.row("fill", ui.Box { w: .Fill, h: .Fill, justify: .End, align: .Center, pad: ui.Insets { right: SPACE_4 } }) { mut v =>
-                    v.row("mark", ui.Box { w: .Fixed { pt: ADD_MARK }, h: .Fixed { pt: ADD_MARK }, align: .Center, justify: .Center, style: plus }) { mut v => icon(mut v, "i", ICON_ADD, GLYPH_BADGE, t.on_fill) }
-                }
+              }
             }
             v.on_input_masked(ui.InputMask.of(.Down)) { move e => match move e.kind { .Down { .. } => .Send(Msg.Pick { row: i, extend: e.mods.shift }), _ => .Pass } }
         }

@@ -33,7 +33,7 @@ Add other repositories under Settings to see them every time.
 Each pull request you open gets a tab. Click it, or use Cmd+1 to Cmd+9, Ctrl+Tab and Ctrl+Shift+Tab. A tab keeps your place in
 the diff and the comment you are typing.
 
-"Review with agent" runs per pull request, so several can be reviewed at once while you read another. The tab and the list show
+"Start review" runs per pull request, so several can be reviewed at once while you read another. The tab and the list show
 which ones are running, and a green tick marks one that finished while you were elsewhere. Closing a tab does not stop its
 review. All reviews together run at most six agents at a time. Tabs are not reopened after you quit.
 
@@ -53,7 +53,7 @@ With saving off, new notes and answers are removed the next time the app starts.
 
 Off until you turn on "Share notes with your team" for a repository, or run `breview init` inside it.
 
-File summaries and findings from "Review with agent" are pushed after each review and fetched when you open a pull request.
+File summaries and findings from "Start review" are pushed after each review and fetched when you open a pull request.
 Teammates' notes are labelled with their name. Your questions, answers and unsent drafts are never shared.
 
 They live on `refs/blood-review/notes`, which is not a branch, so there are no pull requests, merges or CI runs. Sharing
@@ -68,7 +68,7 @@ Answers are saved per line and reused while the code is unchanged. Blue line num
 
 ## Notes in the diff
 
-"Review with agent" describes each changed file and pins notes to lines. After a push it only reviews files that changed.
+"Start review" describes each changed file and pins notes to lines. After a push it only reviews files that changed.
 Lock files are skipped, and the status line says so. Generated files and snapshots are reviewed last.
 
 Notes, your saved answers and GitHub comments sit in one conversation under the lines they are about. Long ones

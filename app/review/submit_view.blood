@@ -3,58 +3,82 @@ namespace breview
 fn choice(mut v: ui.View<Msg>, s: State, key: str, label: str, about: str) {
     let t = s.theme
     let on = s.verdict == key
-    let name = v.style(words(.BodyStrong, t.text))
+    let name = v.style(words(if on { Type.BodyStrong } else { Type.Body }, t.text))
     let dim = v.style(words(.Small, t.muted))
-    v.row(key, ui.Box { gap: SPACE_8, pad: ui.Insets { top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+    v.row(key, ui.Box { h: .Fixed { pt: LINE_BODY * 2.0 }, gap: SPACE_8 }) { mut v =>
         v.on_click(Msg.Verdict { to: key.clone() })
-        icon(mut v, "i", if on { ICON_RADIO_ON } else { ICON_RADIO_OFF }, GLYPH_LARGE, if on { t.accent } else { t.muted })
-        v.col("b", ui.Box { gap: SPACE_2 }) { mut v => v.text("n", label, name); v.text("d", about, dim) }
+        v.col("at", ui.Box { w: .Hug, pad: ui.Insets { top: SPACE_2 } }) { mut v => radio(mut v, t, on, t.surface) }
+        v.col("b", ui.Box { w: .Fill }) { mut v =>
+            v.text_box("n", label, .Fill, .Fixed { pt: LINE_BODY }, name)
+            v.text_box("d", about, .Fill, .Fixed { pt: LINE_BODY }, dim)
+        }
     }
 }
 
-// GitHub's "Finish your review" window, with the pending comments listed for a last look.
+fn draft_height(a: Answer) -> f32 { SPACE_8 * 2.0 + CONTROL_SMALL + wrapped(a.answer, PANEL_COLUMNS).to_f32() * LINE }
+
+fn draw_draft(mut v: ui.View<Msg>, t: Theme, a: Answer, i: u64) {
+    let back = v.style(fill(t.pending_soft).with_border(EDGE, rgb(t.pending_border)).with_radius(RADIUS))
+    let path = v.style(words(.CodeBlock, t.text))
+    let body = v.style(words(.Body, t.text))
+    let at = if a.side == "file" { file_name(a.path) } else { "${file_name(a.path)}:${a.last}" }
+    v.col(a.id, ui.Box { h: .Fixed { pt: draft_height(a) }, style: back, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+        v.row("q", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_4, align: .Center }) { mut v =>
+            v.row("go", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
+                v.on_click(Msg.OpenNote { answer: i })
+                v.text_box("at", at, .Fill, .Fixed { pt: LINE_BODY }, path)
+            }
+            plain(mut v, t, "edit", "Edit", Msg.EditDraft { answer: i })
+            danger(mut v, t, "remove", "Delete", Msg.RemoveDraft { answer: i })
+        }
+        v.text_box("b", a.answer, .Fill, .Fill, body)
+    }
+}
+
 fn draw_panel(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
-    let card = v.style(fill(t.surface).with_border(EDGE, rgb(t.border)).with_radius(RADIUS_PANEL))
+    let card = v.style(floating(t))
     let title = v.style(words(.Title, t.text))
-    let dim = v.style(words(.Small, t.muted))
-    let warn = v.style(words(.Small, t.pending))
-    let path = v.style(words(.Code, t.accent))
+    let strong = v.style(words(.BodyStrong, t.text))
     let body = v.style(words(.Body, t.text))
-    let count = draft_ids(s).len()
-    let wide = std.num.min(diff_width(s.width) - SPACE_10 * 2.0, PANEL_WIDTH)
-    let tall = std.num.min(s.height - HEADER - SPACE_10 * 2.0, PANEL_BASE + box_height(s.summary) + std.num.min(count, 3).to_f32() * PANEL_DRAFT)
-    v.col("panel", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: tall }, gap: SPACE_8, style: card, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_12, bottom: SPACE_12 } }) { mut v =>
-        v.row("head", ui.Box { align: .Center }) { mut v =>
-            v.text_box("t", "Finish your review", .Fill, .Fixed { pt: LINE_TITLE }, title)
-            quiet(mut v, t, "x", "✕", false, Msg.TogglePanel)
+    let told = v.style(fill(t.canvas).with_border(EDGE, rgb(t.border)).with_radius(RADIUS))
+    let count: u64 = 0
+    let listed: f32 = 0.0
+    for a in s.answers { if a.kind == "draft" { count += 1; listed += draft_height(a) + SPACE_12 } }
+    let warned = !s.notice.is_empty() && !s.sending
+    let warning = if warned { wrapped(s.notice, PANEL_COLUMNS).to_f32() * LINE_BODY + SPACE_8 * 2.0 } else { 0.0 }
+    let base = SPACE_16 * 2.0 + CONTROL_SMALL + summary_height(s.summary) + VERDICTS + LINE_BODY + CONTROL + PANEL_GAPS + warning + (if warned { SPACE_12 } else { 0.0 })
+    let room = std.num.max(std.num.min(listed, s.height - PANEL_ROOM - base), 0.0)
+    v.col("panel", ui.Box { w: .Fixed { pt: std.num.min(s.width - SPACE_16 * 2.0, PANEL_WIDTH) }, h: .Hug, gap: SPACE_12, style: card, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_16, bottom: SPACE_16 } }) { mut v =>
+        v.on_click(Msg.Stay)
+        v.row("head", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, align: .Center }) { mut v =>
+            v.text_box("t", "Submit review", .Fill, .Fixed { pt: LINE_TITLE }, title)
+            icon_button(mut v, t, "x", ICON_CLOSE, Msg.TogglePanel)
         }
-        draw_box(s, mut v, s.summary, .Summary, "Leave a comment")
-        choice(mut v, s, "comment", "Comment", "Submit general feedback without explicit approval.")
-        choice(mut v, s, "approve", "Approve", "Submit feedback and approve merging these changes.")
-        choice(mut v, s, "request_changes", "Request changes", "Submit feedback that must be addressed before merging.")
-        v.text("count", if count == 0 { "No pending comments" } else if count == 1 { "1 pending comment" } else { "$count pending comments" }, dim)
-        v.scroll("drafts", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-            for i in 0..s.answers.len() {
-                let a = s.answers[i]
-                if a.kind != "draft" { continue }
-                v.col(a.id, ui.Box { gap: SPACE_4, pad: ui.Insets { bottom: SPACE_10 } }) { mut v =>
-                    v.row("q", ui.Box { gap: SPACE_4, align: .Center }) { mut v =>
-                        v.row("go", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, align: .Center }) { mut v =>
-                            v.on_click(Msg.OpenNote { answer: i })
-                            v.text_box("at", place_label(Place { path: file_name(a.path), side: a.side.clone(), first: a.first, last: a.last }), .Fill, .Fixed { pt: LINE }, path)
-                        }
-                        quiet(mut v, t, "edit", "Edit", false, Msg.EditDraft { answer: i })
-                        quiet(mut v, t, "remove", "Delete", false, Msg.RemoveDraft { answer: i })
-                    }
-                    v.text_box("b", a.answer, .Fill, .Hug, body)
-                }
+        draw_box(s, mut v, s.summary, .Summary, "Summary (optional)")
+        v.col("verdicts", ui.Box { gap: SPACE_4 }) { mut v =>
+            choice(mut v, s, "comment", "Comment", "Feedback without approving or blocking.")
+            choice(mut v, s, "approve", "Approve", "Approve these changes.")
+            choice(mut v, s, "request_changes", "Request changes", "Must be fixed before merging.")
+        }
+        v.text_box("count", if count == 0 { "No pending comments" } else if count == 1 { "1 pending comment" } else { "$count pending comments" }, .Fill, .Fixed { pt: LINE_BODY }, strong)
+        if count > 0 {
+            v.scroll("drafts", ui.Box { w: .Fill, h: .Fixed { pt: room }, gap: SPACE_12 }) { mut v =>
+                for i in 0..s.answers.len() { if s.answers[i].kind == "draft" { draw_draft(mut v, t, s.answers[i], i) } }
             }
         }
-        v.row("foot", ui.Box { h: .Fixed { pt: PANEL_FOOT }, gap: SPACE_8, align: .Center }) { mut v =>
-            v.text_box("notice", s.notice, .Fill, .Fixed { pt: LINE }, warn)
-            button(mut v, t, "cancel", "Cancel", Msg.TogglePanel)
-            primary(mut v, t, "submit", if s.sending { "Posting…" } else if s.confirm { "Post to GitHub now?" } else { "Submit review" }, Msg.Submit)
+        if warned {
+            v.row("told", ui.Box { h: .Fixed { pt: warning }, gap: SPACE_8, style: told, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+                icon(mut v, "i", ICON_WARNING, GLYPH, t.pending)
+                v.text_box("l", s.notice, .Fill, .Fill, body)
+            }
+        }
+        v.row("foot", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_8, align: .Center, justify: .End }) { mut v =>
+            press_button(mut v, "cancel", "Cancel", false, plain_look(t, t.muted), Msg.TogglePanel)
+            if s.sending { idle_button(mut v, t, "posting", "Posting…", .Fixed { pt: PANEL_SUBMIT }) } else {
+                let look = v.style(ui.Style { text_align: .Some(.Center), ..primary_look(t) })
+                v.button_box("submit", if s.confirm { "Post to GitHub now?" } else { "Submit review" }, .Fixed { pt: PANEL_SUBMIT }, .Fixed { pt: CONTROL }, look, Msg.Submit)
+            }
         }
     }
 }

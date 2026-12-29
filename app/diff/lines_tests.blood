@@ -19,6 +19,7 @@ test "code is cut to the visible columns without splitting a character" {
 
 test "clicking a file jumps to it, and marking it viewed folds it" {
     let s = new_state()
+    s.number = 1
     s.files = [changed_file("a.ts", 0), changed_file("b.ts", 300)]
     s.folded = [false, false]
     grow_tree(mut s)
@@ -27,7 +28,7 @@ test "clicking a file jumps to it, and marking it viewed folds it" {
     w.prefer(.Instant)
     let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    let y = HEADER + FILE_ROW * 1.5
+    let y = HEADER + TREE_HEAD + FILE_ROW * 1.5
     w.input_with(mut s, .Down { x: 450.0, y: y }, draw, routed)
     w.input_with(mut s, .Up { x: 450.0, y: y }, draw, routed)
     assert s.diff_list.offset() == s.tops[300] && s.tops[300] == ui.engine.units(FILE_HEAD + DIFF_ROW * 299.0)
