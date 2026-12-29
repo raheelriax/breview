@@ -26,17 +26,37 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
     let seen = v.style(words(.Body, t.muted))
     let plain = v.style(row_look(t))
     let picked = v.style(fill(t.selected).with_radius(RADIUS))
+    let area = v.style(words(.SmallStrong, t.muted))
+    let small = v.style(words(.Small, t.muted))
+    let chosen = v.style(row_look(t).with_border(EDGE, rgb(t.accent)))
+    let wanted = typed_words(s.search.value)
+    let mixed = s.group != Group.Repo && shown_repos(s).len() > 1
     let at = s.nav_list.shown()
     v.list("prs", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
         for i in at.first..at.end {
             match s.nav[i] {
+                Nav.Rule => { v.row_ix(i, ui.Box { h: .Fixed { pt: RULE_ROW }, align: .Center, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_2 } }) { mut v => v.row("l", ui.Box { w: .Fill, h: .Fixed { pt: EDGE }, style: v.style(fill(t.border_subtle)) }) { _v => } } },
+                Nav.Say { text, act } => {
+                    v.row_ix(i, ui.Box { h: .Fixed { pt: AREA_ROW }, gap: SPACE_4, align: .Center, pad: ui.Insets { left: SPACE_8 } }) { mut v =>
+                        v.text("t", text, small)
+                        if !act.is_empty() { v.button_box("b", act, .Hug, .Fixed { pt: LINE_BODY }, v.style(words(.Small, t.accent).with_bg(ui.Color.clear()).with_pad_xy(0.0, 0.0)), Msg.AllRepos) }
+                    }
+                },
+                Nav.Area { label, count: n } => {
+                    v.row_ix(i, ui.Box { h: .Fixed { pt: AREA_ROW }, gap: SPACE_6, align: .Center, style: plain, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+                        v.on_click(Msg.FoldGroup { label: label.clone() })
+                        icon(mut v, "f", if folded_area(s, label) { ICON_FOLD_SHUT } else { ICON_FOLD_OPEN }, GLYPH_BADGE, t.muted)
+                        if label == ARCHIVED { icon(mut v, "a", ICON_ARCHIVED, GLYPH_FILE, t.muted) }
+                        v.text("t", label, if label == ARCHIVED { count } else { area })
+                        v.text("n", "$n", if label == ARCHIVED { count } else { small })
+                    }
+                },
                 Nav.Head { label, count: n, depth } => {
                     let shut = s.shut.contains(label)
                     v.row_ix(i, ui.Box { h: .Fixed { pt: HEAD_ROW }, gap: SPACE_6, align: .Center, style: plain, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
                         v.on_click(Msg.FoldGroup { label: label.clone() })
                         if shut { icon(mut v, "f", ICON_FOLD_SHUT, GLYPH_BADGE, t.muted) }
-                        if label == "Archived" { icon(mut v, "a", ICON_ARCHIVED, GLYPH_FILE, t.muted) }
-                        v.text("t", label, if depth > 0 { sub } else if label == "Archived" { count } else { head })
+                        v.text("t", label, if depth > 0 { sub } else { head })
                         v.text("n", "$n", if depth > 0 { sub } else { count })
                     }
                 },
@@ -46,19 +66,35 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
                     let (sign, mark, ink) = badge(s, p)
                     let (shape, tone) = state_mark(t, p)
                     let note = v.style(words(.Caption, ink))
-                    v.row_ix(i, ui.Box { h: .Fixed { pt: PR_ROW }, gap: SPACE_8, style: if on { picked } else { plain }, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+                    v.row_ix(i, ui.Box { h: .Fixed { pt: PR_ROW }, gap: SPACE_8, style: if s.chosen is .Some(k) && k == i { chosen } else if on { picked } else { plain }, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+                        let closing = has_tab(s, p) && v.hover_within(v.scope_id())
                         v.on_click(Msg.OpenPr { pr: pr })
                         icon(mut v, "s", shape, GLYPH_LARGE, tone)
                         v.col("b", ui.Box { h: .Fill }) { mut v =>
-                            v.text_box("t", p.title, .Fill, .Fixed { pt: LINE_BODY }, if on { open } else if p.session != "seen" { title } else { seen })
+                            marked(mut v, t, "t", p.title, wanted, if on { open } else if p.session != "seen" { title } else { seen }, LINE_BODY, if !on && p.session != "seen" { Type.BodyStrong } else { Type.Body })
                             v.row("m", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>
-                                v.text_box("n", "#${p.number} · ${p.author}", .Fill, .Fixed { pt: LINE }, sub)
+                                marked(mut v, t, "n", "${if mixed { "${short_name(p.repo)} " } else { "" }}#${p.number} · ${p.author}", wanted, sub, LINE, .Caption)
+                                if closing { return }
                                 if !mark.is_empty() { agent_icon(mut v, s, "k", sign, GLYPH_BADGE, ink, sign == ICON_AGENT); v.text("b", mark, note) }
                             }
                         }
+                        if closing { for k in 0..s.marks.len() { if s.marks[k].repo == p.repo && s.marks[k].number == p.number { v.col("shut", ui.Box { w: .Hug, h: .Fill, justify: .Center }) { mut v => small_button(mut v, t, "x", ICON_CLOSE, "Close tab", CONTROL_SMALL, CONTROL_SMALL, GLYPH, true, Msg.CloseTab { at: k }) } } } }
                     }
                 },
             }
+        }
+    }
+}
+
+// Text with the searched words marked. What does not fit is cut at the end.
+fn marked(mut v: ui.View<Msg>, t: Theme, key: str, text: str, wanted: Vec<str>, look: ui.StyleId, tall: f32, kind: Type) {
+    let parts = hits(text, wanted)
+    if parts.len() == 1 && !parts[0].1 { v.text_box(key, text, .Fill, .Fixed { pt: tall }, look); return }
+    let ink = v.style(words(kind, t.on_fill))
+    let back = v.style(fill(t.accent_fill).with_radius(RADIUS_SMALL))
+    v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: tall }, align: .Center, style: v.style(ui.Style { clip_children: true, ..ui.Style.plain() }) }) { mut v =>
+        for k in 0..parts.len() {
+            if parts[k].1 { chip(mut v, "$k", parts[k].0, tall, 0.0, ink, back) } else if k + 1 == parts.len() { v.text_box("$k", parts[k].0, .Fill, .Fixed { pt: tall }, look) } else { v.text("$k", parts[k].0, look) }
         }
     }
 }

@@ -1,7 +1,7 @@
 namespace breview
 
 @derive(Copy, Eq) pub enum Group { None, Repo, Author, Ticket, Custom }
-pub enum Nav { Head { label: str, count: u64, depth: u64 }, Item { pr: u64, depth: u64 } }
+pub enum Nav { Area { label: str, count: u64 }, Head { label: str, count: u64, depth: u64 }, Item { pr: u64, depth: u64 }, Rule, Say { text: str, act: str } }
 
 fn group_named(name: str) -> Group {
     if name == "repo" { return .Repo }
@@ -37,54 +37,21 @@ fn buckets(prs: Vec<Pr>, picked: Vec<u64>, g: Group) -> std.OrderedMap<str, Vec<
     out
 }
 
-// Archived (merged or closed) pull requests always come last, under their own heading.
-fn build_nav(prs: Vec<Pr>, group: Group, then: Group) -> Vec<Nav> {
-    let nav: Vec<Nav> = []
-    let live: Vec<u64> = []
-    let archived: Vec<u64> = []
-    for i in 0..prs.len() { if prs[i].state == "open" { live.push(i) } else { archived.push(i) } }
-    let first = buckets(prs, live, group)
-    first.for_each { key, members =>
-        if group != Group.None { nav.push(Nav.Head { label: key.clone(), count: members.len(), depth: 0 }) }
-        if then == Group.None || then == group {
-            for i in members { nav.push(Nav.Item { pr: i, depth: 0 }) }
-        } else {
-            let second = buckets(prs, members, then)
-            second.for_each { sub, inner =>
-                nav.push(Nav.Head { label: sub.clone(), count: inner.len(), depth: 1 })
-                for i in inner { nav.push(Nav.Item { pr: i, depth: 1 }) }
+// Adds pull requests under their headings. Rows under a folded heading are left out.
+fn group_rows(prs: Vec<Pr>, members: Vec<u64>, group: Group, then: Group, shut: Vec<str>, bare: bool, mut nav: Vec<Nav>) {
+    let first = buckets(prs, members, group)
+    first.for_each { key, inner =>
+        if group != Group.None && !bare { nav.push(Nav.Head { label: key.clone(), count: inner.len(), depth: 0 }) }
+        if bare || group == Group.None || !shut.contains(key) {
+            if then == Group.None || then == group { for i in inner { nav.push(Nav.Item { pr: i, depth: 0 }) } } else {
+                let second = buckets(prs, inner, then)
+                second.for_each { sub, last =>
+                    nav.push(Nav.Head { label: sub.clone(), count: last.len(), depth: 1 })
+                    if !shut.contains(sub) { for i in last { nav.push(Nav.Item { pr: i, depth: 1 }) } }
+                }
             }
         }
     }
-    if !archived.is_empty() {
-        nav.push(Nav.Head { label: "Archived", count: archived.len(), depth: 0 })
-        for i in archived { nav.push(Nav.Item { pr: i, depth: 0 }) }
-    }
-    nav
-}
-
-// Rows under a folded heading are left out; its own heading stays.
-fn unfolded(nav: Vec<Nav>, shut: Vec<str>) -> Vec<Nav> {
-    let out: Vec<Nav> = []
-    let hidden: Option<u64> = .None
-    for n in nav {
-        if n is .Head { label, depth, .. } {
-            if hidden is .Some(at) && depth > at { continue }
-            hidden = if shut.contains(label) { .Some(depth) } else { .None }
-            out.push(n.clone())
-        } else if hidden is .None { out.push(n.clone()) }
-    }
-    out
-}
-
-fn rebuild_nav(mut s: State) {
-    s.nav = unfolded(build_nav(s.prs, s.group, s.then), s.shut)
-    let list = empty_list(PR_ROW)
-    for n in s.nav { let _ = list.push(match n { Nav.Head { .. } => HEAD_ROW, Nav.Item { .. } => PR_ROW }, false) }
-    let at = s.nav_list.offset()
-    s.nav_list = move list
-    fit(mut s)
-    let _ = s.nav_list.scroll_to(at)
 }
 
 fn list_event(mut s: State, line: str) fails { std.json.Bad } {
@@ -97,6 +64,10 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
         s.hide_list = e.hide_list
         s.hide_tree = e.hide_tree
         s.zoom = e.zoom
+        s.sort = sort_named(e.sort)
+        s.hidden = e.hidden.clone()
+        for l in [TABS_AREA, REST_AREA] { if e.shut.contains(l) && !s.shut.contains(l) { s.shut.push(l.clone()) } }
+        if e.opened { s.shut = without(s.shut, ARCHIVED) }
         relay(mut s)
     }
     if line.starts_with("{\"type\": \"prs\"") {
@@ -109,4 +80,10 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
             if "${s.prs[i].repo}#${s.prs[i].number}" == s.start { s.start = ""; open_pr(mut s, i); break }
         }
     }
+}
+
+fn without(all: Vec<str>, one: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for x in all { if x != one { out.push(x.clone()) } }
+    out
 }

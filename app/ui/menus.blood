@@ -5,8 +5,8 @@ fn menu_row(mut v: ui.View<Msg>, t: Theme, key: str, label: str, on: bool, move 
     let st = v.style(row_look(t).with_hover_bg(rgb(t.control)))
     v.row(key, ui.Box { h: .Fixed { pt: MENU_ROW }, gap: SPACE_8, align: .Center, style: st, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
         v.on_click(move msg)
+        v.row("c", ui.Box { w: .Fixed { pt: GLYPH }, align: .Center }) { mut v => if on { icon(mut v, "i", ICON_CHECK, GLYPH_BADGE, t.accent) } }
         v.text_box("l", label, .Fill, .Fixed { pt: LINE_BODY }, ink)
-        if on { icon(mut v, "c", ICON_CHECK, GLYPH_BADGE, t.accent) }
     }
 }
 
@@ -19,32 +19,93 @@ fn group_title(g: Group) -> str {
     match g { Group.Repo => "Repository", Group.Author => "Author", Group.Ticket => "Ticket", Group.Custom => "Custom group", Group.None => "None" }
 }
 
-fn draw_grouping(s: State, mut v: ui.View<Msg>) {
-    let t = s.theme
-    let dim = v.style(words(.Body, t.muted))
-    let ink = v.style(words(.Body, t.text))
-    let st = v.style(fill(t.surface).with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS))
-    v.row("grouping", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_4, align: .Center, style: st, pad: ui.Insets { left: SPACE_10, right: SPACE_10 } }) { mut v =>
-        v.on_click(Msg.OpenMenu { menu: .Grouping })
-        v.text("by", "Group by", dim)
-        v.text_box("what", "${group_title(s.group)}, then ${group_title(s.then)}", .Fill, .Fixed { pt: LINE_BODY }, ink)
-        icon(mut v, "i", ICON_FOLD_OPEN, GLYPH_BADGE, t.muted)
+fn list_button(mut v: ui.View<Msg>, t: Theme, key: str, name: str, label: str, on: bool, move msg: Msg) {
+    let hue = if on { t.accent } else { t.muted }
+    let ink = v.style(words(.Body, if on { t.accent } else { t.text }))
+    let st = v.style(fill(if on { t.selected } else { t.surface }).with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS))
+    v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: CONTROL }, gap: SPACE_6, align: .Center, style: st, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+        v.on_click(move msg)
+        icon(mut v, "i", name, GLYPH, hue)
+        v.text_box("l", label, .Fill, .Fixed { pt: LINE_BODY }, ink)
+        icon(mut v, "c", ICON_FOLD_OPEN, GLYPH_TINY, hue)
+    }
+}
+
+fn repos_label(s: State) -> str {
+    let all = repo_names(s.prs).len()
+    let shown = shown_repos(s)
+    if shown.len() == all { return "All repos" }
+    if shown.len() == 1 { short_name(shown[0]) } else { "${shown.len()} of $all repos" }
+}
+
+fn draw_list_buttons(s: State, mut v: ui.View<Msg>) {
+    v.row("buttons", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_6 }) { mut v =>
+        list_button(mut v, s.theme, "repos", ICON_FILTER, repos_label(s), shown_repos(s).len() < repo_names(s.prs).len(), Msg.OpenMenu { menu: .Repos })
+        list_button(mut v, s.theme, "grouping", ICON_SORT, group_title(s.group), false, Msg.OpenMenu { menu: .Grouping })
     }
     v.row("under", ui.Box { h: .Fixed { pt: SPACE_8 } }) { _v => }
 }
+
+fn menu_rule(mut v: ui.View<Msg>, t: Theme, key: str) {
+    v.row(key, ui.Box { h: .Fixed { pt: SPACE_8 + EDGE }, align: .Center }) { mut v => v.row("l", ui.Box { w: .Fill, h: .Fixed { pt: EDGE }, style: v.style(fill(t.border_subtle)) }) { _v => } }
+}
+
+const MENU_TOP: f32 = LIST_BAR + CONTROL + SPACE_6 + CONTROL + SPACE_4
 
 fn draw_group_menu(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let box = v.style(arriving(floating(t), menu_motion()))
     let first: Vec<Group> = [.Repo, .Author, .Ticket, .Custom]
-    let second: Vec<Group> = [.None, .Repo, .Author, .Ticket]
-    v.col("menu", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: SPACE_8, top: LIST_BAR + CONTROL + SPACE_4 } }) { mut v =>
+    let then: Vec<Group> = [.None, .Repo, .Author, .Ticket]
+    let sorts: Vec<Sort> = [.Updated, .Newest, .Oldest, .Title]
+    v.col("menu", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: SIDE - SPACE_8 - MENU_WIDTH, top: MENU_TOP } }) { mut v =>
         v.col("box", ui.Box { w: .Fixed { pt: MENU_WIDTH }, style: box, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
             v.on_click(Msg.Stay)
             menu_head(mut v, t, "by", "Group by")
             for g in first { menu_row(mut v, t, "by-${group_name(g)}", group_title(g), s.group == g, Msg.GroupBy { group: g }) }
+            menu_rule(mut v, t, "r1")
             menu_head(mut v, t, "then", "Then by")
-            for g in second { menu_row(mut v, t, "then-${group_name(g)}", group_title(g), s.then == g, Msg.ThenBy { group: g }) }
+            for g in then { if g != s.group || g == Group.None { menu_row(mut v, t, "then-${group_name(g)}", group_title(g), s.then == g || (g == Group.None && s.then == s.group), Msg.ThenBy { group: g }) } }
+            menu_rule(mut v, t, "r2")
+            menu_head(mut v, t, "sort", "Sort by")
+            for b in sorts { menu_row(mut v, t, "sort-${sort_name(b)}", sort_title(b), s.sort == b, Msg.SortBy { by: b }) }
+        }
+    }
+}
+
+fn repo_row(mut v: ui.View<Msg>, t: Theme, key: str, repo: str, on: bool, some: bool, count: u64) {
+    let every = repo.is_empty()
+    let ink = v.style(words(.Body, t.text))
+    let dim = v.style(words(.Small, t.muted))
+    let st = v.style(row_look(t).with_hover_bg(rgb(t.control)))
+    v.row(key, ui.Box { h: .Fixed { pt: OFFER_ROW }, gap: SPACE_8, align: .Center, style: st, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+        let over = !every && v.hover_within(v.scope_id())
+        v.on_click(if every { Msg.AllRepos } else { Msg.ToggleRepo { repo: repo.clone() } })
+        v.describe_switch(on)
+        if some { v.row("check", ui.Box { w: .Fixed { pt: CHECK }, h: .Fixed { pt: CHECK }, align: .Center, justify: .Center, style: v.style(fill(t.accent_fill).with_radius(RADIUS_SMALL)) }) { mut v => icon(mut v, "i", ICON_SOME, GLYPH_TINY, t.on_fill) } } else { check_box(mut v, t, on) }
+        v.text_box("l", if every { "All repositories" } else { repo.clone() }, .Fill, .Fixed { pt: LINE_BODY }, ink)
+        if over { v.button_box("only", "Only", .Hug, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.accent).with_bg(ui.Color.clear()).with_pad_xy(SPACE_2, 0.0)), Msg.OnlyRepo { repo: repo.clone() }) } else { v.text("n", "$count", dim) }
+    }
+}
+
+fn draw_repo_menu(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let box = v.style(arriving(floating(t), menu_motion()))
+    let live: u64 = 0
+    for p in s.prs { if p.state == "open" { live += 1 } }
+    v.col("menu", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: SPACE_8, top: MENU_TOP } }) { mut v =>
+        v.col("box", ui.Box { w: .Fixed { pt: REPO_MENU }, style: box, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+            v.on_click(Msg.Stay)
+            menu_head(mut v, t, "from", "Show pull requests from")
+            let names = repo_names(s.prs)
+            let all = shown_repos(s).len() == names.len()
+            repo_row(mut v, t, "all", "", all, !all, live)
+            menu_rule(mut v, t, "r")
+            for r in names {
+                let n: u64 = 0
+                for p in s.prs { if p.repo == r && p.state == "open" { n += 1 } }
+                repo_row(mut v, t, "o-$r", r, !s.hidden.contains(r), false, n)
+            }
         }
     }
 }

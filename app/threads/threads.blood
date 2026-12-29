@@ -47,7 +47,7 @@ fn weave(mut s: State) {
     let end: i64 = 0
     for l in 0..s.lines.len() {
         let k = s.lines[l].kind
-        if k == Kind.Author || k == Kind.Comment || (k != Kind.File && file_folded(s, l)) {
+        if k == Kind.Author || k == Kind.Comment || file_hidden(s, l) || (k != Kind.File && file_folded(s, l)) {
             slot_of.push(if slots.is_empty() { 0 } else { slots.len() - 1 })
             continue
         }
@@ -87,6 +87,7 @@ fn show(mut s: State, from: u64, to: u64) {
     s.picked = .Some((from, to))
     s.fresh = .Some((to, to))
     s.preview = .None
+    unhide(mut s, to)
     let f = file_at(s, to)
     if f < s.folded.len() { s.folded[f] = false }
     weave(mut s)

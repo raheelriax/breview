@@ -60,6 +60,7 @@ fn draw_diff(s: State, mut v: ui.View<Msg>) {
     let soft = v.style(arriving(fill(t.canvas), panel_motion()))
     let keys = !s.panel && !s.drawer && s.menu == Menu.Closed
     let at = s.diff_list.shown()
+    draw_only(s, mut v)
     v.list("lines", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
         for slot in at.first..at.end {
             let i: u64 = 0

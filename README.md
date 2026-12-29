@@ -45,6 +45,13 @@ by itself; it is off unless you turn it on.
 Point at a line or a conversation and press C to comment or A to ask the agent. Cmd+Enter saves the comment or asks, and Esc
 cancels. Tab moves between buttons. With Reduce Motion on in macOS when breview starts, nothing slides or pulses.
 
+## Finding things
+
+Press / to search the pull requests by title, number, author, ticket, branch or repository, and T to search the files of the
+open one. Arrow keys choose, Enter opens, Esc clears. While files are searched, the diff shows only those that match; the
+viewed count, agent reviews and Submit review still cover every file. The two buttons above the list choose which repositories
+to show and how to group and sort. Pull requests with a tab are listed first.
+
 ## Comments
 
 Comments and the review summary are written in Markdown, with a toolbar for headings, bold, italic, quotes, code, links and

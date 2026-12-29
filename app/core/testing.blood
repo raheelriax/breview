@@ -11,6 +11,9 @@ priv fn outline(nav: Vec<Nav>, prs: Vec<Pr>) -> str {
         match n {
             Nav.Head { label, count, depth } => out.push("$depth:$label($count) "),
             Nav.Item { pr, .. } => out.push("#${prs[pr].number} "),
+            Nav.Area { label, count } => out.push("[$label $count] "),
+            Nav.Say { text, .. } => out.push("<$text> "),
+            Nav.Rule => {},
         }
     }
     out

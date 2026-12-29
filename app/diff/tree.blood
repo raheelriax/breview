@@ -34,8 +34,13 @@ fn shares(a: str, b: str, level: u64) -> bool {
 }
 
 fn grow_tree(mut s: State) {
+    let kept = found_files(s)
+    let files: Vec<File> = []
+    for i in kept { files.push(s.files[i].clone()) }
+    let grown: Vec<Leaf> = []
+    build_tree(files, 0, files.len(), 0, 0, mut grown)
     let tree: Vec<Leaf> = []
-    build_tree(s.files, 0, s.files.len(), 0, 0, mut tree)
+    for l in grown { tree.push(match l { Leaf.Item { file, depth } => Leaf.Item { file: kept[file], depth: depth }, Leaf.Folder { name, depth } => Leaf.Folder { name: name.clone(), depth: depth } }) }
     s.tree = move tree
     s.files_list = empty_list(FILE_ROW)
     for _l in s.tree { let _ = s.files_list.push(FILE_ROW, false) }

@@ -23,6 +23,23 @@ pub enum Msg {
     ToggleList
     ToggleTree
     FoldGroup { label: str }
+    Search(ui.FieldChange)
+    ClearSearch
+    LeaveSearch
+    FocusSearch
+    SearchFiles(ui.FieldChange)
+    ClearFiles
+    LeaveFiles
+    FocusFiles
+    StepFile { down: bool }
+    OpenFile
+    FilterDiff
+    StepRow { down: bool }
+    OpenChosen
+    ToggleRepo { repo: str }
+    OnlyRepo { repo: str }
+    AllRepos
+    SortBy { by: Sort }
     PickName { name: str }
     Pick { row: u64, extend: bool }
     Edit { which: Which, change: ui.FieldChange }

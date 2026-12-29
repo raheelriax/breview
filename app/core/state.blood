@@ -104,6 +104,14 @@ pub struct State {
     prompt_more: bool = false
     prompt_dirty: bool = false
     prompt_own: bool = false
+    search: ui.TextField = ui.TextField {}
+    chosen: Option<u64> = .None
+    file_search: ui.TextField = ui.TextField {}
+    file_chosen: Option<u64> = .None
+    filter_due: bool = false
+    only: Vec<bool> = []
+    sort: Sort = .Updated
+    hidden: Vec<str> = []
     hide_list: bool = false
     hide_tree: bool = false
     zoom: u64 = 100
