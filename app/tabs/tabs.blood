@@ -6,7 +6,7 @@ pub struct Page {
     files: Vec<File>, lines: Vec<Line>, answers: Vec<Answer>, tree: Vec<Leaf>, folded: Vec<bool>, opened: Vec<u64>
     slots: Vec<Slot>, slot_of: Vec<u64>, spots: Vec<Spot>, noted: Vec<bool>, note_counts: Vec<u64>, tops: Vec<i64>
     files_list: ui.VList, diff_list: ui.VList, shift: u64, picked: Option<(u64, u64)>, live_line: u64
-    box: Composer, tab: Tab, editing: str, summary: Composer, saved_summary: str, verdict: str, notes_on: bool, name: ui.TextField
+    box: Composer, tab: Tab, editing: str, summary: Composer, saved_summary: str, verdict: str, notes_on: bool, name: ui.TextField, file_search: ui.TextField, only: Vec<bool>
 }
 
 pub struct Mark { repo: str, number: u64, title: str }
@@ -32,6 +32,7 @@ fn park(mut s: State) {
         shift: s.shift, picked: s.picked, live_line: s.live_line,
         box: std.mem.replace(mut s.box, Composer {}), tab: s.tab, editing: s.editing.clone(), summary: std.mem.replace(mut s.summary, Composer { room: PANEL_TEXT }),
         saved_summary: s.saved_summary.clone(), verdict: s.verdict.clone(), notes_on: s.notes_on, name: std.mem.replace(mut s.name, ui.TextField {}),
+        file_search: std.mem.replace(mut s.file_search, ui.TextField {}), only: std.mem.take(mut s.only),
     })
 }
 
@@ -72,6 +73,8 @@ fn resume(mut s: State, move p: Page) {
     s.notes_on = p.notes_on
     s.name = move p.name
     s.head = move p.head
+    s.file_search = move p.file_search
+    s.only = move p.only
     s.loading = false
     s.want_open = false
     s.pr_status = "${s.files.len()} files"

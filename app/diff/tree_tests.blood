@@ -8,3 +8,36 @@ test "changed files form a tree with single folders joined" {
     for l in tree { match l { Leaf.Folder { name, depth } => out.push("$depth:$name "), Leaf.Item { file, depth } => out.push("$depth#$file ") } }
     assert out == "0#0 0:src 1:a/b 2#1 2#2 1:c 2#3 "
 }
+
+test "searching files narrows the tree at once and the diff a moment later" {
+    let s = reviewed()
+    grow_tree(mut s)
+    weave(mut s)
+    let whole = s.slots.len()
+    s.file_search.set("SRC/b")
+    searched_files(mut s)
+    assert found_files(s).len() == 1 && s.tree.len() == 2 && s.slots.len() == whole && s.filter_due
+    press(mut s, Msg.FilterDiff)
+    assert layout(s) == "7 8 " && only_count(s) == 1 && !s.filter_due
+    s.file_search.set("nowhere")
+    searched_files(mut s)
+    press(mut s, Msg.FilterDiff)
+    assert s.tree.is_empty() && layout(s) == "7 8 "
+    press(mut s, Msg.ClearFiles)
+    assert s.slots.len() == whole && s.only.is_empty()
+}
+
+test "arrow keys choose a file, and going to a hidden one ends the search" {
+    let s = reviewed()
+    s.file_search.set(".ts")
+    searched_files(mut s)
+    press(mut s, Msg.StepFile { down: true })
+    press(mut s, Msg.StepFile { down: true })
+    assert (s.file_chosen ?? 9u64) == 1
+    s.file_search.set("b.ts")
+    searched_files(mut s)
+    press(mut s, Msg.OpenFile)
+    assert !s.only.is_empty()
+    show(mut s, 4, 4)
+    assert s.only.is_empty() && s.file_search.value.is_empty()
+}

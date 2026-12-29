@@ -1,16 +1,89 @@
 namespace breview
 
+priv fn listed(group: Group, then: Group) -> State {
+    let s = new_state()
+    s.prs = sample_prs()
+    s.group = group
+    s.then = then
+    rebuild_nav(mut s)
+    s
+}
+
+const NO_TABS: str = "[Open in tabs 0] <No tabs open. Choose a pull request below.> [Not open 3] "
+
 test "groups by repo, then author, with merged ones archived" {
-    let prs = sample_prs()
-    assert outline(build_nav(prs, .Repo, .Author), prs) == "0:fe(2) 1:ana(1) #1 1:bo(1) #3 0:be(1) 1:bo(1) #2 0:Archived(1) #4 "
+    let s = listed(.Repo, .Author)
+    press(mut s, Msg.FoldGroup { label: ARCHIVED })
+    assert outline(s.nav, s.prs) == "${NO_TABS}0:fe(2) 1:ana(1) #1 1:bo(1) #3 0:be(1) 1:bo(1) #2 [Archived 1] #4 "
 }
 
 test "a ticket group spans repos and a PR appears under each ticket" {
+    let s = listed(.Ticket, .None)
+    assert outline(s.nav, s.prs) == "${NO_TABS}0:AB-1(2) #1 #2 0:AB-2(1) #1 0:No ticket(1) #3 [Archived 1] "
+}
+
+test "a pull request with a tab moves to the first section and back" {
+    let s = listed(.Repo, .None)
+    press(mut s, Msg.OpenPr { pr: 1 })
+    assert outline(s.nav, s.prs) == "[Open in tabs 1] 0:be(1) #2 [Not open 2] 0:fe(2) #1 #3 [Archived 1] "
+    press(mut s, Msg.OnlyRepo { repo: "fe" })
+    assert outline(s.nav, s.prs) == "[Open in tabs 0] <1 open tab is in a hidden repository.> [Not open 2] #1 #3 [Archived 1] "
+    press(mut s, Msg.ToggleRepo { repo: "fe" })
+    assert s.hidden.is_empty()
+    press(mut s, Msg.CloseTab { at: 0 })
+    assert outline(s.nav, s.prs).starts_with(NO_TABS)
+}
+
+test "searching matches all words in any order, opens Archived and counts hidden ones" {
+    let s = listed(.Repo, .None)
+    s.search.set("ANA pr")
+    rebuild_nav(mut s)
+    assert outline(s.nav, s.prs) == "[Not open 1] 0:fe(1) #1 [Archived 1] #4 "
+    s.search.set("#2")
+    press(mut s, Msg.OnlyRepo { repo: "fe" })
+    assert outline(s.nav, s.prs) == "<1 more in hidden repositories.> "
+    s.search.set("nothing like this")
+    rebuild_nav(mut s)
+    assert s.nav.is_empty()
+    press(mut s, Msg.ClearSearch)
+    assert outline(s.nav, s.prs).ends_with("[Archived 1] ")
+}
+
+test "arrow keys choose a found pull request, and Enter opens it" {
+    let s = listed(.Repo, .None)
+    s.search.set("fe")
+    rebuild_nav(mut s)
+    press(mut s, Msg.StepRow { down: true })
+    press(mut s, Msg.StepRow { down: true })
+    press(mut s, Msg.OpenChosen)
+    assert s.number == 3 && s.chosen is .None
+}
+
+test "sorting by title and marking the words that were searched" {
     let prs = sample_prs()
-    assert outline(build_nav(prs, .Ticket, .None), prs) == "0:AB-1(2) #1 #2 0:AB-2(1) #1 0:No ticket(1) #3 0:Archived(1) #4 "
+    prs[2].title = "Alpha"
+    assert sorted(prs, .Title)[0] == 2 && sorted(prs, .Updated)[0] == 0
+    let parts = hits("Retry failed refunds", ["refund", "re"])
+    assert parts.len() == 4 && parts[0].0 == "Re" && parts[2].0 == "refund" && parts[2].1 && parts[3].0 == "s"
 }
 
 test "clicking a pull request opens it" {
+    for dy in [4.0f32, 22.0, 40.0] {
+        let s = new_state()
+        s.prs = sample_prs()
+        rebuild_nav(mut s)
+        let w = ui.Scene.open<Msg>(256, 1560.0, 900.0)
+        w.prefer(.Instant)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        let y = TOP + AREA_ROW * 3.0 + RULE_ROW + HEAD_ROW + PR_ROW + dy
+        w.input_with(mut s, .Down { x: 100.0, y: y }, draw, routed)
+        w.input_with(mut s, .Up { x: 100.0, y: y }, draw, routed)
+        assert "$dy opened ${s.number}" == "$dy opened 3" && s.want_open
+    }
+}
+
+test "clicks land on the right row after the list was rearranged" {
     let s = new_state()
     s.prs = sample_prs()
     rebuild_nav(mut s)
@@ -18,13 +91,15 @@ test "clicking a pull request opens it" {
     w.prefer(.Instant)
     let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    for dy in [4.0f32, 22.0, 40.0] {
-        s.number = 0
-        let y = TOP + HEAD_ROW + PR_ROW + dy
-        w.input_with(mut s, .Down { x: 100.0, y: y }, draw, routed)
-        w.input_with(mut s, .Up { x: 100.0, y: y }, draw, routed)
-        assert s.want_open && s.number == 3
-    }
+    let y = TOP + AREA_ROW * 3.0 + RULE_ROW + HEAD_ROW + PR_ROW * 1.5
+    w.input_with(mut s, .Down { x: 100.0, y: y }, draw, routed)
+    w.input_with(mut s, .Up { x: 100.0, y: y }, draw, routed)
+    assert s.number == 3
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let next = TOP + AREA_ROW * 2.0 + RULE_ROW + HEAD_ROW * 3.0 + PR_ROW * 2.5
+    w.input_with(mut s, .Down { x: 100.0, y: next }, draw, routed)
+    w.input_with(mut s, .Up { x: 100.0, y: next }, draw, routed)
+    assert "opened ${s.number}" == "opened 2"
 }
 
 test "a custom group is saved and shown" {
@@ -33,9 +108,10 @@ test "a custom group is saved and shown" {
     let cmds = ui.Cmds.new<Msg>()
     update(mut s, Msg.SaveName, mut cmds)
     update(mut s, Msg.GroupBy { group: .Custom }, mut cmds)
-    assert outline(s.nav, s.prs) == "0:Mine(1) #1 0:No group(2) #2 #3 0:Archived(1) "
+    let above = NO_TABS
+    assert outline(s.nav, s.prs) == "${above}0:Mine(1) #1 0:No group(2) #2 #3 [Archived 1] "
     assert s.outbox[0].path == "/custom"
     update(mut s, Msg.FoldGroup { label: "Archived" }, mut cmds)
     update(mut s, Msg.FoldGroup { label: "No group" }, mut cmds)
-    assert outline(s.nav, s.prs) == "0:Mine(1) #1 0:No group(2) 0:Archived(1) #4 "
+    assert outline(s.nav, s.prs) == "${above}0:Mine(1) #1 0:No group(2) [Archived 1] #4 "
 }

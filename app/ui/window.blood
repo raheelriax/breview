@@ -12,9 +12,10 @@ fn draw_side(s: State, mut v: ui.View<Msg>, over: bool) {
             icon_button(mut v, t, "refresh", ICON_REFRESH, "Refresh", Msg.Refresh)
             icon_button(mut v, t, "settings", ICON_SETTINGS, "Settings", Msg.Settings)
         }
-        draw_grouping(s, mut v)
+        draw_search(s, mut v)
+        draw_list_buttons(s, mut v)
         v.col("body", ui.Box { h: .Fill }) { mut v =>
-            if s.prs.is_empty() { empty_state(mut v, t, ICON_NO_PRS, if s.list_status == "0 pull requests" { "No pull requests found" } else { s.list_status.clone() }, "") } else { draw_prs(s, mut v) }
+            if !s.prs.is_empty() && s.nav.is_empty() { nothing_found(mut v, t, "Nothing matches “${s.search.value.trim()}”", "Try a title, number, author, ticket or branch.", Msg.ClearSearch) } else if s.prs.is_empty() { empty_state(mut v, t, ICON_NO_PRS, if s.list_status == "0 pull requests" { "No pull requests found" } else { s.list_status.clone() }, "") } else { draw_prs(s, mut v) }
         }
     }
 }
@@ -66,6 +67,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     v.stack("root", ui.Box { w: .Fill, h: .Fill, style: back }) { mut v =>
         v.row("frame", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             tab_keys(s, mut v)
+            if !s.panel && !s.settings && !s.guiding { v.key(.Char { ch: '/' }, ui.Mods {}, Msg.FocusSearch) }
+            if !s.panel && !s.settings && !s.guiding && !s.files.is_empty() { v.key(.Char { ch: 't' }, ui.Mods {}, Msg.FocusFiles) }
             v.key(.Char { ch: '=' }, ui.Mods { cmd: true }, Msg.Zoom { to: s.zoom + ZOOM_STEP })
             v.key(.Char { ch: '+' }, ui.Mods { cmd: true, shift: true }, Msg.Zoom { to: s.zoom + ZOOM_STEP })
             v.key(.Char { ch: '-' }, ui.Mods { cmd: true }, Msg.Zoom { to: s.zoom - ZOOM_STEP })
@@ -89,6 +92,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.key(.Escape, ui.Mods {}, Msg.CloseMenus)
         }
         if s.drawer { v.row("drawer", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill, style: slides }) { mut v => v.on_click(Msg.Stay); draw_side(s, mut v, true) } }
+        if s.menu == Menu.Repos { draw_repo_menu(s, mut v) }
         if s.menu == Menu.Grouping { draw_group_menu(s, mut v) }
         if s.menu == Menu.Named { draw_name_menu(s, mut v) }
     }

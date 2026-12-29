@@ -1,6 +1,6 @@
 namespace breview
 
-@derive(Copy, Eq) pub enum Menu { Closed, Grouping, Named }
+@derive(Copy, Eq) pub enum Menu { Closed, Grouping, Repos, Named }
 
 fn narrow(s: State) -> bool { s.width < NARROW }
 fn list_shown(s: State) -> bool { !narrow(s) && !s.hide_list }

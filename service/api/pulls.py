@@ -1,5 +1,5 @@
 """The list of pull requests, and opening one."""
-import subprocess
+import json, subprocess
 from concurrent.futures import ThreadPoolExecutor
 
 from config import settings
@@ -15,7 +15,8 @@ class Pulls:
     def list_prs(self, _args, emit):
         emit({"type": "prefs", "group": self.store.pref("group", "repo"), "then": self.store.pref("then", "none"),
               "hide_list": bool(self.store.pref("hide_list", "")), "hide_tree": bool(self.store.pref("hide_tree", "")),
-              "zoom": int(self.store.pref("zoom", "100"))})
+              "zoom": int(self.store.pref("zoom", "100")), "sort": self.store.pref("sort", "updated"),
+              "hidden": json.loads(self.store.pref("hidden", "[]")), "shut": json.loads(self.store.pref("shut", "[]")), "opened": bool(self.store.pref("opened", ""))})
         self.emit_prs(emit)
         self.visit_folder()
         with ThreadPoolExecutor(8) as pool:
@@ -92,3 +93,7 @@ class Pulls:
         for key in ("hide_list", "hide_tree"):
             self.store.set_pref(key, "yes" if args.get(key) else "")
         self.store.set_pref("zoom", str(int(args.get("zoom", 100))))
+        self.store.set_pref("sort", str(args.get("sort", "updated")))
+        self.store.set_pref("opened", "yes" if args.get("opened") else "")
+        for key in ("hidden", "shut"):
+            self.store.set_pref(key, json.dumps([str(name) for name in args.get(key, [])]))

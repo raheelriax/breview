@@ -7,7 +7,7 @@ from pathlib import Path
 from github import diff
 
 
-FIELDS = "number,title,author,headRefName,headRefOid,baseRefName,state,isDraft,updatedAt,reviewDecision,body,url"
+FIELDS = "number,title,author,headRefName,headRefOid,baseRefName,state,isDraft,updatedAt,createdAt,reviewDecision,body,url"
 THREADS = """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
 pullRequest(number:$number){reviewThreads(first:100){totalCount nodes{isResolved isOutdated path line diffSide
 comments(first:30){nodes{author{login} createdAt body}}}}}}}"""
@@ -33,7 +33,7 @@ def summary(repo: dict, pr: dict) -> dict:
     return {"repo": repo["name"], "number": pr["number"], "title": pr["title"], "author": pr["author"]["login"],
             "tickets": tickets(pr, repo["ticket"]), "head": pr["headRefOid"], "base": pr["baseRefName"], "branch": pr["headRefName"],
             "state": pr["state"].lower(), "draft": pr["isDraft"], "review": (pr["reviewDecision"] or "").lower(),
-            "updated": pr["updatedAt"], "url": pr["url"]}
+            "updated": pr["updatedAt"], "created": pr["createdAt"], "url": pr["url"]}
 
 
 def open_prs(repo: dict) -> list[dict]:

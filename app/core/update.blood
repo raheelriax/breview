@@ -43,6 +43,10 @@ fn select(mut s: State, i: u64) {
     s.head = ""
     s.settings = false
     s.guiding = false
+    s.file_search.set("")
+    s.file_chosen = .None
+    s.filter_due = false
+    s.only = []
     s.start_open = false
     s.starting = false
     s.auto = "off"
@@ -86,7 +90,7 @@ fn regroup(mut s: State) {
 }
 
 fn keep_prefs(mut s: State) {
-    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree, zoom: s.zoom }) })
+    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree, zoom: s.zoom, sort: sort_name(s.sort), hidden: s.hidden.clone(), shut: s.shut.clone(), opened: !s.shut.contains(ARCHIVED) }) })
 }
 
 fn save_name(mut s: State) {
@@ -109,11 +113,26 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             },
         },
         Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; if !narrow(s) { s.drawer = false }; s.height = h; fit(mut s); if wide { weave(mut s) } },
-        Msg.OpenPr { pr } => { s.drawer = false; open_pr(mut s, pr) },
+        Msg.OpenPr { pr } => { s.drawer = false; open_pr(mut s, pr); rebuild_nav(mut s) },
         Msg.OpenTab { at } => { if pr_at(s, s.marks[at].repo, s.marks[at].number) is .Some(i) { open_pr(mut s, i) } },
-        Msg.CloseTab { at } => close_tab(mut s, at),
+        Msg.CloseTab { at } => { close_tab(mut s, at); rebuild_nav(mut s) },
         Msg.StepTab { by } => step_tab(mut s, by),
-        Msg.GoTo { file } => { let row = s.files[file].row; if row < s.slot_of.len() { let _ = s.diff_list.scroll_to(s.tops[s.slot_of[row]]) } },
+        Msg.GoTo { file } => go_to_file(mut s, file),
+        Msg.SearchFiles(change) => { let _ = s.file_search.apply_change(change); searched_files(mut s) },
+        Msg.ClearFiles => clear_files(mut s),
+        Msg.LeaveFiles => { if s.file_search.value.is_empty() { cmds.focus(ui.Id.none()) } else { clear_files(mut s) } },
+        Msg.FocusFiles => { if s.hide_tree { s.hide_tree = false; keep_prefs(mut s); relay(mut s) }; cmds.focus(files_id()) },
+        Msg.StepFile { down } => step_file(mut s, down),
+        Msg.OpenFile => {
+            let found = found_files(s)
+            if found.is_empty() { return }
+            filter_diff(mut s)
+            let file = s.file_chosen ?? found[0]
+            go_to_file(mut s, file)
+            s.file_chosen = .None
+            cmds.focus(ui.Id.none())
+        },
+        Msg.FilterDiff => filter_diff(mut s),
         Msg.Fold { file } => {
             s.folded[file] = !s.folded[file]
             let end = if file + 1 < s.files.len() { s.files[file + 1].row } else { s.lines.len() }
@@ -283,13 +302,23 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Zoom { to } => { s.zoom = std.num.clamp(to, ZOOM_LEAST, ZOOM_MOST); keep_prefs(mut s) },
         Msg.ToggleTree => { s.hide_tree = !s.hide_tree; keep_prefs(mut s); relay(mut s) },
         Msg.FoldGroup { label } => {
-            let kept: Vec<str> = []
-            let was = s.shut.contains(label)
-            for l in s.shut { if l != label { kept.push(l.clone()) } }
-            if !was { kept.push(label.clone()) }
-            s.shut = move kept
+            if s.shut.contains(label) { s.shut = without(s.shut, label) } else { s.shut.push(label.clone()) }
             rebuild_nav(mut s)
+            keep_prefs(mut s)
         },
+        Msg.Search(change) => { let _ = s.search.apply_change(change); s.chosen = .None; rebuild_nav(mut s) },
+        Msg.ClearSearch => { s.search.set(""); s.chosen = .None; rebuild_nav(mut s) },
+        Msg.LeaveSearch => { if s.search.value.is_empty() { cmds.focus(ui.Id.none()) } else { return update(mut s, Msg.ClearSearch, mut cmds) } },
+        Msg.FocusSearch => {
+            if narrow(s) { s.drawer = true } else if s.hide_list { s.hide_list = false; keep_prefs(mut s); relay(mut s) }
+            cmds.focus(search_id(s))
+        },
+        Msg.StepRow { down } => step_nav(mut s, down),
+        Msg.OpenChosen => { if chosen_pr(s) is .Some(i) { s.chosen = .None; s.drawer = false; open_pr(mut s, i); rebuild_nav(mut s); cmds.focus(ui.Id.none()) } },
+        Msg.ToggleRepo { repo } => { toggle_repo(mut s, repo); regroup(mut s) },
+        Msg.OnlyRepo { repo } => { only_repo(mut s, repo); regroup(mut s) },
+        Msg.AllRepos => { s.hidden = []; regroup(mut s) },
+        Msg.SortBy { by } => { s.sort = by; regroup(mut s) },
         Msg.PickName { name } => { s.name.set(name); save_name(mut s) },
         Msg.Refresh => { s.want_list = true; s.list_status = "Refreshing" },
     }
