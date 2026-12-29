@@ -1,0 +1,39 @@
+namespace breview
+
+fn take_lines(mut inbox: std.bytes.Bytes) -> Vec<str> {
+    let out: Vec<str> = []
+    let end = inbox.len()
+    while end > 0 && inbox.view_of()[end - 1] != '\n' { end -= 1 }
+    if end == 0 { return out }
+    let text = std.text.from_utf8_slice(inbox.view_of()[0..end]) ?? ""
+    let rest = copy_bytes(inbox.view_of()[end..inbox.len()])
+    inbox.clear()
+    inbox.push_bytes(rest)
+    for l in move text.lines() { if l.starts_with("{") { out.push(move l) } }
+    out
+}
+
+fn copy_bytes(b: [u8]) -> Vec<u8> {
+    let copy = std.bytes.Bytes.new()
+    copy.push_bytes(b)
+    std.bytes.Bytes.into_vec(move copy)
+}
+
+fn send(port: u16, token: str, path: str, body: str) -> std.os.Fd needs { std.sys.Net } fails { std.sys.IoError } {
+    let request = std.bytes.of_str("POST $path HTTP/1.0\r\nAuthorization: Bearer $token\r\nContent-Length: ${body.len()}\r\n\r\n$body")
+    let fd = std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .None)?
+    errdefer std.sys.Net.close_quiet(move fd)
+    std.sys.Net.send(fd, request)?
+    std.sys.Net.set_nonblocking(fd, true)?
+    fd
+}
+
+// False once the service has closed the connection.
+fn receive(fd: std.os.Fd, mut inbox: std.bytes.Bytes) -> bool needs { std.sys.Net } {
+    let chunk = std.bytes.Bytes.new()
+    let n = try { std.sys.Net.recv_upto(fd, mut chunk, 262144)? } catch {
+        std.sys.IoError { kind, .. } => { if kind == std.sys.IoKind.WouldBlock { return true }; 0 }
+    }
+    inbox.push_bytes(chunk.view_of())
+    n > 0
+}

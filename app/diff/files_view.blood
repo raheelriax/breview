@@ -1,0 +1,42 @@
+namespace breview
+
+fn current_file(s: State) -> u64 {
+    if s.slots.is_empty() { return 0 }
+    match s.slots[slot_at(s, s.diff_list.offset())] { Slot.Code { line } => file_at(s, line), Slot.Thread { line } => file_at(s, line) }
+}
+
+fn draw_files(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let name = v.style(words(12.5, ui.FACE_REGULAR, t.text))
+    let dim = v.style(words(12.5, ui.FACE_REGULAR, t.muted))
+    let count = v.style(words(11.0, ui.FACE_SEMIBOLD, t.accent))
+    let talk = v.style(words(11.0, ui.FACE_SEMIBOLD, t.muted))
+    let row = v.style(ui.Style { radius: 6.0, hover_bg: .Some(rgb(t.subtle)) })
+    let here = v.style(ui.Style { radius: 6.0, bg: .Some(rgb(t.button)) })
+    let at = s.files_list.shown()
+    let current = current_file(s)
+    v.list("files", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
+        for i in at.first..at.end {
+            match s.tree[i] {
+                Leaf.Folder { name: folder, depth } => {
+                    v.row_ix(i, ui.Box { h: .Fixed { pt: FILE_ROW }, gap: 5.0, align: .Center, pad: ui.Insets { left: 8.0 + depth.to_f32() * 10.0, right: 6.0 } }) { mut v =>
+                        icon(mut v, "i", "folder.fill", 11.0, t.muted)
+                        v.text_box("n", folder, .Fill, .Fixed { pt: LINE }, name)
+                    }
+                },
+                Leaf.Item { file, depth } => {
+                    let f = s.files[file]
+                    let fresh = f.deleted == 0 && f.added > 0
+                    v.row_ix(i, ui.Box { h: .Fixed { pt: FILE_ROW }, gap: 5.0, align: .Center, style: if file == current { here } else { row }, pad: ui.Insets { left: 8.0 + depth.to_f32() * 10.0, right: 8.0 } }) { mut v =>
+                        v.on_click(Msg.GoTo { file: file })
+                        icon(mut v, "i", if f.viewed { "checkmark" } else { "doc" }, 11.0, if f.viewed { t.accent } else { t.muted })
+                        v.text_box("n", file_name(f.path), .Fill, .Fixed { pt: LINE }, if f.viewed { dim } else { name })
+                        if file < s.note_counts.len() && s.note_counts[file] > 0 { icon(mut v, "a", "sparkles", 9.0, t.accent); v.text("k", "${s.note_counts[file]}", count) }
+                        if f.comments > 0 { icon(mut v, "c", "bubble.left", 9.0, t.muted); v.text("m", "${f.comments}", talk) }
+                        icon(mut v, "s", if fresh { "plus.square" } else { "dot.square" }, 11.0, if fresh { t.green } else { t.yellow })
+                    }
+                },
+            }
+        }
+    }
+}

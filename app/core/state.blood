@@ -1,0 +1,96 @@
+namespace breview
+
+pub struct Live { repo: str, number: u64, place: Place, question: str, text: str = "", status: str = "Starting" }
+
+pub struct State {
+    prs: Vec<Pr> = []
+    nav: Vec<Nav> = []
+    nav_list: ui.VList
+    group: Group = .Repo
+    then: Group = .None
+    files: Vec<File> = []
+    files_list: ui.VList
+    lines: Vec<Line> = []
+    diff_list: ui.VList
+    shift: u64 = 0
+    old_lexer: syntax.Lexer = syntax.start("")
+    new_lexer: syntax.Lexer = syntax.start("")
+    repo: str = ""
+    number: u64 = 0
+    title: str = ""
+    width: f32 = 1560.0
+    height: f32 = 900.0
+    list_status: str = "Loading pull requests"
+    pr_status: str = "Choose a pull request"
+    listing: std.bytes.Bytes
+    opening: std.bytes.Bytes
+    want_list: bool = true
+    want_open: bool = false
+    outbox: Vec<Post> = []
+    picked: Option<(u64, u64)> = .None
+    box: Composer = Composer {}
+    tab: Tab = .Write
+    theme: Theme
+    tree: Vec<Leaf> = []
+    folded: Vec<bool> = []
+    opened: Vec<u64> = []
+    tops: Vec<i64> = []
+    live_line: u64 = 0
+    name: ui.TextField = ui.TextField {}
+    answers: Vec<Answer> = []
+    live: Live = Live { repo: "", number: 0, place: Place { path: "", side: "", first: 0, last: 0 }, question: "" }
+    busy: bool = false
+    failed: bool = false
+    asking: std.bytes.Bytes
+    want_ask: str = ""
+    want_stop: bool = false
+    slots: Vec<Slot> = []
+    slot_of: Vec<u64> = []
+    spots: Vec<Spot> = []
+    noted: Vec<bool> = []
+    note_counts: Vec<u64> = []
+    notes_on: bool = true
+    reviewing: bool = false
+    review_status: str = ""
+    review_repo: str = ""
+    review_number: u64 = 0
+    reviews: std.bytes.Bytes
+    want_review: bool = false
+    want_review_stop: bool = false
+    start: str = ""
+    mode: str = ""
+    head: str = ""
+    panel: bool = false
+    summary: Composer = Composer {}
+    saved_summary: str = ""
+    verdict: str = "comment"
+    editing: str = ""
+    confirm: bool = false
+    sending: bool = false
+    notice: str = ""
+    changes: Vec<Post> = []
+    changing: std.bytes.Bytes
+    settings: bool = false
+    scope: str = ""
+    scopes: Vec<str> = []
+    items: Vec<Item> = []
+    typed: Vec<ui.TextField> = []
+    new_repo: ui.TextField = ui.TextField {}
+    guiding: bool = false
+    agent: str = ""
+    agents: Vec<Choice> = []
+    steps: Vec<Step> = []
+    copied: u64 = 0
+    asks: bool = true
+    folds: bool = true
+}
+
+pub struct Post { path: str, body: str }
+fn empty_list(row: f32) -> ui.VList { ui.VList.from(MAX_ROWS, 0, [], [], 800.0, row * 10.0) }
+
+fn new_state() -> State {
+    State {
+        theme: github_dark(), nav_list: empty_list(PR_ROW), files_list: empty_list(FILE_ROW), diff_list: empty_list(DIFF_ROW),
+        listing: std.bytes.Bytes.new(), opening: std.bytes.Bytes.new(), asking: std.bytes.Bytes.new(), reviews: std.bytes.Bytes.new(), changing: std.bytes.Bytes.new(),
+    }
+}

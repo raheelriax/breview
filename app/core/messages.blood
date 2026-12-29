@@ -1,0 +1,54 @@
+namespace breview
+
+@derive(Copy, Eq) pub enum Win { Main }
+
+pub enum Msg {
+    Scroll { pane: Pane, dy: f32, dx: f32 }
+    Resized { w: f32, h: f32 }
+    OpenPr { pr: u64 }
+    GoTo { file: u64 }
+    Viewed { file: u64 }
+    GroupBy { group: Group }
+    ThenBy { group: Group }
+    Refresh
+    Pick { row: u64, extend: bool }
+    Edit { which: Which, change: ui.FieldChange }
+    Key { which: Which, key: BoxKey }
+    TabTo { to: Tab }
+    Fold { file: u64 }
+    Expand { line: u64 }
+    Reply { line: u64 }
+    Send
+    Naming(ui.FieldChange)
+    AskAgain { question: str }
+    Stop
+    Close
+    OpenNote { answer: u64 }
+    Review
+    StopReview
+    ToggleNotes
+    SaveName
+    AddComment
+    AddToReview { answer: u64 }
+    EditDraft { answer: u64 }
+    RemoveDraft { answer: u64 }
+    TogglePanel
+    SaveSummary
+    Verdict { to: str }
+    Submit
+    Settings
+    Scope { repo: str }
+    Set { item: u64, value: str }
+    Default { item: u64 }
+    Typing { item: u64, change: ui.FieldChange }
+    SaveText { item: u64 }
+    RepoName(ui.FieldChange)
+    AddRepo
+    RemoveRepo
+    Guide
+    CloseGuide
+    CheckSteps
+    ChooseAgent { name: str }
+    CopyStep { step: u64 }
+    OpenStep { step: u64 }
+}

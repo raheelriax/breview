@@ -1,0 +1,48 @@
+namespace breview
+
+pub enum Leaf { Folder { name: str, depth: u64 }, Item { file: u64, depth: u64 } }
+
+// The changed files as folders, with chains of single folders joined like GitHub does.
+fn build_tree(files: Vec<File>, from: u64, to: u64, skip: u64, depth: u64, mut out: Vec<Leaf>) {
+    let i = from
+    while i < to {
+        let parts = files[i].path.split("/")
+        if parts.len() <= skip + 1 { out.push(Leaf.Item { file: i, depth: depth }); i += 1; continue }
+        let end = i + 1
+        while end < to && shares(files[i].path, files[end].path, skip) { end += 1 }
+        let deep = skip + 1
+        let name = parts[skip].clone()
+        while parts.len() > deep + 1 {
+            let whole = true
+            for k in i + 1..end { if !shares(files[i].path, files[k].path, deep) { whole = false; break } }
+            if !whole { break }
+            name.push("/")
+            name.push(parts[deep])
+            deep += 1
+        }
+        out.push(Leaf.Folder { name: move name, depth: depth })
+        build_tree(files, i, end, deep, depth + 1, mut out)
+        i = end
+    }
+}
+
+// Whether two paths have the same folder at this level.
+fn shares(a: str, b: str, level: u64) -> bool {
+    let x = a.split("/")
+    let y = b.split("/")
+    x.len() > level + 1 && y.len() > level + 1 && x[level] == y[level]
+}
+
+fn grow_tree(mut s: State) {
+    let tree: Vec<Leaf> = []
+    build_tree(s.files, 0, s.files.len(), 0, 0, mut tree)
+    s.tree = move tree
+    s.files_list = empty_list(FILE_ROW)
+    for _l in s.tree { let _ = s.files_list.push(FILE_ROW, false) }
+    fit(mut s)
+}
+
+fn file_name(path: str) -> str {
+    let parts = path.split("/")
+    parts[parts.len() - 1].clone()
+}

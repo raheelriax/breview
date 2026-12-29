@@ -1,0 +1,19 @@
+namespace breview
+
+test "settings are drawn from the service, and a switch sends its new value" {
+    let s = new_state()
+    press(mut s, Msg.Settings)
+    assert s.settings && s.changes.len() == 1
+    s.changes = []
+    change_event(mut s, "{\"type\": \"settings\", \"repo\": \"o/r\", \"repos\": [\"o/r\"], \"items\": [{\"key\": \"save_notes\", \"section\": \"Notes\", \"label\": \"Save\", \"about\": \"x\", \"value\": \"on\", \"own\": true, \"options\": [{\"value\": \"on\", \"label\": \"On\"}, {\"value\": \"off\", \"label\": \"Off\"}]}, {\"key\": \"ticket\", \"section\": \"Reviewing\", \"label\": \"T\", \"about\": \"x\", \"value\": \"AB\", \"own\": false, \"options\": []}]}")?
+    assert s.typed[1].value == "AB"
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let at = w.rect_of(switch_id(0)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    w.input_with(mut s, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 }, draw, routed)
+    let sent = std.json.decode<SettingsRequest>(s.changes[0].body)?
+    assert sent.action == "set" && sent.repo == "o/r" && sent.key == "save_notes" && sent.value == "off"
+}

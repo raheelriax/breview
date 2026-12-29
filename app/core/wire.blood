@@ -1,0 +1,49 @@
+namespace breview
+
+@derive(std.Json) pub struct Pr {
+    repo: str, number: u64, title: str, author: str, tickets: Vec<str>, head: str, base: str
+    state: str, draft: bool, review: str, updated: str, url: str, session: str, custom: str, mode: str
+    notes: bool, confirm: bool, fold: bool
+}
+
+@derive(std.Json) struct Row { k: str, o: u64, n: u64, t: str }
+
+@derive(std.Json) pub struct File {
+    path: str, old: str, added: u64, deleted: u64, row: u64, digest: str, viewed: bool, comments: u64
+}
+
+@derive(std.Json) pub struct Answer {
+    id: str, source: u64, path: str, side: str, first: u64, last: u64, code: str, kind: str
+    question: str, answer: str, outdated: bool, author: str, when: str
+}
+
+@derive(std.Json) struct AnswersEvent { r#type: str, repo: str, number: u64, answers: Vec<Answer>, summary: str, verdict: str }
+
+@derive(std.Json) struct AskRequest {
+    repo: str, number: u64, path: str, side: str, first: u64, last: u64, code: str, excerpt: str, question: str, fresh: bool, thread: Vec<str>
+}
+
+@derive(std.Json) struct DraftRequest {
+    repo: str, number: u64, action: str, id: str, path: str, side: str, first: u64, last: u64, code: str, body: str, origin: str, verdict: str
+}
+
+@derive(std.Json) struct SubmitRequest { repo: str, number: u64, summary: str, verdict: str, ids: Vec<str>, head: str }
+@derive(std.Json) struct CustomRequest { repo: str, number: u64, name: str }
+@derive(std.Json) struct PrsEvent { r#type: str, prs: Vec<Pr> }
+@derive(std.Json) struct FilesEvent { r#type: str, files: Vec<File>, total: u64, head: str }
+@derive(std.Json) struct RowsEvent { r#type: str, rows: Vec<Row> }
+@derive(std.Json) struct PrefsEvent { r#type: str, group: str, then: str }
+@derive(std.Json) struct TextEvent { r#type: str, text: str }
+@derive(std.Json) pub struct Choice { value: str, label: str }
+
+// One row of the settings screen. "own" is true when this scope sets its own value.
+@derive(std.Json) pub struct Item { key: str, section: str, label: str, about: str, value: str, own: bool, options: Vec<Choice> }
+
+@derive(std.Json) struct SettingsEvent { r#type: str, repo: str, repos: Vec<str>, items: Vec<Item> }
+@derive(std.Json) struct SettingsRequest { action: str, repo: str, key: str, value: str, open_repo: str, open_number: u64 }
+@derive(std.Json) pub struct Step { title: str, about: str, command: str, link: str, state: str }
+@derive(std.Json) struct GuideEvent { r#type: str, agent: str, agents: Vec<Choice>, steps: Vec<Step> }
+@derive(std.Json) struct GuideRequest { action: str, agent: str, step: u64 }
+@derive(std.Json) struct OpenRequest { repo: str, number: u64 }
+@derive(std.Json) struct ViewedRequest { repo: str, number: u64, path: str, digest: str, on: bool }
+@derive(std.Json) struct PrefsRequest { group: str, then: str }

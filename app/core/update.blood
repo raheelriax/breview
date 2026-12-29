@@ -1,0 +1,192 @@
+namespace breview
+
+fn change_event(mut s: State, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
+    if line.starts_with("{\"type\": \"prs\"") { return list_event(mut s, line)? }
+    if line.starts_with("{\"type\": \"settings\"") {
+        let e = std.json.decode<SettingsEvent>(line)?
+        s.scope = move e.repo
+        s.scopes = move e.repos
+        s.items = move e.items
+        s.typed = []
+        for i in s.items { let f = ui.TextField {}; f.set(i.value); s.typed.push(move f) }
+        s.notice = ""
+        return
+    }
+    if line.starts_with("{\"type\": \"guide\"") {
+        let e = std.json.decode<GuideEvent>(line)?
+        s.agent = move e.agent
+        s.agents = move e.agents
+        s.steps = move e.steps
+        s.guiding = true
+        s.notice = ""
+        return
+    }
+    if line.starts_with("{\"type\": \"done\"") { return }
+    let e = std.json.decode<TextEvent>(line)?
+    s.notice = move e.text
+}
+
+fn select(mut s: State, i: u64) {
+    if s.number > 0 && value_of(s.summary) != s.saved_summary { save_summary(mut s) }
+    stop_editing(mut s)
+    s.box = Composer {}
+    s.summary = Composer {}
+    s.saved_summary = ""
+    s.verdict = "comment"
+    s.panel = false
+    s.confirm = false
+    s.notice = ""
+    s.head = ""
+    s.settings = false
+    s.guiding = false
+    s.mode = s.prs[i].mode.clone()
+    s.asks = s.prs[i].confirm
+    s.folds = s.prs[i].fold
+    s.notes_on = s.prs[i].notes
+    s.repo = s.prs[i].repo.clone()
+    s.number = s.prs[i].number
+    s.title = s.prs[i].title.clone()
+    s.prs[i].session = "seen"
+    s.files = []
+    s.lines = []
+    s.answers = []
+    s.slots = []
+    s.slot_of = []
+    s.spots = []
+    s.noted = []
+    s.note_counts = []
+    s.picked = .None
+    s.tree = []
+    s.folded = []
+    s.opened = []
+    s.tops = []
+    s.name.set(s.prs[i].custom)
+    s.files_list = empty_list(FILE_ROW)
+    s.diff_list = empty_list(DIFF_ROW)
+    s.shift = 0
+    s.pr_status = "Fetching changes"
+    s.want_open = true
+    fit(mut s)
+}
+
+fn regroup(mut s: State) {
+    s.nav_list = empty_list(PR_ROW)
+    rebuild_nav(mut s)
+    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then) }) })
+}
+
+fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        Msg.Scroll { pane, dy, dx } => match pane {
+            Pane.Prs => { let _ = s.nav_list.scroll_by(dy) },
+            Pane.Files => { let _ = s.files_list.scroll_by(dy) },
+            Pane.Diff => {
+                let _ = s.diff_list.scroll_by(dy)
+                let moved = s.shift.to_f64() + dx.to_f64() / 7.0
+                s.shift = std.num.clamp(moved, 0.0, 400.0).to_u64()
+            },
+        },
+        Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; s.height = h; fit(mut s); if wide { weave(mut s) } },
+        Msg.OpenPr { pr } => select(mut s, pr),
+        Msg.GoTo { file } => { let row = s.files[file].row; if row < s.slot_of.len() { let _ = s.diff_list.scroll_to(s.tops[s.slot_of[row]]) } },
+        Msg.Fold { file } => { s.folded[file] = !s.folded[file]; weave(mut s) },
+        Msg.Expand { line } => { if !s.opened.contains(line) { s.opened.push(line) }; weave(mut s) },
+        Msg.Viewed { file } => {
+            s.files[file].viewed = !s.files[file].viewed
+            s.folded[file] = s.files[file].viewed && s.folds
+            weave(mut s)
+            let f = s.files[file].clone()
+            s.outbox.push(Post { path: "/viewed", body: std.json.encode(ViewedRequest { repo: s.repo.clone(), number: s.number, path: f.path, digest: f.digest, on: f.viewed }) })
+        },
+        Msg.GroupBy { group } => { s.group = group; regroup(mut s) },
+        Msg.ThenBy { group } => { s.then = group; regroup(mut s) },
+        Msg.Pick { row, extend } => { pick(mut s, row, extend); focus_box(s, mut cmds) },
+        Msg.Reply { line } => {
+            let from = line
+            for i in pinned(s, line) { from = std.num.min(from, s.spots[i].from) }
+            show(mut s, from, line)
+            focus_box(s, mut cmds)
+        },
+        Msg.Edit { which, change } => {
+            if which == Which.Comment { edit_box(mut s.box, change) } else { edit_box(mut s.summary, change); s.confirm = false }
+            if which == Which.Comment { settle(mut s) }
+        },
+        Msg.Key { which, key } => {
+            if which == Which.Comment { box_key(mut s.box, key); settle(mut s) } else { box_key(mut s.summary, key) }
+        },
+        Msg.TabTo { to } => { s.tab = to; focus_box(s, mut cmds) },
+        Msg.Send => { if s.tab == Tab.Ask && s.editing.is_empty() { ask_typed(mut s) } else { add_comment(mut s) } },
+        Msg.Naming(change) => { let _ = s.name.apply_change(change) },
+        Msg.AskAgain { question } => ask(mut s, question, true),
+        Msg.Stop => { s.busy = false; s.want_stop = true },
+        Msg.Close => close_dock(mut s),
+        Msg.OpenNote { answer } => { let at = s.spots[answer]; show(mut s, at.from, at.to); focus_box(s, mut cmds) },
+        Msg.ToggleNotes => { s.notes_on = !s.notes_on; weave(mut s) },
+        Msg.Review => { if !s.reviewing && !s.lines.is_empty() {
+            s.reviewing = true
+            s.want_review = true
+            s.review_repo = s.repo.clone()
+            s.review_number = s.number
+            s.review_status = "Starting the review"
+        } },
+        Msg.AddComment => add_comment(mut s),
+        Msg.AddToReview { answer } => { let a = s.answers[answer].clone(); change(mut s, "add", "", a, a.answer) },
+        Msg.RemoveDraft { answer } => { let a = s.answers[answer].clone(); stop_editing(mut s); change(mut s, "remove", a.id, a, "") },
+        Msg.EditDraft { answer } => {
+            let at = s.spots[answer]
+            let a = s.answers[answer].clone()
+            show(mut s, at.from, at.to)
+            s.editing = a.id.clone()
+            s.tab = .Write
+            write_text(mut s.box, a.answer)
+            weave(mut s)
+            focus_box(s, mut cmds)
+        },
+        Msg.TogglePanel => {
+            let open = !s.panel
+            if value_of(s.summary) != s.saved_summary { save_summary(mut s) }
+            s.confirm = false
+            s.panel = open
+        },
+        Msg.SaveSummary => save_summary(mut s),
+        Msg.Verdict { to } => { s.verdict = to; save_summary(mut s) },
+        Msg.Submit => submit(mut s),
+        Msg.Settings => {
+            s.settings = !s.settings
+            s.guiding = false
+            s.notice = ""
+            if s.settings { let at = s.repo.clone(); setting(mut s, "show", at, "", "") }
+        },
+        Msg.Scope { repo } => setting(mut s, "show", repo, "", ""),
+        Msg.Set { item, value } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "set", at, key, value) },
+        Msg.Default { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "reset", at, key, "") },
+        Msg.Typing { item, change } => { let _ = s.typed[item].apply_change(change) },
+        Msg.SaveText { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); let text = s.typed[item].value.clone(); setting(mut s, "set", at, key, text) },
+        Msg.RepoName(change) => { let _ = s.new_repo.apply_change(change) },
+        Msg.AddRepo => { let name = s.new_repo.value.trim().clone(); if !name.is_empty() { s.new_repo.set(""); setting(mut s, "add", "", "", name) } },
+        Msg.RemoveRepo => { let at = s.scope.clone(); setting(mut s, "remove", at, "", "") },
+        Msg.Guide => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "show", "", 0) },
+        Msg.CheckSteps => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "show", "", 0) },
+        Msg.ChooseAgent { name } => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "choose", name, 0) },
+        Msg.CopyStep { step } => { s.copied = step + 1; guide(mut s, "copy", "", step) },
+        Msg.OpenStep { step } => guide(mut s, "open", "", step),
+        Msg.CloseGuide => {
+            s.guiding = false
+            s.settings = false
+            s.notice = ""
+            guide(mut s, "close", "", 0)
+            s.want_list = true
+        },
+        Msg.StopReview => { s.reviewing = false; s.want_review_stop = true; s.review_status = "Review stopped" },
+        Msg.SaveName => {
+            for p in mut s.prs { if p.number == s.number && p.repo == s.repo { p.custom = s.name.value.trim().clone() } }
+            s.outbox.push(Post { path: "/custom", body: std.json.encode(CustomRequest { repo: s.repo.clone(), number: s.number, name: s.name.value.clone() }) })
+            rebuild_nav(mut s)
+            cmds.focus(ui.Id.none())
+        },
+        Msg.Refresh => { s.want_list = true; s.list_status = "Refreshing" },
+    }
+}
+
+const OFFLINE: str = "The review service is not reachable"

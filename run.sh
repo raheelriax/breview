@@ -19,7 +19,7 @@ if ! cmp -s "$here/service/requirements.txt" "$here/service/.venv/installed"; th
   cp "$here/service/requirements.txt" "$here/service/.venv/installed"
   cd "$OLDPWD"
 fi
-if [ "${1:-}" = init ]; then shift; exec "$python" "$here/service/setup.py" "$PWD" "$@"; fi
+if [ "${1:-}" = init ]; then shift; exec "$python" "$here/service/main.py" init "$PWD" "$@"; fi
 bundle="$here/build/breview.app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources"
 cp "$here/assets/Info.plist" "$bundle/"
@@ -27,7 +27,7 @@ cp "$here/assets/breview.icns" "$bundle/Resources/"
 port=$(mktemp)
 service=
 trap '[ -z "$service" ] || kill "$service"; rm "$port"' EXIT
-(cd "$here/breview" && blood build breview.main --release -o "$bundle/MacOS/breview")
-"$python" "$here/service/server.py" "$port" "$PWD" "${1:-}" & service=$!
+(cd "$here/app" && blood build breview.main --release -o "$bundle/MacOS/breview")
+"$python" "$here/service/main.py" "$port" "$PWD" "${1:-}" & service=$!
 until [ -s "$port" ]; do kill -0 "$service"; sleep 0.1; done
 "$bundle/MacOS/breview" "$port" "$@"

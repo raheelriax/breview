@@ -1,0 +1,74 @@
+namespace breview
+
+// A finding already copied into the draft shows once, as the draft.
+fn drafted(s: State, i: u64) -> bool {
+    let a = s.answers[i]
+    if a.kind == "draft" { return false }
+    for d in s.answers {
+        if d.kind == "draft" && d.path == a.path && d.side == a.side && d.first == a.first && d.answer.ends_with(a.answer) { return true }
+    }
+    false
+}
+
+fn draft_ids(s: State) -> Vec<str> {
+    let ids: Vec<str> = []
+    for a in s.answers { if a.kind == "draft" { ids.push(a.id.clone()) } }
+    ids
+}
+
+fn change(mut s: State, action: str, id: str, a: Answer, body: str) {
+    s.notice = ""
+    s.confirm = false
+    s.changes.push(Post { path: "/draft", body: std.json.encode(DraftRequest {
+        repo: s.repo.clone(), number: s.number, action: action.clone(), id: id.clone(), path: a.path.clone(), side: a.side.clone(), first: a.first, last: a.last,
+        code: a.code.clone(), body: body.clone(), origin: "", verdict: s.verdict.clone(),
+    }) })
+}
+
+fn blank() -> Answer {
+    Answer { id: "", source: 0, path: "", side: "file", first: 0, last: 0, code: "", kind: "draft", question: "", answer: "", outdated: false, author: "", when: "" }
+}
+
+fn save_summary(mut s: State) {
+    let body = value_of(s.summary)
+    s.saved_summary = body.clone()
+    change(mut s, "summary", "", blank(), body)
+}
+
+fn add_comment(mut s: State) {
+    let body = value_of(s.box).trim().clone()
+    if body.is_empty() { return }
+    if !s.editing.is_empty() {
+        let id = std.mem.replace(mut s.editing, "")
+        change(mut s, "edit", id, blank(), body)
+    } else if s.picked is .Some(held) {
+        let (code, _around) = excerpt(s, held.0, held.1)
+        let p = place_of(s, held.0, held.1)
+        change(mut s, "add", "", Answer { path: p.path, side: p.side, first: p.first, last: p.last, code: code, ..blank() }, body)
+    }
+    s.box = Composer {}
+    weave(mut s)
+}
+
+fn stop_editing(mut s: State) {
+    if !s.editing.is_empty() { s.editing = ""; s.box = Composer {} }
+}
+
+fn submit(mut s: State) {
+    if s.sending { return }
+    if s.asks && !s.confirm { s.confirm = true; return }
+    s.confirm = false
+    s.sending = true
+    s.notice = "Posting to GitHub"
+    s.saved_summary = value_of(s.summary)
+    s.changes.push(Post { path: "/submit", body: std.json.encode(SubmitRequest {
+        repo: s.repo.clone(), number: s.number, summary: value_of(s.summary), verdict: s.verdict.clone(), ids: draft_ids(s), head: s.head.clone(),
+    }) })
+}
+
+fn review_event(mut s: State, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
+    if line.starts_with("{\"type\": \"done\"") { return }
+    let e = std.json.decode<TextEvent>(line)?
+    s.review_status = move e.text
+}

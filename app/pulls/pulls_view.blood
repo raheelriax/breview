@@ -1,0 +1,74 @@
+namespace breview
+
+fn state_mark(t: Theme, p: Pr) -> (str, u32) {
+    if p.state == "merged" { return ("arrow.triangle.merge", t.purple) }
+    if p.state == "closed" { return ("arrow.triangle.pull", t.red) }
+    ("arrow.triangle.pull", if p.draft { t.muted } else { t.green })
+}
+
+fn badge(t: Theme, p: Pr) -> (str, u32) {
+    if p.session == "changed" { return ("New commits", t.yellow) }
+    if p.review == "approved" { return ("Approved", t.green) }
+    if p.review == "changes_requested" { return ("Changes requested", t.red) }
+    if p.draft && p.state == "open" { return ("Draft", t.muted) }
+    ("", t.muted)
+}
+
+fn draw_prs(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let head = v.style(words(12.0, ui.FACE_SEMIBOLD, t.text))
+    let title = v.style(words(13.0, ui.FACE_MEDIUM, t.text))
+    let seen = v.style(words(13.0, ui.FACE_REGULAR, t.muted))
+    let dim = v.style(words(11.5, ui.FACE_REGULAR, t.muted))
+    let plain = v.style(ui.Style { radius: 6.0, hover_bg: .Some(rgb(t.subtle)) })
+    let picked = v.style(ui.Style { radius: 6.0, bg: .Some(rgb(t.button)) })
+    let at = s.nav_list.shown()
+    v.list("prs", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
+        for i in at.first..at.end {
+            match s.nav[i] {
+                Nav.Head { label, count, depth } => {
+                    v.row_ix(i, ui.Box { h: .Fixed { pt: HEAD_ROW }, gap: 6.0, align: .Center, pad: ui.Insets { left: 10.0 + depth.to_f32() * 12.0, right: 8.0 } }) { mut v =>
+                        v.text("t", label, head)
+                        v.text("n", "$count", dim)
+                    }
+                },
+                Nav.Item { pr, depth } => {
+                    let p = s.prs[pr]
+                    let on = p.number == s.number && p.repo == s.repo
+                    let (mark, ink) = badge(t, p)
+                    let (shape, tone) = state_mark(t, p)
+                    v.row_ix(i, ui.Box { h: .Fixed { pt: PR_ROW }, gap: 7.0, align: .Center, style: if on { picked } else { plain }, pad: ui.Insets { left: 10.0 + depth.to_f32() * 12.0, right: 8.0 } }) { mut v =>
+                        v.on_click(Msg.OpenPr { pr: pr })
+                        v.col("i", ui.Box { w: .Hug, h: .Fill, pad: ui.Insets { top: 9.0 } }) { mut v => icon(mut v, "s", shape, 12.0, tone) }
+                        v.col("b", ui.Box { gap: 3.0 }) { mut v =>
+                            v.text_box("t", p.title, .Fill, .Fixed { pt: LINE + 1.0 }, if on || p.session != "seen" { title } else { seen })
+                            v.row("m", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                                v.text("n", "#${p.number} by ${p.author}", dim)
+                                if !mark.is_empty() { pill(mut v, "b", mark, ink) }
+                            }
+                        }
+                    }
+                },
+            }
+        }
+    }
+}
+
+fn group_title(g: Group) -> str {
+    match g { Group.Repo => "Repo", Group.Author => "Author", Group.Ticket => "Ticket", Group.Custom => "Custom", Group.None => "None" }
+}
+
+fn group_rows(mut v: ui.View<Msg>, s: State) {
+    let t = s.theme
+    let hint = v.style(words(11.5, ui.FACE_REGULAR, t.muted))
+    let first: Vec<Group> = [.Repo, .Author, .Ticket, .Custom]
+    let second: Vec<Group> = [.None, .Repo, .Author, .Ticket]
+    v.row("by", ui.Box { gap: 1.0, align: .Center }) { mut v =>
+        v.row("l", ui.Box { w: .Fixed { pt: 40.0 } }) { mut v => v.text("l", "Group", hint) }
+        for g in first { quiet(mut v, t, group_name(g), group_title(g), s.group == g, Msg.GroupBy { group: g }) }
+    }
+    v.row("then", ui.Box { gap: 1.0, align: .Center }) { mut v =>
+        v.row("l", ui.Box { w: .Fixed { pt: 40.0 } }) { mut v => v.text("l", "Then", hint) }
+        for g in second { quiet(mut v, t, group_name(g), group_title(g), s.then == g, Msg.ThenBy { group: g }) }
+    }
+}

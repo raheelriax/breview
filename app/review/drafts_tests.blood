@@ -1,0 +1,73 @@
+namespace breview
+
+test "a typed comment and an agent note both become draft changes" {
+    let s = reviewed()
+    s.answers = [known("n4", "bug", 5, 5, "new\n")]
+    weave(mut s)
+    pick(mut s, 4, false)
+    write_text(mut s.box, " rename this ")
+    press(mut s, Msg.AddComment)
+    press(mut s, Msg.AddToReview { answer: 0 })
+    assert s.changes.len() == 2 && value_of(s.box) == ""
+    let own = std.json.decode<DraftRequest>(s.changes[0].body)?
+    assert own.action == "add" && own.body == "rename this" && own.first == 5 && own.side == "new" && own.code == "new\n"
+    let copied = std.json.decode<DraftRequest>(s.changes[1].body)?
+    assert copied.body == "because" && copied.path == "src/a.ts"
+}
+
+test "a drafted finding shows once, and editing it saves instead of asking" {
+    let s = reviewed()
+    s.answers = [known("n4", "bug", 5, 5, "new\n"), Answer { answer: "Possible bug: because", ..known("d9", "draft", 5, 5, "new\n") }]
+    weave(mut s)
+    assert talk(s, 4) == "c5 d9 " && s.note_counts[0] == 1
+    press(mut s, Msg.EditDraft { answer: 1 })
+    assert value_of(s.box) == "Possible bug: because" && s.editing == "d9"
+    write_text(mut s.box, "shorter")
+    press(mut s, Msg.Send)
+    let sent = std.json.decode<DraftRequest>(s.changes[0].body)?
+    assert sent.action == "edit" && sent.id == "d9" && sent.body == "shorter" && s.want_ask.is_empty() && s.editing == ""
+    press(mut s, Msg.EditDraft { answer: 1 })
+    press(mut s, Msg.Close)
+    assert s.editing == "" && value_of(s.box) == ""
+}
+
+test "submitting takes two clicks and sends only the drafts on screen" {
+    let s = reviewed()
+    s.answers = [known("n4", "explain", 5, 5, "new\n"), known("d9", "draft", 5, 5, "new\n")]
+    weave(mut s)
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    press(mut s, Msg.TogglePanel)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let y = HEADER + 2.0 + 310.0 + box_height(s.summary) + 70.0 - 28.0
+    for round in 0..3 {
+        w.input_with(mut s, .Down { x: 1500.0, y: y }, draw, routed)
+        w.input_with(mut s, .Up { x: 1500.0, y: y }, draw, routed)
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        assert s.changes.len() == (if round == 0 { 0 } else { 1 })
+    }
+    let sent = std.json.decode<SubmitRequest>(s.changes[0].body)?
+    assert s.changes[0].path == "/submit" && sent.ids.len() == 1 && sent.ids[0] == "d9" && sent.verdict == "comment" && s.sending
+    change_event(mut s, "{\"type\": \"posted\", \"text\": \"Posted\"}")?
+    assert s.notice == "Posted"
+}
+
+test "a new draft on screen cancels the confirmation, and typed summary text survives updates" {
+    let s = reviewed()
+    write_text(mut s.summary, "typing")
+    press(mut s, Msg.Submit)
+    assert s.confirm
+    take_answers(mut s, "{\"type\": \"answers\", \"repo\": \"fe\", \"number\": 1, \"answers\": [], \"summary\": \"from agent\", \"verdict\": \"comment\"}")?
+    assert !s.confirm && value_of(s.summary) == "typing"
+    select(mut s, 1)
+    let kept = std.json.decode<DraftRequest>(s.changes[0].body)?
+    assert kept.action == "summary" && kept.body == "typing" && kept.number == 1 && value_of(s.summary) == ""
+}
+
+test "with asking turned off, one click submits" {
+    let s = reviewed()
+    s.asks = false
+    press(mut s, Msg.Submit)
+    assert s.sending && s.changes.len() == 1
+}

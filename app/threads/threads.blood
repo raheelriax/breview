@@ -1,0 +1,125 @@
+namespace breview
+
+fn has_talk(s: State, line: u64) -> bool { line + 1 < s.lines.len() && s.lines[line + 1].kind == Kind.Author }
+fn composing(s: State, line: u64) -> bool { if s.picked is .Some(held) { held.1 == line } else { false } }
+
+// Annotations under one line, file summaries first.
+fn pinned(s: State, line: u64) -> Vec<u64> {
+    let first: Vec<u64> = []
+    let rest: Vec<u64> = []
+    for i in 0..s.spots.len() {
+        if s.spots[i].to != line || !s.spots[i].shown || drafted(s, i) { continue }
+        if !s.notes_on && s.answers[i].kind != "draft" { continue }
+        if s.answers[i].kind == "about" { first.push(i) } else { rest.push(i) }
+    }
+    for i in rest { first.push(i) }
+    first
+}
+
+// Rebuilds the visible rows with conversations under their lines, keeping the line being read where it is.
+fn weave(mut s: State) {
+    let at = s.diff_list.offset()
+    let top = slot_at(s, at)
+    while top > 0 && s.slots[top] is .Thread { .. } { top -= 1 }
+    let held: u64 = if !s.slots.is_empty() && s.slots[top] is .Code { line } { line } else { 0 }
+    let shift = if s.slots.is_empty() { 0 } else { at - s.tops[top] }
+    let spots: Vec<Spot> = []
+    for a in s.answers { spots.push(locate(s, a)) }
+    s.spots = move spots
+    let noted = Vec.filled<bool>(s.lines.len(), false)
+    let talks = Vec.filled<bool>(s.lines.len(), false)
+    let counts = Vec.filled<u64>(s.files.len(), 0)
+    for i in 0..s.spots.len() {
+        let spot = s.spots[i]
+        if !spot.shown || drafted(s, i) { continue }
+        for l in spot.from..spot.to + 1 { noted[l] = true }
+        if s.notes_on || s.answers[i].kind == "draft" { talks[spot.to] = true }
+        if s.answers[i].kind != "about" { counts[file_at(s, spot.to)] += 1 }
+    }
+    s.noted = move noted
+    s.note_counts = move counts
+    let slots: Vec<Slot> = []
+    let slot_of: Vec<u64> = []
+    let heights: Vec<i64> = []
+    let tops: Vec<i64> = []
+    let end: i64 = 0
+    for l in 0..s.lines.len() {
+        let k = s.lines[l].kind
+        if k == Kind.Author || k == Kind.Comment || (k != Kind.File && file_folded(s, l)) {
+            slot_of.push(if slots.is_empty() { 0 } else { slots.len() - 1 })
+            continue
+        }
+        slot_of.push(slots.len())
+        let h = ui.engine.units(line_height(k))
+        slots.push(Slot.Code { line: l })
+        heights.push(h)
+        tops.push(end)
+        end += h
+        if file_folded(s, l) || !(talks[l] || has_talk(s, l) || composing(s, l)) { continue }
+        let tall = ui.engine.units(thread_height(s, l))
+        slots.push(Slot.Thread { line: l })
+        heights.push(tall)
+        tops.push(end)
+        end += tall
+    }
+    let view = s.diff_list.view
+    let count = slots.len()
+    let list = ui.VList.from(MAX_ROWS, 0, heights, Vec.filled<bool>(count, false), 800.0, DIFF_ROW * 10.0)
+    list.view = view
+    s.slots = move slots
+    s.slot_of = move slot_of
+    s.tops = move tops
+    s.diff_list = move list
+    if !s.slot_of.is_empty() { let _ = s.diff_list.scroll_to(s.tops[s.slot_of[held]] + shift) }
+}
+
+fn thread_of(s: State) -> Vec<u64> {
+    if s.picked is .Some(held) { return pinned(s, held.1) }
+    []
+}
+
+fn show(mut s: State, from: u64, to: u64) {
+    if s.picked is .None { s.outbox.push(Post { path: "/prepare", body: std.json.encode(OpenRequest { repo: s.repo.clone(), number: s.number }) }) }
+    stop_editing(mut s)
+    s.panel = false
+    s.picked = .Some((from, to))
+    let f = file_at(s, to)
+    if f < s.folded.len() { s.folded[f] = false }
+    weave(mut s)
+    reveal(mut s, to)
+}
+
+// Scrolls just enough to show a line and the conversation under it.
+fn reveal(mut s: State, line: u64) {
+    let i = s.slot_of[line]
+    let under = i + 1 < s.slots.len() && s.slots[i + 1] is .Thread { .. }
+    let last = if under { i + 1 } else { i }
+    let bottom = s.tops[last] + slot_units(s, last)
+    let view = s.diff_list.view
+    if bottom > s.diff_list.offset() + view { let _ = s.diff_list.scroll_to(std.num.min(bottom - view, s.tops[i])) }
+    if s.tops[i] < s.diff_list.offset() { let _ = s.diff_list.scroll_to(s.tops[i]) }
+}
+
+fn pick(mut s: State, row: u64, extend: bool) {
+    let kind = s.lines[row].kind
+    if !is_code(kind) && kind != Kind.File { return }
+    let from = row
+    let to = row
+    if extend && is_code(kind) {
+        if s.picked is .Some(held) {
+            if is_code(s.lines[held.0].kind) && file_row(s, held.0) == file_row(s, row) {
+                from = std.num.min(held.0, row)
+                to = std.num.max(held.1, row)
+            }
+        }
+    }
+    show(mut s, from, to)
+}
+
+fn close_dock(mut s: State) {
+    stop_editing(mut s)
+    s.panel = false
+    s.confirm = false
+    s.picked = .None
+    weave(mut s)
+}

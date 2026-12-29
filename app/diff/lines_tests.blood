@@ -1,0 +1,55 @@
+namespace breview
+
+test "pieces rebuild the line exactly" {
+    let source = "  const név = \"a b\"; // done"
+    let lexer = syntax.start("ts")
+    let joined = ""
+    for p in pieces_of(source, mut lexer) { joined.push(p.text) }
+    assert joined == source
+}
+
+test "code is cut to the visible columns without splitting a character" {
+    let skip: u64 = 1
+    let room: u64 = 3
+    assert visible(Piece { text: "né!", ink: 0 }, mut skip, mut room) == "é!"
+    assert visible(Piece { text: "abc", ink: 0 }, mut skip, mut room) == "a"
+    assert visible(Piece { text: "z", ink: 0 }, mut skip, mut room) == ""
+    assert cell_count("né→") == 4
+}
+
+test "clicking a file jumps to it, and marking it viewed folds it" {
+    let s = new_state()
+    s.files = [changed_file("a.ts", 0), changed_file("b.ts", 300)]
+    s.folded = [false, false]
+    grow_tree(mut s)
+    for k in 0..900 { add_row(mut s, Row { k: if k == 0 || k == 300 { "file" } else { "ctx" }, o: 1, n: 1, t: "x" }) }
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let y = HEADER + FILE_ROW * 1.5
+    w.input_with(mut s, .Down { x: 450.0, y: y }, draw, routed)
+    w.input_with(mut s, .Up { x: 450.0, y: y }, draw, routed)
+    assert s.diff_list.offset() == s.tops[300] && s.tops[300] == ui.engine.units(FILE_HEAD + DIFF_ROW * 299.0)
+    press(mut s, Msg.Viewed { file: 1 })
+    assert s.files[1].viewed && s.outbox.len() == 1 && s.slots.len() == 301
+    press(mut s, Msg.Fold { file: 1 })
+    assert s.slots.len() == 900 && s.files[1].viewed
+}
+
+test "scrolling moves the diff, also over an open conversation" {
+    let s = reviewed()
+    for _k in 0..500 { add_row(mut s, Row { k: "ctx", o: 9, n: 9, t: "x" }) }
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Wheel { x: 900.0, y: 300.0, dy: 190.0 }, draw, routed)
+    assert s.diff_list.offset() == ui.engine.units(190.0)
+    pick(mut s, 30, false)
+    let held = s.diff_list.offset()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Tick { now_ns: 5000000000 }, draw, routed)
+    w.input_with(mut s, .Wheel { x: 900.0, y: 600.0, dy: 19.0 }, draw, routed)
+    assert s.diff_list.offset() == held + ui.engine.units(19.0)
+}

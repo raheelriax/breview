@@ -1,0 +1,81 @@
+namespace breview
+
+priv fn pr(number: u64, repo: str, author: str, tickets: Vec<str>, state: str) -> Pr {
+    Pr { repo: repo.clone(), number: number, title: "PR $number", author: author.clone(), tickets: tickets.clone(), head: "h", base: "develop",
+        state: state.clone(), draft: false, review: "", updated: "", url: "", session: "", custom: "", mode: "draft", notes: true, confirm: true, fold: true }
+}
+
+priv fn outline(nav: Vec<Nav>, prs: Vec<Pr>) -> str {
+    let out = ""
+    for n in nav {
+        match n {
+            Nav.Head { label, count, depth } => out.push("$depth:$label($count) "),
+            Nav.Item { pr, .. } => out.push("#${prs[pr].number} "),
+        }
+    }
+    out
+}
+
+priv fn sample_prs() -> Vec<Pr> {
+    [pr(1, "fe", "ana", ["AB-1", "AB-2"], "open"), pr(2, "be", "bo", ["AB-1"], "open"), pr(3, "fe", "bo", [], "open"), pr(4, "fe", "ana", ["AB-1"], "merged")]
+}
+
+priv fn changed_file(path: str, row: u64) -> File { File { path: path.clone(), old: "", added: 1, deleted: 0, row: row, digest: "d", viewed: false, comments: 0 } }
+
+priv fn routed(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    update(mut s, move msg, mut cmds)
+    cmds
+}
+
+priv fn reviewed() -> State {
+    let s = new_state()
+    s.prs = sample_prs()
+    rebuild_nav(mut s)
+    select(mut s, 0)
+    let f = File { path: "src/a.ts", old: "", added: 0, deleted: 0, row: 0, digest: "d", viewed: false, comments: 0 }
+    s.files = [f.clone(), File { path: "src/b.ts", row: 7, ..f.clone() }]
+    s.folded = [false, false]
+    for r in [
+        Row { k: "file", o: 0, n: 0, t: "src/a.ts" }, Row { k: "hunk", o: 0, n: 0, t: "f" }, Row { k: "ctx", o: 4, n: 4, t: "keep" },
+        Row { k: "del", o: 5, n: 0, t: "old" }, Row { k: "add", o: 0, n: 5, t: "new" }, Row { k: "author", o: 0, n: 0, t: "ana\tOutdated\t2h ago" }, Row { k: "ctx", o: 6, n: 6, t: "end" },
+        Row { k: "file", o: 0, n: 0, t: "src/b.ts" }, Row { k: "add", o: 0, n: 1, t: "b" },
+    ] { add_row(mut s, r) }
+    s
+}
+
+priv fn where(s: State) -> str { if s.picked is .Some(held) { place_label(place_of(s, held.0, held.1)) } else { "" } }
+
+priv fn known(id: str, kind: str, first: u64, last: u64, code: str) -> Answer {
+    Answer { id: id.clone(), source: 0, path: "src/a.ts", side: if first == 0 { "file" } else { "new" }, first: first, last: last, code: code.clone(), kind: kind.clone(),
+        question: if kind == "answer" { "why?" } else { "" }, answer: "because", outdated: false, author: "", when: "" }
+}
+
+priv fn layout(s: State) -> str {
+    let out = ""
+    for x in s.slots { match x { Slot.Code { line } => out.push("$line "), Slot.Thread { line } => out.push("t$line ") } }
+    out
+}
+
+priv fn talk(s: State, line: u64) -> str {
+    let out = ""
+    for e in entries(s, line) { out.push("${e.key} ") }
+    out
+}
+
+priv fn press(mut s: State, move msg: Msg) {
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, move msg, mut cmds)
+}
+
+// One line of a text box. A soft line was wrapped by the box and joins the next with a space.
+pub struct Typed { t: str, soft: bool }
+
+priv fn read(rows: Vec<MdRow>) -> str {
+    let out = ""
+    for r in rows {
+        if r.block { out.push("|") }
+        for s in r.spans { out.push(match s.ink { Ink.Plain => s.t.clone(), Ink.Strong => "<${s.t}>", Ink.Code => "{${s.t}}", Ink.Link => "(${s.t})" }) }
+        out.push("/")
+    }
+    out
+}

@@ -1,0 +1,142 @@
+namespace breview
+
+test "a selection names the right side of the file" {
+    let s = reviewed()
+    pick(mut s, 3, false)
+    assert where(s) == "src/a.ts  removed line 5"
+    pick(mut s, 6, true)
+    assert where(s) == "src/a.ts  lines 5 to 6"
+    pick(mut s, 8, true)
+    assert where(s) == "src/b.ts  line 1"
+    pick(mut s, 5, false)
+    assert where(s) == "src/b.ts  line 1"
+    pick(mut s, 0, false)
+    assert where(s) == "src/a.ts  (whole file)"
+}
+
+test "the excerpt marks the selection, skips comments and stays in the file" {
+    let (code, around) = excerpt(reviewed(), 3, 4)
+    assert code == "old\nnew\n"
+    assert around == "    keep\n> - old\n> + new\n    end\n"
+}
+
+test "clicking, shift-clicking, typing and Enter ask about the range" {
+    let s = reviewed()
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    s.tab = .Ask
+    let y = HEADER + FILE_HEAD + HUNK_ROW + DIFF_ROW * 1.5
+    w.input_with(mut s, .Down { x: 900.0, y: y }, draw, routed)
+    w.input_with(mut s, .Up { x: 900.0, y: y }, draw, routed)
+    assert where(s) == "src/a.ts  removed line 5"
+    assert s.outbox.len() == 1 && s.outbox[0].path == "/prepare"
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Commit { text: "why?" }, draw, routed)
+    assert value_of(s.box) == "why?"
+    w.input_with(mut s, .Key { key: ui.KeyIn.Enter }, draw, routed)
+    assert s.busy && value_of(s.box) == "" && s.live.question == "why?"
+    let sent = std.json.decode<AskRequest>(s.want_ask)?
+    assert sent.side == "old" && sent.first == 5 && sent.question == "why?" && !sent.fresh
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Key { key: ui.KeyIn.Escape }, draw, routed)
+    assert where(s) == "" && s.busy
+}
+
+test "an answer streams in and then becomes a saved one" {
+    let s = reviewed()
+    pick(mut s, 4, false)
+    ask(mut s, "why?", false)
+    ask_event(mut s, "{\"type\": \"status\", \"text\": \"Read a\"}")?
+    assert s.live.status == "Read a"
+    ask_event(mut s, "{\"type\": \"text\", \"text\": \"be\"}")?
+    ask_event(mut s, "{\"type\": \"text\", \"text\": \"cause\"}")?
+    assert s.live.text == "because" && s.live.status == "" && s.busy
+    let one: Vec<Answer> = [known("a1", "answer", 5, 5, "new\n")]
+    let saved = std.json.encode(one)
+    ask_event(mut s, "{\"type\": \"answers\", \"repo\": \"be\", \"number\": 1, \"answers\": $saved, \"summary\": \"\", \"verdict\": \"comment\"}")?
+    assert s.answers.is_empty() && !s.busy
+    ask_event(mut s, "{\"type\": \"answers\", \"repo\": \"fe\", \"number\": 1, \"answers\": $saved, \"summary\": \"\", \"verdict\": \"comment\"}")?
+    assert s.noted[4] && !s.noted[2] && !s.noted[8] && thread_of(s).len() == 1 && layout(s) == "0 1 2 3 4 t4 6 7 8 "
+}
+
+test "a conversation near the bottom scrolls into view when opened" {
+    let s = reviewed()
+    for _k in 0..500 { add_row(mut s, Row { k: "ctx", o: 9, n: 9, t: "x" }) }
+    pick(mut s, 40, false)
+    let i = s.slot_of[40] + 1
+    let bottom = s.tops[i] + slot_units(s, i)
+    assert s.slots[i] == Slot.Thread { line: 40 } && bottom <= s.diff_list.offset() + s.diff_list.view
+    close_dock(mut s)
+    assert s.slots[i] == Slot.Code { line: 41 }
+}
+
+test "notes sit under their lines, follow moved code, and ones from other work drop out when the code is gone" {
+    let s = reviewed()
+    s.answers = [
+        known("moved", "bug", 90, 90, "end\n"), known("range", "explain", 4, 5, "keep\nnew\n"), known("lost", "concern", 5, 5, "vanished\n"),
+        Answer { source: 7, ..known("foreign", "bug", 5, 5, "vanished\n") }, known("about", "about", 0, 0, ""),
+    ]
+    weave(mut s)
+    assert layout(s) == "0 t0 1 2 3 4 t4 6 t6 7 8 " && talk(s, 0) == "about lost " && talk(s, 4) == "c5 range " && talk(s, 6) == "moved "
+    assert s.note_counts[0] == 3 && s.note_counts[1] == 0
+    s.notes_on = false
+    weave(mut s)
+    assert layout(s) == "0 1 2 3 4 t4 6 7 8 " && talk(s, 4) == "c5 "
+}
+
+test "new notes above do not move the line being read" {
+    let s = reviewed()
+    for _k in 0..500 { add_row(mut s, Row { k: "ctx", o: 9, n: 9, t: "x" }) }
+    let _ = s.diff_list.scroll_to(s.tops[100] + 5)
+    let was = match s.slots[100] { Slot.Code { line } => line, _ => 0 }
+    s.answers = [known("a", "about", 0, 0, "")]
+    weave(mut s)
+    assert was > 0 && s.diff_list.offset() == s.tops[s.slot_of[was]] + 5
+}
+
+test "clicking a note opens its thread, and a follow-up carries it" {
+    let s = reviewed()
+    s.answers = [known("n4", "bug", 5, 5, "new\n")]
+    weave(mut s)
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    s.tab = .Ask
+    let y = HEADER + FILE_HEAD + HUNK_ROW + DIFF_ROW * 3.0 + thread_height(s, 4) - GAP - CARD_FOOT / 2.0
+    w.input_with(mut s, .Down { x: 900.0, y: y }, draw, routed)
+    w.input_with(mut s, .Up { x: 900.0, y: y }, draw, routed)
+    assert where(s) == "src/a.ts  line 5"
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Commit { text: "sure?" }, draw, routed)
+    w.input_with(mut s, .Key { key: ui.KeyIn.Enter }, draw, routed)
+    let sent = std.json.decode<AskRequest>(s.want_ask)?
+    assert sent.question == "sure?" && sent.thread.len() == 1 && sent.thread[0] == "n4"
+}
+
+test "typing in the comment box grows it, and Cmd Enter adds the comment" {
+    let s = reviewed()
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.Pick { row: 4, extend: false }, mut cmds)
+    let short = slot_units(s, s.slot_of[4] + 1)
+    for part in ["one", "two", "three", "four", "five"] {
+        press(mut s, Msg.Edit { which: .Comment, change: ui.FieldChange { operation: .Type, selection: s.box.line.selection, text: part.clone() } })
+        press(mut s, Msg.Key { which: .Comment, key: .Break })
+    }
+    assert laid_height(s, s.slot_of[4] + 1) == short + ui.engine.units(CARD_ROW * 2.0)
+    press(mut s, Msg.Send)
+    let sent = std.json.decode<DraftRequest>(s.changes[0].body)?
+    assert sent.body == "one\ntwo\nthree\nfour\nfive" && laid_height(s, s.slot_of[4] + 1) == short
+}
+
+test "opening a line finds its comment box, so it can take the cursor" {
+    let s = reviewed()
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    pick(mut s, 4, false)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert w.rect_of(field_id(4)) is .Some(_)
+}

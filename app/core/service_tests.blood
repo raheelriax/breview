@@ -1,0 +1,9 @@
+namespace breview
+
+test "partial replies wait for the rest" {
+    let inbox = std.bytes.Bytes.from_vec(std.bytes.of_str("{\"a\":1}\n{\"b\""))
+    assert take_lines(mut inbox).len() == 1
+    inbox.push_str(":2}\n")
+    let rest = take_lines(mut inbox)
+    assert rest.len() == 1 && rest[0] == "{\"b\":2}" && inbox.len() == 0
+}

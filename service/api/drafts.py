@@ -1,0 +1,74 @@
+"""The reviewer's draft, and posting it to GitHub."""
+
+from github import client, diff, posting
+
+
+class Drafts:
+    def draft(self, args, emit):
+        repo, number, action = self.repos[args["repo"]], int(args["number"]), args["action"]
+        name, body = repo["name"], str(args["body"]).strip()
+        if action in ("add", "edit") and not body:
+            raise ValueError("Type a comment first")
+        if action == "add":
+            self.store.add_draft(name, number, args)
+        elif action == "edit":
+            self.store.edit_draft(name, number, int(args["id"][1:]), body)
+        elif action == "remove":
+            self.store.close_drafts(name, number, [int(args["id"][1:])], "removed")
+        elif action == "summary":
+            self.store.set_summary(name, number, body, args["verdict"] if args["verdict"] in posting.EVENTS else "comment")
+        self.emit_answers(client.bare_clone(repo, self.cache), name, number, emit)
+
+    def submit(self, args, emit):
+        repo, number, name = self.repos[args["repo"]], int(args["number"]), args["repo"]
+        if args["verdict"] not in posting.EVENTS:
+            raise ValueError("Choose comment, approve or request changes")
+        self.store.set_summary(name, number, args["summary"], args["verdict"])
+        drafts = [d for d in self.store.drafts(name, number) if f"d{d['id']}" in args["ids"]]
+        if len(drafts) != len(args["ids"]):
+            raise ValueError("Your draft changed. Check it, then submit again")
+        text = self.post(repo, number, args["summary"], args["verdict"], drafts, args["head"])
+        self.emit_answers(client.bare_clone(repo, self.cache), name, number, emit)
+        emit({"type": "posted", "text": text})
+
+    def post(self, repo, number, summary, verdict, drafts, head) -> str:
+        with self.posting:
+            name, clone = repo["name"], client.bare_clone(repo, self.cache)
+            waiting = {d["id"] for d in self.store.drafts(name, number)}
+            if not all(d["id"] in waiting for d in drafts):
+                raise ValueError("These comments were already posted")
+            now = client.one_pr(repo, number)
+            if not head or {now["head"], client.tree(clone, number)[0]} != {head}:
+                raise ValueError("New commits were pushed. Open the pull request again, check your draft, then submit")
+            if verdict != "comment" and now["author"] == client.viewer():
+                raise ValueError("GitHub only allows comments on your own pull request")
+            files = diff.parse_patch(*client.stored_patch(clone, number), limit=None)
+            client.submit(repo, number, posting.build(files, drafts, summary, verdict, head))
+            self.store.close_drafts(name, number, [d["id"] for d in drafts], "posted")
+            self.store.set_summary(name, number, "", "comment")
+        count = len(drafts)
+        return f"Posted {count} comment{'' if count == 1 else 's'} to GitHub" if count else "Posted your review to GitHub"
+
+    def after_review(self, repo, number, tree, head, complete, since) -> str:
+        """Drafts the findings. Posts them only when the repository asks for it and nothing of the reviewer's own is in the draft."""
+        name, mode = repo["name"], repo["after_review"]
+        if mode == "notes":
+            return ""
+        findings = [a for a in self.store.annotations(name, number, tree, head, set()) if a["kind"] in ("bug", "concern") and not a["outdated"] and not a["author"]]
+        for a in findings:
+            label = "Possible bug: " if a["kind"] == "bug" else "Worth checking: "
+            self.store.add_draft(name, number, {**{k: a[k] for k in ("path", "side", "first", "last", "code")}, "body": label + a["answer"], "origin": a["id"]})
+        drafts, (summary, verdict) = self.store.drafts(name, number), self.store.summary(name, number)
+        if drafts and not summary:
+            summary = posting.overview(findings)
+            self.store.set_summary(name, number, summary, verdict)
+        own_work = any(not d["origin"] for d in drafts) or verdict != "comment" or summary != posting.overview(findings)
+        if not drafts:
+            return ""
+        new = {a["id"] for a in findings if a["created"] >= since}
+        older = any(d["origin"] not in new or d["created"] < since for d in drafts)
+        if mode == "post" and complete and not own_work and not older:
+            unread = [{**d, "body": posting.unread(d["body"])} for d in drafts]
+            return " · " + self.post(repo, number, f"Automated review, not checked by a person before posting. {summary}", "comment", unread, head)
+        kept = ", kept as a draft because it holds your own work" if mode == "post" and own_work else ", kept as a draft because some of it is from an earlier review" if mode == "post" and older else ""
+        return f" · {len(drafts)} in your draft{kept}"

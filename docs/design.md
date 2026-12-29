@@ -30,6 +30,28 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 - Blood is pre-alpha, so the toolchain version is pinned.
 - GitHub and the agents each sit behind a small provider interface.
 
+## Layout
+
+| Folder | What it holds |
+|---|---|
+| `app/core` | State, messages, the update function, and the connection to the service |
+| `app/pulls` | The list of pull requests and its grouping |
+| `app/diff` | Diff rows, the file tree and how they are drawn |
+| `app/threads` | Questions, notes, comments and the comment box |
+| `app/review` | The draft and the submit window |
+| `app/settings` | The settings screen and the setup guide |
+| `app/ui` | Theme, sizes, shared widgets and the window |
+| `service/api` | The HTTP server, and one file per group of requests |
+| `service/agents` | Running each agent, what it may read, prompts, checkouts and reviews |
+| `service/github` | `gh` and git, parsing patches, building a review |
+| `service/notes` | The local store, and sharing notes through git |
+| `service/config` | Settings, the setup guide and `breview init` |
+
+- Files ending in `_view.blood` only draw. The logic sits beside them in the same folder.
+- App tests are next to the code as `*_tests.blood`. Service tests are in `service/tests`, one file per area.
+- Folders in `app` share one namespace, which is how Blood's own apps are laid out.
+- In the service, `api` uses the other packages and none of them use `api`.
+
 ## Approaches considered
 
 | Approach | Trade-off | Outcome |
@@ -85,14 +107,14 @@ its thread, and a follow-up carries the whole thread.
 ## Look
 
 - The layout, colours and wording follow GitHub's pull request page. All colours come from one `Theme` value, so a new theme is a
-  new function in `breview/theme.blood`.
+  new function in `app/ui/theme.blood`.
 - A conversation is one row of the diff list. `thread_height` must match what `draw_thread` draws, because the list places rows by
   the heights it is given.
 - Blood has no multi-line editor for this kind of window, so the comment box is plain lines around one live text field.
 
 ## Settings
 
-- `service/settings.py` lists every setting. The app draws whatever it is sent, so a new setting needs no change in the app.
+- `service/config/settings.py` lists every setting. The app draws whatever it is sent, so a new setting needs no change in the app.
 - A repository's own value wins over the one for all repositories, which wins over the default.
 - Sharing can only be turned on per repository, because it publishes to other people.
 - Notes made while saving is off are marked, and removed when the app next starts. They are never shared.

@@ -1,0 +1,53 @@
+namespace breview
+
+fn ask(mut s: State, question: str, fresh: bool) {
+    if question.trim().is_empty() || s.busy { return }
+    if s.picked is .Some(held) {
+        let (code, around) = excerpt(s, held.0, held.1)
+        let p = place_of(s, held.0, held.1)
+        let ids: Vec<str> = []
+        for i in thread_of(s) { if s.answers[i].kind != "draft" { ids.push(s.answers[i].id.clone()) } }
+        s.want_ask = std.json.encode(AskRequest {
+            repo: s.repo.clone(), number: s.number, path: p.path.clone(), side: p.side.clone(), first: p.first, last: p.last,
+            code: code, excerpt: around, question: question.clone(), fresh: fresh, thread: move ids,
+        })
+        s.live_line = held.1
+        s.live = Live { repo: s.repo.clone(), number: s.number, place: p, question: question.clone() }
+        s.busy = true
+        s.failed = false
+        weave(mut s)
+        reveal(mut s, held.1)
+    }
+}
+
+fn take_answers(mut s: State, line: str) fails { std.json.Bad } {
+    let e = std.json.decode<AnswersEvent>(line)?
+    if e.repo != s.repo || e.number != s.number { return }
+    s.answers = move e.answers
+    s.confirm = false
+    if value_of(s.summary) == s.saved_summary { write_text(mut s.summary, e.summary); s.saved_summary = value_of(s.summary) }
+    s.verdict = e.verdict.clone()
+    weave(mut s)
+}
+
+fn ask_event(mut s: State, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"answers\"") { s.busy = false; take_answers(mut s, line)?; return }
+    if line.starts_with("{\"type\": \"done\"") { return }
+    let e = std.json.decode<TextEvent>(line)?
+    if e.r#type == "error" { s.failed = true }
+    if e.r#type == "text" { s.live.text.push(e.text); s.live.status = "" } else { s.live.status = e.text.clone() }
+    if live_here(s, s.live_line) { weave(mut s) }
+}
+
+fn edit_box(mut c: Composer, move change: ui.FieldChange) { box_change(mut c, move change) }
+
+fn ask_typed(mut s: State) {
+    if s.busy { return }
+    let q = value_of(s.box)
+    s.box = Composer {}
+    ask(mut s, q, false)
+}
+
+fn focus_box(s: State, mut cmds: ui.Cmds<Msg>) {
+    if s.picked is .Some(held) { cmds.focus(field_id(held.1)) }
+}

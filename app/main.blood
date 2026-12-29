@@ -1,0 +1,103 @@
+namespace breview
+
+// args: PORT_FILE [OWNER/REPO#NUMBER]
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    provide { std.sys.Host, ui.WindowHost } {
+        let auth = std.sys.Fs.read_text(std.os.args()[0])?.lines()
+        let port = std.num.parse_u64(auth[0])?.to_u16()
+        let s = new_state()
+        guide(mut s, "start", "", 0)
+        if std.os.args().len() > 1 { s.start = std.os.args()[1].clone() }
+        let list_conn: Option<std.os.Fd> = .None
+        defer { if move list_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+        let open_conn: Option<std.os.Fd> = .None
+        defer { if move open_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+        let ask_conn: Option<std.os.Fd> = .None
+        defer { if move ask_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+        let review_conn: Option<std.os.Fd> = .None
+        defer { if move review_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+        let change_conn: Option<std.os.Fd> = .None
+        defer { if move change_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+        let r = ui.app.Runner.open<Win, Msg>()
+        defer r.close()
+        while r.next(mut s, { _s, mut sh =>
+            sh.window(Win.Main, "breview", 1560.0, 960.0)
+            sh.on_change { info => Msg.Resized { w: info.w, h: info.h } }
+        }, { _w, st, mut v => draw(st, mut v) }, update) {
+            if s.want_list {
+                s.want_list = false
+                s.listing.clear()
+                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/prs", "{}")?) } catch { std.sys.IoError { .. } => { s.list_status = OFFLINE; .None } }
+                if std.mem.replace(mut list_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+            }
+            if s.want_open {
+                s.want_open = false
+                s.opening.clear()
+                let body = std.json.encode(OpenRequest { repo: s.repo.clone(), number: s.number })
+                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/open", body)?) } catch { std.sys.IoError { .. } => { s.pr_status = OFFLINE; .None } }
+                if std.mem.replace(mut open_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+            }
+            if s.want_stop {
+                s.want_stop = false
+                if std.mem.take(mut ask_conn) is .Some(old) { std.sys.Net.close_quiet(move old) }
+            }
+            if !s.want_ask.is_empty() {
+                let body = std.mem.replace(mut s.want_ask, "")
+                s.asking.clear()
+                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/ask", body)?) } catch { std.sys.IoError { .. } => { s.live.status = OFFLINE; s.failed = true; s.busy = false; .None } }
+                if std.mem.replace(mut ask_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+            }
+            if s.want_review_stop {
+                s.want_review_stop = false
+                if std.mem.take(mut review_conn) is .Some(old) { std.sys.Net.close_quiet(move old) }
+            }
+            if s.want_review {
+                s.want_review = false
+                s.reviews.clear()
+                let body = std.json.encode(OpenRequest { repo: s.review_repo.clone(), number: s.review_number })
+                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/review", body)?) } catch { std.sys.IoError { .. } => { s.review_status = OFFLINE; s.reviewing = false; .None } }
+                if std.mem.replace(mut review_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+            }
+            if change_conn is .None && !s.changes.is_empty() {
+                let queued = std.mem.take(mut s.changes)
+                let post = queued[0].clone()
+                for i in 1..queued.len() { s.changes.push(queued[i].clone()) }
+                s.changing.clear()
+                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.notice = OFFLINE; s.sending = false; .None } }
+                if std.mem.replace(mut change_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+            }
+            for post in move std.mem.take(mut s.outbox) {
+                try { std.sys.Net.close_quiet(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.list_status = OFFLINE } }
+            }
+            let changed = false
+            if list_conn is .Some(fd) {
+                let alive = receive(fd, mut s.listing)
+                for l in move take_lines(mut s.listing) { changed = true; list_event(mut s, l) catch { std.json.Bad { .. } => { s.list_status = "Unreadable reply from the service" } } }
+                if !alive { if std.mem.take(mut list_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+            }
+            if open_conn is .Some(fd) {
+                let alive = receive(fd, mut s.opening)
+                for l in move take_lines(mut s.opening) { changed = true; open_event(mut s, l) catch { std.json.Bad { .. } => { s.pr_status = "Unreadable reply from the service" } } }
+                if !alive { if std.mem.take(mut open_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+            }
+            if ask_conn is .Some(fd) {
+                let alive = receive(fd, mut s.asking)
+                for l in move take_lines(mut s.asking) { changed = true; ask_event(mut s, l) catch { std.json.Bad { .. } => { s.live.status = "Unreadable reply from the service"; s.failed = true } } }
+                if !alive { s.busy = false; changed = true; if std.mem.take(mut ask_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+            }
+            if review_conn is .Some(fd) {
+                let alive = receive(fd, mut s.reviews)
+                for l in move take_lines(mut s.reviews) { changed = true; review_event(mut s, l) catch { std.json.Bad { .. } => { s.review_status = "Unreadable reply from the service" } } }
+                if !alive { s.reviewing = false; changed = true; if std.mem.take(mut review_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+            }
+            if change_conn is .Some(fd) {
+                let alive = receive(fd, mut s.changing)
+                for l in move take_lines(mut s.changing) { changed = true; change_event(mut s, l) catch { std.json.Bad { .. } => { s.notice = "Unreadable reply from the service" } } }
+                if !alive { if s.changes.is_empty() { s.sending = false }; changed = true; if std.mem.take(mut change_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+            }
+            if changed { r.invalidate(Win.Main) }
+            r.set_idle_wait_ms(if list_conn is .None && open_conn is .None && ask_conn is .None && review_conn is .None && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
+        }
+        0
+    }
+}

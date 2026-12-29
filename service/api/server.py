@@ -1,0 +1,53 @@
+"""Local service. Every request is a POST that streams NDJSON events. Run: python main.py PORT_FILE [FOLDER [OWNER/REPO#NUMBER]]"""
+import hmac, json, os, secrets, select, socket, sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from agents import sdk
+from api.service import Service
+from config import settings
+from notes.store import Store
+
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        service, token = self.server.service, self.server.token
+        routes = {"/prs": service.list_prs, "/open": service.open_pr, "/viewed": service.set_viewed,
+                  "/prefs": service.set_prefs, "/custom": service.set_custom, "/prepare": service.prepare,
+                  "/ask": service.ask, "/review": service.review,
+                  "/draft": service.draft, "/settings": service.settings, "/guide": service.guide, "/submit": service.submit}
+        if not hmac.compare_digest(self.headers.get("Authorization", ""), f"Bearer {token}") or self.path not in routes:
+            self.send_error(403)
+            return
+        args = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or "{}")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.end_headers()
+
+        def emit(event):
+            if not emit.closed():
+                self.wfile.write(json.dumps(event, ensure_ascii=False).encode() + b"\n")
+
+        emit.closed = lambda: bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
+        try:
+            routes[self.path](args, emit)
+            emit({"type": "done"})
+        except (sdk.Stopped, BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as error:
+            emit({"type": "error", "text": str(error) or type(error).__name__})
+
+    def log_message(self, *_):
+        pass
+
+
+def main():
+    settings.CACHE.mkdir(parents=True, exist_ok=True)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.token = secrets.token_hex(32)
+    store = Store(settings.CACHE / "sessions.sqlite")
+    store.forget_unsaved()
+    server.service = Service(store, settings.CACHE, settings.CONFIG, *sys.argv[2:4])
+    with os.fdopen(os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
+        out.write(f"{server.server_port}\n{server.token}\n")
+    server.serve_forever()

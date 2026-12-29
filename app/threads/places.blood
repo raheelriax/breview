@@ -1,0 +1,86 @@
+namespace breview
+
+// Where a question points: lines of one side of a file, or the whole file when side is "file".
+@derive(Eq) pub struct Place { path: str, side: str, first: u64, last: u64 }
+
+@derive(Copy, Eq) pub struct Spot { from: u64, to: u64, shown: bool }
+
+fn place_of(s: State, from: u64, to: u64) -> Place {
+    let path = line_text(s.lines[file_row(s, from)])
+    let old_first: u64 = 0
+    let old_last: u64 = 0
+    let first: u64 = 0
+    let last: u64 = 0
+    for i in from..to + 1 {
+        let l = s.lines[i]
+        if l.new > 0 { if first == 0 { first = l.new }; last = l.new }
+        if l.old > 0 { if old_first == 0 { old_first = l.old }; old_last = l.old }
+    }
+    if first > 0 { return Place { path: path, side: "new", first: first, last: last } }
+    if old_first > 0 { return Place { path: path, side: "old", first: old_first, last: old_last } }
+    Place { path: path, side: "file", first: 0, last: 0 }
+}
+
+// The selected code, and the diff around it with selected lines marked.
+fn excerpt(s: State, from: u64, to: u64) -> (str, str) {
+    let code = ""
+    let around = ""
+    let start = file_row(s, from)
+    let end = to + 1
+    while end < s.lines.len() && end < to + 16 && s.lines[end].kind != Kind.File { end += 1 }
+    for i in std.num.max(start, from - std.num.min(from, 15))..end {
+        let l = s.lines[i]
+        if !is_code(l.kind) { continue }
+        let text = line_text(l)
+        let chosen = i >= from && i <= to
+        if chosen { code.push(text); code.push("\n") }
+        let sign = match l.kind { Kind.Add => "+", Kind.Del => "-", _ => " " }
+        around.push("${if chosen { ">" } else { " " }} $sign $text\n")
+    }
+    (code, around)
+}
+
+fn number_on(l: Line, side: str) -> u64 { if side == "old" { l.old } else { l.new } }
+
+// Finds the lines an annotation is about, following the code when a push moved it.
+fn locate(s: State, a: Answer) -> Spot {
+    let start: Option<u64> = .None
+    let end: u64 = 0
+    for i in 0..s.files.len() {
+        if s.files[i].path == a.path {
+            start = .Some(s.files[i].row)
+            end = if i + 1 < s.files.len() { s.files[i + 1].row } else { s.lines.len() }
+        }
+    }
+    let top = start ?? { return Spot { from: 0, to: 0, shown: false } }
+    if a.side == "file" { return Spot { from: top, to: top, shown: true } }
+    let wanted = a.code.lines()
+    let best: Option<u64> = .None
+    let gap: u64 = 0
+    for i in top + 1..std.num.min(end, s.lines.len()) {
+        let l = s.lines[i]
+        let n = number_on(l, a.side)
+        if !is_code(l.kind) || n == 0 { continue }
+        let same = wanted.is_empty() || line_text(l) == wanted[0]
+        if !same { continue }
+        let away = if n > a.first { n - a.first } else { a.first - n }
+        if best is .None || away < gap { best = .Some(i); gap = away }
+    }
+    let from = best ?? { return Spot { from: top, to: top, shown: a.source == 0 } }
+    let to = from
+    let final_line = number_on(s.lines[from], a.side) + a.last - a.first
+    let k = from + 1
+    while k < std.num.min(end, s.lines.len()) && s.lines[k].kind != Kind.Hunk {
+        let n = number_on(s.lines[k], a.side)
+        if n > final_line { break }
+        if n > 0 && is_code(s.lines[k].kind) { to = k }
+        k += 1
+    }
+    Spot { from: from, to: to, shown: true }
+}
+
+fn place_label(p: Place) -> str {
+    if p.side == "file" { return "${p.path}  (whole file)" }
+    let lines = if p.first == p.last { "line ${p.first}" } else { "lines ${p.first} to ${p.last}" }
+    if p.side == "old" { "${p.path}  removed $lines" } else { "${p.path}  $lines" }
+}

@@ -1,0 +1,120 @@
+namespace breview
+
+// A multi-line text box: the line being typed is a TextField, the others are plain text around it.
+pub struct Composer { before: Vec<Typed> = [], line: ui.TextField = ui.TextField {}, soft: bool = false, after: Vec<Typed> = [] }
+
+@derive(Copy) pub enum BoxKey { Break, Join, Up, Down }
+
+fn value_of(c: Composer) -> str {
+    let out = ""
+    for l in c.before { out.push(l.t); out.push(if l.soft { " " } else { "\n" }) }
+    out.push(c.line.value)
+    let soft = c.soft
+    for k in 0..c.after.len() {
+        let l = c.after[c.after.len() - 1 - k]
+        out.push(if soft { " " } else { "\n" })
+        out.push(l.t)
+        soft = l.soft
+    }
+    out
+}
+
+fn box_lines(c: Composer) -> u64 { c.before.len() + 1 + c.after.len() }
+fn put_caret(mut f: ui.TextField, at: u64) { f.select(at, at) }
+
+fn write_text(mut c: Composer, text: str) {
+    let all: Vec<Typed> = []
+    for l in text.lines() {
+        let parts = wrap_plain(l, BOX_COLUMNS)
+        for i in 0..parts.len() { all.push(Typed { t: parts[i].clone(), soft: i + 1 < parts.len() }) }
+    }
+    c.after = []
+    c.soft = false
+    c.line.set(if all.is_empty() { "" } else { all[all.len() - 1].t })
+    c.before = []
+    for i in 0..all.len() { if i + 1 < all.len() { c.before.push(all[i].clone()) } }
+    let end = c.line.value.len()
+    put_caret(mut c.line, end)
+}
+
+fn wrap_plain(text: str, columns: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let from: u64 = 0
+    while cell_count(text[from..text.len()]) > columns {
+        let cut: u64 = 0
+        let cells_seen: u64 = 0
+        let i = from
+        while i < text.len() && cells_seen < columns { cells_seen += cells(text.byte(i)); if text.byte(i) == ' ' { cut = i }; i += 1 }
+        if cut <= from { break }
+        out.push(text[from..cut].clone())
+        from = cut + 1
+    }
+    out.push(text[from..text.len()].clone())
+    out
+}
+
+fn split_line(mut c: Composer) {
+    let at = std.num.min(c.line.selection.caret, c.line.value.len())
+    let head = c.line.value[0..at].clone()
+    let rest = c.line.value[at..c.line.value.len()].clone()
+    c.before.push(Typed { t: head, soft: false })
+    c.line.set(rest)
+    put_caret(mut c.line, 0)
+}
+
+fn box_key(mut c: Composer, k: BoxKey) {
+    match k {
+        BoxKey.Break => split_line(mut c),
+        BoxKey.Join => {
+            if c.before.is_empty() { return }
+            let up = c.before.pop() ?? Typed { t: "", soft: false }
+            let at = up.t.len()
+            let joined = "${up.t}${c.line.value}"
+            c.line.set(joined)
+            put_caret(mut c.line, at)
+        },
+        BoxKey.Up => {
+            if c.before.is_empty() { return }
+            let up = c.before.pop() ?? Typed { t: "", soft: false }
+            let at = c.line.selection.caret
+            c.after.push(Typed { t: c.line.value.clone(), soft: c.soft })
+            c.line.set(up.t)
+            c.soft = up.soft
+            put_caret(mut c.line, std.num.min(at, up.t.len()))
+        },
+        BoxKey.Down => {
+            if c.after.is_empty() { return }
+            let down = c.after.pop() ?? Typed { t: "", soft: false }
+            let at = c.line.selection.caret
+            c.before.push(Typed { t: c.line.value.clone(), soft: c.soft })
+            c.line.set(down.t)
+            c.soft = down.soft
+            put_caret(mut c.line, std.num.min(at, down.t.len()))
+        },
+    }
+}
+
+fn box_change(mut c: Composer, move change: ui.FieldChange) {
+    let pasted = change.operation is .Paste && change.text.contains("\n")
+    if pasted {
+        let parts = change.text.lines()
+        let after = c.after.clone()
+        let soft = c.soft
+        for i in 0..parts.len() {
+            let _ = c.line.paste(parts[i])
+            if i + 1 < parts.len() { split_line(mut c) }
+        }
+        c.after = after
+        c.soft = soft
+        return
+    }
+    let _ = c.line.apply_change(change)
+    let end = c.line.value.len()
+    if cell_count(c.line.value) <= BOX_COLUMNS || c.line.selection.caret != end { return }
+    let parts = wrap_plain(c.line.value, BOX_COLUMNS)
+    if parts.len() < 2 { return }
+    for i in 0..parts.len() - 1 { c.before.push(Typed { t: parts[i].clone(), soft: true }) }
+    c.line.set(parts[parts.len() - 1])
+    let last = c.line.value.len()
+    put_caret(mut c.line, last)
+}

@@ -1,0 +1,8 @@
+namespace breview
+
+test "markdown shows bold, code, links, lists and code blocks, and wraps between words" {
+    assert read(markdown("## Why\n**LOW:** use `a b` or [docs](http://x)\n- one\n```ts\nlet a\n```\n2 ** 3", 90)) == "<Why>/<LOW:> use {a b} or (docs)/•  one/|let a/2 ** 3/"
+    assert read(markdown("aaa bbb ccc", 7)) == "aaa bbb /ccc/"
+    assert read(markdown("abcdefghij kl", 4)) == "abcd/efgh/ij /kl/"
+    assert read(markdown("un`closed **x", 90)) == "un`closed **x/"
+}

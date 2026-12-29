@@ -1,0 +1,47 @@
+"""A sample repository and values shared by the tests."""
+import tempfile
+from pathlib import Path
+
+from github import client, diff
+
+
+def git(*args):
+    return client.run("git", "-C", work, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args)
+
+
+work = Path(tempfile.mkdtemp())
+git("init", "-q")
+(work / "a.ts").write_text("one\nsame\n--gone\ntail\n")
+(work / "old.ts").write_text("moved\n" * 5)
+(work / "pic.png").write_bytes(b"\0one")
+(work / "run.sh").write_text("echo\n")
+(work / "link").write_text("plain\n")
+git("add", "."); git("commit", "-qm", "base"); git("branch", "base")
+(work / "a.ts").write_text("one\nsame\n++new\u202e\ntail\n")
+(work / "né b").mkdir()
+(work / "old.ts").rename(work / "né b/x.ts")
+(work / "pic.png").write_bytes(b"\0two")
+(work / "run.sh").chmod(0o755)
+(work / "link").unlink(); (work / "link").symlink_to("/etc/passwd")
+git("add", "-A"); git("commit", "-qm", "head")
+
+
+def parsed():
+    return {f["path"]: f for f in diff.parse_patch(git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))}
+
+def refused(work, words):
+    try:
+        work()
+    except ValueError as error:
+        assert words in str(error), error
+        return
+    raise AssertionError(words)
+
+rows = [diff.row("ctx", "one", 1, 1), diff.row("del", "two", 2, 0), diff.row("add", "TWO", 0, 2), diff.row("add", "three", 0, 3)]
+mine = {"a": {"path": "a", "rows": rows}}
+good = {"path": "a", "side": "new", "first": 2, "last": 3, "kind": "bug", "text": " wrong "}
+
+sized = lambda path, *lengths: {"path": path, "digest": path, "rows": [diff.row("add", "x" * n, 0, i + 1) for i, n in enumerate(lengths)]}
+lines = lambda n: [3000] * n
+
+note = {"path": "a.ts", "side": "new", "first": 3, "last": 3, "code": "++new⟨U+202E⟩\n", "kind": "bug", "text": "wrong @sam", "oid": "1"}

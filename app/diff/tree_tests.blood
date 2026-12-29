@@ -1,0 +1,10 @@
+namespace breview
+
+test "changed files form a tree with single folders joined" {
+    let files: Vec<File> = [changed_file("README.md", 0), changed_file("src/a/b/x.ts", 1), changed_file("src/a/b/y.ts", 2), changed_file("src/c/z.ts", 3)]
+    let tree: Vec<Leaf> = []
+    build_tree(files, 0, 4, 0, 0, mut tree)
+    let out = ""
+    for l in tree { match l { Leaf.Folder { name, depth } => out.push("$depth:$name "), Leaf.Item { file, depth } => out.push("$depth#$file ") } }
+    assert out == "0#0 0:src 1:a/b 2#1 2#2 1:c 2#3 "
+}

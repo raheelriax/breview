@@ -70,9 +70,12 @@ Two settings decide what an agent review does:
   other agents are skipped. Each file is cut at 40,000 characters.
 - After an agent review: Notes only, Draft (the default), which also adds findings to your review, or Post, which sends them
   to GitHub without asking. Post only ever comments. It keeps a draft instead when the review is incomplete, or when
-  your review already holds your own work or findings from an earlier run. With Post, the agent reads skill files but cannot browse skill folders.
+  your review already holds your own work or findings from an earlier run. With Post, or with shared notes, the
+  agent reads skill files but cannot browse skill folders.
 
-## Check
+## Develop
 
-    python3 service/check.py
-    cd breview && blood check && blood test
+    (cd service && .venv/bin/python -m tests)
+    (cd app && blood check && blood test)
+
+`python -m tests review sharing` runs only those files. How the code is laid out is in [docs/design.md](docs/design.md#layout).

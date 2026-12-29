@@ -1,0 +1,8 @@
+namespace breview
+
+fn setting(mut s: State, action: str, repo: str, key: str, value: str) {
+    s.notice = if action == "add" { "Adding $value" } else { "" }
+    s.changes.push(Post { path: "/settings", body: std.json.encode(SettingsRequest {
+        action: action.clone(), repo: repo.clone(), key: key.clone(), value: value.clone(), open_repo: s.repo.clone(), open_number: s.number,
+    }) })
+}

@@ -1,0 +1,5 @@
+namespace breview
+
+fn guide(mut s: State, action: str, agent: str, step: u64) {
+    s.changes.push(Post { path: "/guide", body: std.json.encode(GuideRequest { action: action.clone(), agent: agent.clone(), step: step }) })
+}

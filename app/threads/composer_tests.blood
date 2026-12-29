@@ -1,0 +1,30 @@
+namespace breview
+
+test "the comment box breaks, joins and moves between lines" {
+    let c = Composer {}
+    write_text(mut c, "one\ntwo")
+    assert value_of(c) == "one\ntwo" && box_lines(c) == 2
+    box_key(mut c, .Up)
+    put_caret(mut c.line, 1)
+    box_key(mut c, .Break)
+    assert value_of(c) == "o\nne\ntwo" && c.line.value == "ne"
+    box_key(mut c, .Join)
+    assert value_of(c) == "one\ntwo" && c.line.selection.caret == 1
+    box_key(mut c, .Down)
+    assert c.line.value == "two"
+}
+
+test "long text wraps on screen but stays one paragraph, and pasted lines are kept" {
+    let c = Composer {}
+    let long = "word word word word word word word word word word word word word word word word word word word word word end"
+    write_text(mut c, long)
+    assert box_lines(c) == 2 && value_of(c) == long
+    let typed = Composer {}
+    typed.line.set(long)
+    put_caret(mut typed.line, long.len())
+    box_change(mut typed, ui.FieldChange { operation: .Type, selection: typed.line.selection, text: "s" })
+    assert box_lines(typed) == 2 && value_of(typed) == "${long}s"
+    let p = Composer {}
+    box_change(mut p, ui.FieldChange { operation: .Paste, selection: p.line.selection, text: "a\nb\nc" })
+    assert value_of(p) == "a\nb\nc" && box_lines(p) == 3
+}

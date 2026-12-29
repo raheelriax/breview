@@ -1,0 +1,29 @@
+namespace breview
+
+const DIFF_ROW: f32 = 20.0
+const FILE_HEAD: f32 = 52.0
+const HUNK_ROW: f32 = 28.0
+const PR_ROW: f32 = 52.0
+const HEAD_ROW: f32 = 30.0
+const FILE_ROW: f32 = 28.0
+const CELL: f32 = 7.42
+const NUMBER: f32 = 44.0
+const GUTTER: f32 = 112.0
+const LINE: f32 = 16.0
+const TOP: f32 = 88.0
+const HEADER: f32 = 112.0
+const PREVIEW: u64 = 6
+const MAX_ROWS: u64 = 400000
+const CARD_HEAD: f32 = 36.0
+const CARD_ROW: f32 = 20.0
+const CARD_FOOT: f32 = 48.0
+const BOX_TABS: f32 = 38.0
+const BOX_FOOT: f32 = 46.0
+const GAP: f32 = 8.0
+fn side_width(w: f32) -> f32 { std.num.clamp(w * 0.2, 270.0, 330.0) }
+fn files_width(w: f32) -> f32 { std.num.clamp(w * 0.18, 210.0, 300.0) }
+fn diff_width(w: f32) -> f32 { w - side_width(w) - files_width(w) }
+fn columns(w: f32) -> u64 { std.num.max((diff_width(w) - GUTTER - 14.0) / CELL, 1.0).to_u64() }
+fn card_width(w: f32) -> f32 { std.num.clamp(diff_width(w) - 24.0, 260.0, 820.0) }
+fn card_columns(w: f32) -> u64 { ((card_width(w) - 34.0) / 6.9).to_u64() }
+pub const BOX_COLUMNS: u64 = 92
