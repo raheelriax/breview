@@ -53,10 +53,79 @@ test "italic, struck, quoted and task text is styled, and names with underscores
 test "the preview takes the place of the box, and typing again brings it back" {
     let s = reviewed()
     press(mut s, Msg.Pick { row: 4, extend: false })
-    let tall = write_height(s)
+    write_text(mut s.box, "why?")
     press(mut s, Msg.TabTo { to: .Ask })
     press(mut s, Msg.Preview { which: .Comment })
-    assert s.tab == Tab.Write && s.preview is .Some(_) && write_height(s) < tall
+    assert s.tab == Tab.Ask && s.preview is .Some(_) && value_of(s.box) == "why?"
     press(mut s, Msg.TabTo { to: .Write })
-    assert s.preview is .None && write_height(s) == tall
+    assert s.preview is .None && value_of(s.box) == "why?"
+}
+
+test "a suggestion starts from the new lines, and its preview shows what changes" {
+    let s = reviewed()
+    press(mut s, Msg.Pick { row: 4, extend: false })
+    write_text(mut s.box, "Shorter")
+    press(mut s, Msg.Format { which: .Comment, how: .Suggest })
+    assert value_of(s.box) == "Shorter\n```suggestion\nnew\n```" && s.box.line.value == "new" && in_format(s.box, .Suggest)
+    s.box.line.set("newer")
+    let rows = preview_rows(s, .Comment)
+    assert rows.len() == 5 && rows[2].tone == Tone.Head && rows[3].tone == Tone.Del && rows[3].spans[0].t == "new" && rows[4].spans[0].t == "newer"
+    s.tab = .Ask
+    assert !can_suggest(s)
+    s.tab = .Write
+    press(mut s, Msg.Pick { row: 3, extend: false })
+    assert !can_suggest(s)
+}
+
+test "tables are lined up, and a lone bar stays text" {
+    let rows = markdown("| a | long |\n| --- | --- |\n| bbb | c |", 600.0)
+    assert rows.len() == 4 && rows[1].spans[0].t == "a    long  " && rows[1].spans[0].ink == Ink.Strong && rows[2].spans[0].t == "bbb  c     "
+    assert read(markdown("| not a table", 600.0)) == "| not a table/"
+}
+
+test "typing @ offers people and # offers pull requests" {
+    let s = reviewed()
+    press(mut s, Msg.Pick { row: 4, extend: false })
+    write_text(mut s.box, "Ask @")
+    let people = offers(s, .Comment)
+    assert people[0].label == "ana" && people[0].about == "wrote this pull request" && people.len() == 2
+    press(mut s, Msg.MoveOffer { which: .Comment, down: true })
+    press(mut s, Msg.TakeOffer { which: .Comment, at: s.offer_at })
+    assert value_of(s.box) == "Ask @bo " && offers(s, .Comment).is_empty()
+    write_text(mut s.box, "See #3")
+    assert offers(s, .Comment).len() == 1
+    press(mut s, Msg.HideOffers)
+    assert offers(s, .Comment).is_empty()
+    s.offer_off = false
+    write_text(mut s.box, "me@x")
+    assert offers(s, .Comment).is_empty()
+}
+
+test "a link pasted over a word links that word" {
+    let c = Composer {}
+    c.line.set("see docs")
+    c.line.select(4, 8)
+    box_change(mut c, ui.FieldChange { operation: .Paste, selection: c.line.selection, text: "https://x.y/z" })
+    assert value_of(c) == "see [docs](https://x.y/z)"
+}
+
+test "tools that do not fit move into the last button, and the one in use is marked" {
+    let s = reviewed()
+    press(mut s, Msg.Pick { row: 4, extend: false })
+    let groups = tool_groups(s, .Comment)
+    assert groups.len() == 5 && groups_shown(groups, 900.0) == 5 && groups_shown(groups, 300.0) == 3
+    write_text(mut s.box, "- one")
+    assert in_format(s.box, .Bullets) && !in_format(s.box, .Tasks)
+    s.box.line.set("a **b** c")
+    s.box.line.select(5, 5)
+    assert in_format(s.box, .Bold)
+    s.box.line.select(8, 8)
+    assert !in_format(s.box, .Bold)
+}
+
+test "an empty comment is not sent" {
+    let s = reviewed()
+    press(mut s, Msg.Pick { row: 4, extend: false })
+    press(mut s, Msg.Send)
+    assert s.changes.is_empty() && !(s.picked is .None)
 }

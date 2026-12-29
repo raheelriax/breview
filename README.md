@@ -42,7 +42,7 @@ by itself; it is off unless you turn it on.
 
 ## Keys
 
-Point at a line or a conversation and press C to comment or A to ask the agent. Cmd+Enter saves a comment, Enter asks, and Esc
+Point at a line or a conversation and press C to comment or A to ask the agent. Cmd+Enter saves the comment or asks, and Esc
 cancels. Tab moves between buttons. With Reduce Motion on in macOS when breview starts, nothing slides or pulses.
 
 ## Comments
@@ -50,12 +50,15 @@ cancels. Tab moves between buttons. With Reduce Motion on in macOS when breview 
 Comments and the review summary are written in Markdown, with a toolbar for headings, bold, italic, quotes, code, links and
 lists. Cmd+B, Cmd+I, Cmd+E and Cmd+K do bold, italic, code and link. Enter continues a list. Preview shows how the text looks.
 
+"Suggest a change" (Cmd+G) copies the chosen lines into a block you can edit, which the author can accept on GitHub. Type @ for
+people and # for pull requests. Pasting a link over chosen text links it.
+
 ## Tabs
 
 Each pull request you open gets a tab. Click it, or use Cmd+1 to Cmd+9, Ctrl+Tab and Ctrl+Shift+Tab. A tab keeps your place in
 the diff and the comment you are typing.
 
-"Start review" runs per pull request, so several can be reviewed at once while you read another. The tab and the list show
+"Start agent review" runs per pull request, so several can be reviewed at once while you read another. The tab and the list show
 which ones are running, and a green tick marks one that finished while you were elsewhere. Closing a tab does not stop its
 review. All reviews together run at most six agents at a time. Tabs are not reopened after you quit.
 

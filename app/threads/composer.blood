@@ -94,6 +94,8 @@ fn box_key(mut c: Composer, k: BoxKey) {
     }
 }
 
+fn is_link(text: str) -> bool { (text.starts_with("https://") || text.starts_with("http://")) && !text.contains(" ") }
+
 fn box_change(mut c: Composer, move change: ui.FieldChange) {
     let pasted = change.operation is .Paste && change.text.contains("\n")
     if pasted {
@@ -106,6 +108,14 @@ fn box_change(mut c: Composer, move change: ui.FieldChange) {
         }
         c.after = after
         c.soft = soft
+        return
+    }
+    let (a, b) = picked_text(c)
+    if change.operation is .Paste && b > a && is_link(change.text.trim()) {
+        let v = c.line.value.clone()
+        let link = "[${v[a..b]}](${change.text.trim()})"
+        c.line.set("${v[0..a]}$link${v[b..v.len()]}")
+        put_caret(mut c.line, a + link.len())
         return
     }
     let _ = c.line.apply_change(change)

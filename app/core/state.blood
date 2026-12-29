@@ -93,6 +93,9 @@ pub struct State {
     dropping: str = ""
     starting: bool = false
     start_open: bool = false
+    more_tools: Option<Which> = .None
+    offer_at: u64 = 0
+    offer_off: bool = false
     start_save: bool = false
     auto: str = "off"
     prompt: PromptEvent = PromptEvent {}

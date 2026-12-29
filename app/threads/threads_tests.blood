@@ -20,7 +20,7 @@ test "the excerpt marks the selection, skips comments and stays in the file" {
     assert around == "    keep\n> - old\n> + new\n    end\n"
 }
 
-test "clicking, shift-clicking, typing and Enter ask about the range" {
+test "clicking, shift-clicking, typing and Cmd+Enter ask about the range" {
     let s = reviewed()
     let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
     w.prefer(.Instant)
@@ -35,7 +35,7 @@ test "clicking, shift-clicking, typing and Enter ask about the range" {
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
     w.input_with(mut s, .Commit { text: "why?" }, draw, routed)
     assert value_of(s.box) == "why?"
-    w.input_with(mut s, .Key { key: ui.KeyIn.Enter }, draw, routed)
+    w.input_with(mut s, .Key { key: ui.KeyIn.Enter, mods: ui.Mods { cmd: true } }, draw, routed)
     assert s.busy && value_of(s.box) == "" && s.live.question == "why?"
     let sent = std.json.decode<AskRequest>(s.want_ask)?
     assert sent.side == "old" && sent.first == 5 && sent.question == "why?" && !sent.fresh
@@ -111,7 +111,7 @@ test "clicking a note opens its thread, and a follow-up carries it" {
     assert where(s) == "src/a.ts  line 5"
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
     w.input_with(mut s, .Commit { text: "sure?" }, draw, routed)
-    w.input_with(mut s, .Key { key: ui.KeyIn.Enter }, draw, routed)
+    w.input_with(mut s, .Key { key: ui.KeyIn.Enter, mods: ui.Mods { cmd: true } }, draw, routed)
     let sent = std.json.decode<AskRequest>(s.want_ask)?
     assert sent.question == "sure?" && sent.thread.len() == 1 && sent.thread[0] == "n4"
 }
