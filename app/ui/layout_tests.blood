@@ -31,26 +31,6 @@ test "a picked group name is saved from the menu" {
     assert s.menu == Menu.Closed && s.prs[0].custom == "Mine" && s.outbox[0].path == "/custom"
 }
 
-test "esc asks before throwing away typed text" {
-    let s = reviewed()
-    let cmds = ui.Cmds.new<Msg>()
-    update(mut s, Msg.Pick { row: 4, extend: false }, mut cmds)
-    write_text(mut s.box, "half a thought")
-    update(mut s, Msg.Leave, mut cmds)
-    assert s.leaving && value_of(s.box) == "half a thought"
-    update(mut s, Msg.Leave, mut cmds)
-    assert !s.leaving && s.picked is .None
-}
-
-test "removing a repository takes two clicks" {
-    let s = reviewed()
-    let cmds = ui.Cmds.new<Msg>()
-    update(mut s, Msg.RemoveRepo { repo: "a/b" }, mut cmds)
-    assert s.changes.is_empty() && s.dropping == "a/b"
-    update(mut s, Msg.RemoveRepo { repo: "a/b" }, mut cmds)
-    assert s.changes.len() == 1
-}
-
 test "a click inside the submit panel does not close it, a click beside it does" {
     let s = reviewed()
     let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)

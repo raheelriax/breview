@@ -1,0 +1,90 @@
+namespace breview
+
+priv fn job(repo: str, number: u64, done: u64, notes: u64) -> Job { Job { repo: repo.clone(), number: number, done: done, total: 12, notes: notes, start: false, inbox: std.bytes.Bytes.new() } }
+
+test "esc asks before throwing away typed text, and an unchanged draft is not asked about" {
+    let s = reviewed()
+    press(mut s, Msg.Pick { row: 4, extend: false })
+    write_text(mut s.box, "half a thought")
+    press(mut s, Msg.Leave)
+    assert s.question == Question.Discard && value_of(s.box) == "half a thought"
+    press(mut s, Msg.Pick { row: 5, extend: false })
+    press(mut s, Msg.Keep)
+    assert !asking_now(s) && value_of(s.box) == "half a thought" && where(s) != ""
+    press(mut s, Msg.Leave)
+    press(mut s, Msg.Sure)
+    assert !asking_now(s) && s.picked is .None && value_of(s.box) == ""
+    s.answers = [Answer { id: "d1", source: 0, path: "a", side: "new", first: 1, last: 1, code: "", kind: "draft", question: "", answer: "kept", outdated: false, author: "", when: "" }]
+    s.editing = "d1"
+    write_text(mut s.box, "kept")
+    press(mut s, Msg.Leave)
+    assert !asking_now(s) && s.editing.is_empty()
+}
+
+test "closing a tab asks only while its agent works, and then stops it" {
+    let s = reviewed()
+    s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }, Mark { repo: "be", number: 2, title: "PR 2" }]
+    s.jobs = [job("fe", 1, 4, 4)]
+    press(mut s, Msg.CloseTab { at: 0 })
+    assert wording(s).title == "Stop the review of #1?" && wording(s).about == "The agent is still working: 4 of 12 files. Closing this tab stops it. The 4 notes it wrote are kept."
+    press(mut s, Msg.Sure)
+    assert s.marks.len() == 1 && s.jobs[0].stop && !s.jobs[0].running
+    press(mut s, Msg.CloseTab { at: 0 })
+    assert s.marks.is_empty() && !asking_now(s)
+}
+
+test "a review that ends takes its question with it, and the tab stays" {
+    let s = reviewed()
+    s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }]
+    s.jobs = [job("fe", 1, 1, 0)]
+    press(mut s, Msg.CloseHere)
+    assert asking_now(s)
+    end_review(mut s, 0)
+    assert !asking_now(s) && s.marks.len() == 1
+}
+
+test "quitting asks once for all reviews, and not at all without any" {
+    let s = reviewed()
+    s.jobs = [job("fe", 1, 1, 0), job("be", 2, 2, 1)]
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.Quit, mut cmds)
+    assert wording(s).title == "Quit and stop 2 reviews?"
+    let asked = cmds.len()
+    update(mut s, Msg.Sure, mut cmds)
+    assert cmds.len() == asked + 1 && !asking_now(s)
+    s.jobs = []
+    update(mut s, Msg.Quit, mut cmds)
+    assert cmds.len() == asked + 2 && !asking_now(s)
+}
+
+test "removing a repository waits for the answer, and Enter and Esc keep it" {
+    let s = reviewed()
+    s.settings = true
+    s.scopes = ["a/b"]
+    let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let keys: Vec<ui.KeyIn> = [.Enter, .Escape]
+    for key in keys {
+        let at = w.rect_of(frame("options").child("scopes").child("a/b").child("drop")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        w.input_with(mut s, .Down { x: at.x + 5.0, y: at.y + 5.0 }, draw, routed)
+        w.input_with(mut s, .Up { x: at.x + 5.0, y: at.y + 5.0 }, draw, routed)
+        assert s.question != Question.None
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        assert w.focused() == keep_id()
+        w.input_with(mut s, .Key { key: key, mods: ui.Mods {} }, draw, routed)
+        assert !asking_now(s) && s.changes.is_empty() && s.settings
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    }
+    press(mut s, Msg.RemoveRepo { repo: "a/b" })
+    press(mut s, Msg.Sure)
+    assert s.changes.len() == 1
+}
+
+test "without a ready agent, starting a review opens the guide" {
+    let s = reviewed()
+    change_event(mut s, "{\"type\": \"ready\", \"ready\": false}")?
+    press(mut s, Msg.Review)
+    assert !s.start_open && s.changes.any({ c => c.path == "/guide" })
+}

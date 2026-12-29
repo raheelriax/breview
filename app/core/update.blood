@@ -22,9 +22,11 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
         s.agents = move e.agents
         s.steps = move e.steps
         s.guiding = true
+        s.ready = !s.steps.any({ x => x.state == "todo" })
         s.notice = ""
         return
     }
+    if line.starts_with("{\"type\": \"ready\"") { s.ready = std.json.decode<ReadyEvent>(line)?.ready; return }
     if line.starts_with("{\"type\": \"done\"") { return }
     let e = std.json.decode<TextEvent>(line)?
     if e.r#type == "posted" { s.panel = false }
@@ -101,6 +103,7 @@ fn save_name(mut s: State) {
 }
 
 fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    if asking_now(s) && !passes(msg) { return }
     match move msg {
         Msg.Scroll { pane, dy, dx } => match pane {
             Pane.Prs => { let _ = s.nav_list.scroll_by(dy) },
@@ -115,7 +118,19 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; if !narrow(s) { s.drawer = false }; s.height = h; fit(mut s); if wide { weave(mut s) } },
         Msg.OpenPr { pr } => { s.drawer = false; open_pr(mut s, pr); rebuild_nav(mut s) },
         Msg.OpenTab { at } => { if pr_at(s, s.marks[at].repo, s.marks[at].number) is .Some(i) { open_pr(mut s, i) } },
-        Msg.CloseTab { at } => { close_tab(mut s, at); rebuild_nav(mut s) },
+        Msg.CloseTab { at } => {
+            let m = s.marks[at].clone()
+            if working_at(s, m.repo, m.number) { pose(mut s, .CloseTab { repo: m.repo, number: m.number }, mut cmds); return }
+            close_tab(mut s, at)
+            rebuild_nav(mut s)
+        },
+        Msg.CloseHere => {
+            for i in 0..s.marks.len() { if is_open(s, s.marks[i]) { return update(mut s, Msg.CloseTab { at: i }, mut cmds) } }
+            update(mut s, Msg.Quit, mut cmds)
+        },
+        Msg.Quit => if running_jobs(s).is_empty() && !s.busy { cmds.quit() } else { pose(mut s, .Quit, mut cmds) },
+        Msg.Sure => agree(mut s, mut cmds),
+        Msg.Keep => { let back = s.question == Question.Discard; s.question = .None; if back { focus_box(s, mut cmds) } else { cmds.focus(ui.Id.none()) } },
         Msg.GoHome => { if s.number > 0 { park(mut s); show_home(mut s); rebuild_nav(mut s) }; s.settings = false; s.guiding = false },
         Msg.LoadHome => s.want_home = true,
         Msg.OpenRow { part, at } => open_row(mut s, part, at, .Nothing),
@@ -170,7 +185,6 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Edit { which, change } => {
             s.offer_at = 0
             s.offer_off = false
-            if s.leaving { s.leaving = false; s.notice = "" }
             match which { Which.Comment => edit_box(mut s.box, change), Which.Summary => { edit_box(mut s.summary, change); s.confirm = false }, Which.Prompt => { edit_box(mut s.prompt_box, change); s.prompt_dirty = true } }
             if which == Which.Comment { settle(mut s); room_for_offers(mut s) }
         },
@@ -205,15 +219,12 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Naming(change) => { let _ = s.name.apply_change(change) },
         Msg.AskAgain { question } => ask(mut s, question, true),
         Msg.Stop => { s.busy = false; s.want_stop = true },
-        Msg.Close => { if s.leaving { s.notice = "" }; s.leaving = false; close_dock(mut s) },
-        Msg.Leave => {
-            if s.leaving || value_of(s.box).trim().is_empty() { return update(mut s, Msg.Close, mut cmds) }
-            s.leaving = true
-            s.notice = "Press esc again to discard this text"
-        },
+        Msg.Close => close_dock(mut s),
+        Msg.Leave => if unsaved_text(s) { pose(mut s, .Discard, mut cmds) } else { close_dock(mut s) },
         Msg.OpenNote { answer } => { let at = s.spots[answer]; show(mut s, at.from, at.to); focus_box(s, mut cmds) },
         Msg.ToggleNotes => { s.notes_on = !s.notes_on; weave(mut s) },
         Msg.Review => {
+            if !s.ready && !reviewing(s) { guide(mut s, "show", "", 0); return }
             if failed_review(s) is .Some(text) { start_review(mut s, move text, false); return }
             if s.start_open { s.start_open = false; return }
             open_start(mut s)
@@ -262,28 +273,23 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.notice = ""
             if s.settings { let at = s.repo.clone(); setting(mut s, "show", at, "", "") }
         },
-        Msg.Scope { repo } => { s.dropping = ""; s.notice = ""; setting(mut s, "show", repo, "", "") },
+        Msg.Scope { repo } => { s.guiding = false; s.notice = ""; setting(mut s, "show", repo, "", "") },
         Msg.Set { item, value } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "set", at, key, value) },
         Msg.Default { item } => {
-            if s.items[item].key == "prompt" && s.dropping != "prompt" { s.dropping = "prompt"; return }
-            s.dropping = ""
+            if s.items[item].key == "prompt" { pose(mut s, .DropPrompt { item: item }, mut cmds); return }
             let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "reset", at, key, "")
         },
         Msg.Typing { item, change } => { let _ = s.typed[item].apply_change(change) },
         Msg.SaveText { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); let text = s.typed[item].value.clone(); setting(mut s, "set", at, key, text) },
         Msg.RepoName(change) => { let _ = s.new_repo.apply_change(change) },
         Msg.AddRepo => { let name = s.new_repo.value.trim().clone(); if !name.is_empty() { s.adding = false; s.new_repo.set(""); setting(mut s, "add", "", "", name) } },
-        Msg.RemoveRepo { repo } => {
-            if s.dropping != repo { s.dropping = repo; s.notice = "Removes the repository and its settings from breview. Saved notes stay on this Mac."; return }
-            s.dropping = ""
-            setting(mut s, "remove", repo, "", "")
-        },
-        Msg.NameRepo { on } => { s.adding = on; s.dropping = ""; s.new_repo.set("") },
+        Msg.RemoveRepo { repo } => pose(mut s, .RemoveRepo { repo: repo }, mut cmds),
+        Msg.NameRepo { on } => { s.adding = on; s.new_repo.set("") },
         Msg.Guide => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "show", "", 0) },
-        Msg.CheckSteps => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "show", "", 0) },
+        Msg.CheckSteps => { s.notice = "Checking your setup"; s.copied = 0; let name = s.agent.clone(); guide(mut s, "show", name, 0) },
         Msg.ChooseAgent { name } => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "choose", name, 0) },
-        Msg.CopyStep { step } => { s.copied = step + 1; guide(mut s, "copy", "", step) },
-        Msg.OpenStep { step } => guide(mut s, "open", "", step),
+        Msg.CopyStep { step } => { s.copied = step + 1; let name = s.agent.clone(); guide(mut s, "copy", name, step) },
+        Msg.OpenStep { step } => { let name = s.agent.clone(); guide(mut s, "open", name, step) },
         Msg.CloseGuide => {
             s.guiding = false
             s.settings = false

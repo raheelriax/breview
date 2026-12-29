@@ -43,14 +43,14 @@ fn draw_typed(s: State, mut v: ui.View<Msg>, i: u64) {
 
 fn scope_row(s: State, mut v: ui.View<Msg>, key: str, label: str, repo: str) {
     let t = s.theme
-    let on = s.scope == repo
+    let on = s.scope == repo && !s.guiding
     let ink = v.style(words(.Body, t.text))
     let st = v.style((if on { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS))
     v.row(key, ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: st, pad: ui.Insets { left: SPACE_10, right: SPACE_4 } }) { mut v =>
         v.on_click(Msg.Scope { repo: repo.clone() })
         v.text_box("n", label, .Fill, .Fixed { pt: LINE_BODY }, ink)
         if !repo.is_empty() {
-            if s.dropping == repo { danger(mut v, t, "sure", "Remove?", Msg.RemoveRepo { repo: repo.clone() }) } else { icon_button(mut v, t, "drop", ICON_TRASH, "Remove from breview", Msg.RemoveRepo { repo: repo.clone() }) }
+            icon_button(mut v, t, "drop", ICON_TRASH, "Remove from breview", Msg.RemoveRepo { repo: repo.clone() })
         }
     }
 }
@@ -63,6 +63,12 @@ fn draw_scopes(s: State, mut v: ui.View<Msg>) {
     v.col("scopes", ui.Box { w: .Fixed { pt: SIDEBAR }, h: .Fill, gap: SPACE_2, style: side, pad: ui.Insets { left: SPACE_8, right: SPACE_8, bottom: SPACE_8 } }) { mut v =>
         v.row("top", ui.Box { h: .Fixed { pt: LIST_BAR }, align: .Center, justify: .End }) { mut v => labelled(mut v, "back", ICON_BACK, "Back", true, t.muted, back, Msg.Settings) }
         v.row("title", ui.Box { h: .Fixed { pt: LIST_BAR }, align: .Center, pad: ui.Insets { left: SPACE_10 } }) { mut v => v.text("t", "Settings", title) }
+        let ink = v.style(words(.Body, t.text))
+        v.row("guide", ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: v.style((if s.guiding { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_10 } }) { mut v =>
+            v.on_click(Msg.Guide)
+            v.text("t", "Setup guide", ink)
+        }
+        menu_rule(mut v, t, "rule")
         scope_row(s, mut v, "all", "All repositories", "")
         for r in s.scopes { scope_row(s, mut v, r, r, r) }
         if s.adding {
@@ -79,8 +85,6 @@ fn draw_scopes(s: State, mut v: ui.View<Msg>) {
         } else {
             labelled(mut v, "new", ICON_ADD, "Add repository", false, t.muted, back, Msg.NameRepo { on: true })
         }
-        v.row("room", ui.Box { h: .Fill }) { _v => }
-        press_button(mut v, "guide", "Setup guide", false, back, Msg.Guide)
     }
 }
 
@@ -117,9 +121,10 @@ fn draw_settings(s: State, mut v: ui.View<Msg>) {
     let dim = v.style(words(.Body, t.muted))
     let warn = v.style(words(.Body, t.pending))
     let edge = page_edge(s.width - SIDEBAR)
-    v.key(.Escape, ui.Mods {}, Msg.Settings)
+    if !asking_now(s) { v.key(.Escape, ui.Mods {}, Msg.Settings) }
     v.row("options", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         draw_scopes(s, mut v)
+        if s.guiding { draw_guide(s, mut v); return }
         v.scroll("rows", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: SPACE_32, bottom: SPACE_32 } }) { mut v =>
             v.text("t", if s.scope.is_empty() { "All repositories" } else { s.scope.clone() }, title)
             v.text("scope", if s.scope.is_empty() { "Used by every repository that does not set its own value." } else { "These values replace the ones in All repositories." }, dim)

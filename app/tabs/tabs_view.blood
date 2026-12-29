@@ -16,6 +16,7 @@ fn tab_keys(s: State, mut v: ui.View<Msg>) {
     let count = s.marks.len()
     let home_keys: [u32; 2] = ['h', 'H']
     for c in home_keys { v.key(.Char { ch: c }, ui.Mods { cmd: true, shift: true }, Msg.GoHome) }
+    v.key(.Char { ch: 'w' }, ui.Mods { cmd: true }, Msg.CloseHere)
     if count == 0 { return }
     v.key(.Tab, ui.Mods { ctrl: true }, Msg.StepTab { by: 1 })
     v.key(.Tab, ui.Mods { ctrl: true, shift: true }, Msg.StepTab { by: count - 1 })

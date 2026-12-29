@@ -28,6 +28,10 @@ pub enum Msg {
     LeaveSearch
     FocusSearch
     GoHome
+    Sure
+    Keep
+    Quit
+    CloseHere
     LoadHome
     OpenRow { part: Part, at: u64 }
     ActRow { part: Part, at: u64 }
