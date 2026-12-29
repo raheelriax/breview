@@ -8,6 +8,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
         s.scope = move e.repo
         s.scopes = move e.repos
         s.items = move e.items
+        for i in mut s.items { if i.key == THEME_SETTING { i.options = theme_choices(); s.theme = theme_named(i.value) } }
         s.typed = []
         for i in s.items { let f = ui.TextField {}; f.set(i.value); s.typed.push(move f) }
         s.notice = ""
@@ -83,8 +84,8 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             Pane.Files => { let _ = s.files_list.scroll_by(dy) },
             Pane.Diff => {
                 let _ = s.diff_list.scroll_by(dy)
-                let moved = s.shift.to_f64() + dx.to_f64() / 7.0
-                s.shift = std.num.clamp(moved, 0.0, 400.0).to_u64()
+                let moved = s.shift.to_f64() + dx.to_f64() / WHEEL_CELL
+                s.shift = std.num.clamp(moved, 0.0, SHIFT_MAX).to_u64()
             },
         },
         Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; s.height = h; fit(mut s); if wide { weave(mut s) } },

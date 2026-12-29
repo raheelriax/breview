@@ -17,12 +17,12 @@ fn trimmed(rows: Vec<MdRow>, most: u64) -> (Vec<MdRow>, u64) {
 }
 
 fn kind_tag(t: Theme, a: Answer) -> (str, u32) {
-    if a.kind == "draft" { return ("Pending", t.yellow) }
-    if a.kind == "bug" { return ("Possible bug", t.red) }
-    if a.kind == "concern" { return ("Worth checking", t.orange) }
-    if a.kind == "about" { return ("About this file", t.accent) }
-    if a.kind == "explain" { return ("What this does", t.accent) }
-    ("Answer", t.purple)
+    if a.kind == "draft" { return ("Pending", t.pending) }
+    if a.kind == "bug" { return ("Possible bug", t.danger) }
+    if a.kind == "concern" { return ("Worth checking", t.pending) }
+    if a.kind == "about" { return ("About this file", t.agent) }
+    if a.kind == "explain" { return ("What this does", t.agent) }
+    ("Answer", t.agent)
 }
 
 fn entries(s: State, line: u64) -> Vec<Entry> {
@@ -41,7 +41,7 @@ fn entries(s: State, line: u64) -> Vec<Entry> {
         while k < s.lines.len() && s.lines[k].kind == Kind.Comment { body.push(line_text(s.lines[k])); body.push("\n"); k += 1 }
         let most: u64 = if open { 100000 } else if resolved { 0 } else { PREVIEW * 2 }
         let (rows, hidden) = trimmed(markdown(body, wide), most)
-        out.push(Entry { key: "c$i", who: head[0].clone(), bot: false, tag: state, ink: if resolved { t.purple } else { t.muted }, when: if head.len() > 2 { head[2].clone() } else { "" },
+        out.push(Entry { key: "c$i", who: head[0].clone(), bot: false, tag: state, ink: if resolved { t.agent } else { t.muted }, when: if head.len() > 2 { head[2].clone() } else { "" },
             rows: move rows, hidden: hidden, at: .None, act: .Nothing })
         i = k
     }
@@ -62,38 +62,38 @@ fn entries(s: State, line: u64) -> Vec<Entry> {
     if live_here(s, line) {
         out.push(Entry { key: "ask", who: "You", bot: false, tag: "Question", ink: t.muted, when: "", rows: markdown(s.live.question, wide), hidden: 0, at: .None, act: .Nothing })
         let quiet_so_far = s.live.text.is_empty()
-        out.push(Entry { key: "live", who: "Agent", bot: true, tag: if s.failed { "Failed" } else { "Working" }, ink: if s.failed { t.red } else { t.green }, when: if quiet_so_far { "" } else { s.live.status.clone() },
+        out.push(Entry { key: "live", who: "Agent", bot: true, tag: if s.failed { "Failed" } else { "Working" }, ink: if s.failed { t.danger } else { t.success }, when: if quiet_so_far { "" } else { s.live.status.clone() },
             rows: markdown(if quiet_so_far { s.live.status } else { s.live.text }, wide), hidden: 0, at: .None, act: .Nothing })
     }
     out
 }
 
 fn entry_height(e: Entry) -> f32 {
-    let more: f32 = if e.hidden > 0 { 24.0 } else { 0.0 }
-    let foot: f32 = if e.rows.is_empty() { 0.0 } else { 10.0 }
+    let more: f32 = if e.hidden > 0 { CARD_MORE } else { 0.0 }
+    let foot: f32 = if e.rows.is_empty() { 0.0 } else { SPACE_10 }
     CARD_HEAD + e.rows.len().to_f32() * CARD_ROW + foot + more
 }
 
-fn box_height(c: Composer) -> f32 { std.num.max(box_lines(c), 4).to_f32() * CARD_ROW + 18.0 }
-fn write_height(s: State) -> f32 { BOX_TABS + box_height(s.box) + 16.0 + BOX_FOOT }
+fn box_height(c: Composer) -> f32 { std.num.max(box_lines(c), 4).to_f32() * CARD_ROW + SPACE_8 * 2.0 }
+fn write_height(s: State) -> f32 { BOX_TABS + box_height(s.box) + SPACE_8 * 2.0 + BOX_FOOT }
 
 fn thread_height(s: State, line: u64) -> f32 {
-    let h = GAP * 2.0 + 2.0
+    let h = GAP * 2.0 + EDGE * 2.0
     for e in entries(s, line) { h += entry_height(e) }
     h + (if composing(s, line) { write_height(s) } else { CARD_FOOT })
 }
 
 fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow) {
-    let plain = v.style(words(13.0, ui.FACE_REGULAR, t.text))
-    let strong = v.style(words(13.0, ui.FACE_SEMIBOLD, t.text))
-    let tint = v.style(ui.Style.plain().with_bg(rgb(t.code)).with_radius(4.0))
-    let link = v.style(words(13.0, ui.FACE_REGULAR, t.accent))
-    let mono = v.style(words(11.5, ui.FACE_MONO, t.text))
-    let block = v.style(ui.Style.plain().with_bg(rgb(t.subtle)))
-    v.row(key, ui.Box { h: .Fixed { pt: CARD_ROW }, align: .Center, style: if r.block { block } else { ui.StyleId.none() }, pad: ui.Insets { left: if r.block { 10.0 } else { 0.0 } } }) { mut v =>
+    let plain = v.style(words(.Body, t.text))
+    let strong = v.style(words(.BodyStrong, t.text))
+    let tint = v.style(fill(t.control).with_radius(RADIUS_SMALL))
+    let link = v.style(words(.Body, t.accent))
+    let mono = v.style(words(.CodeBlock, t.text))
+    let block = v.style(fill(t.surface))
+    v.row(key, ui.Box { h: .Fixed { pt: CARD_ROW }, align: .Center, style: if r.block { block } else { ui.StyleId.none() }, pad: ui.Insets { left: if r.block { SPACE_10 } else { 0.0 } } }) { mut v =>
         for k in 0..r.spans.len() {
             let x = r.spans[k]
-            if x.ink == Ink.Code && !r.block { chip(mut v, "$k", x.t, 18.0, 4.0, mono, tint) } else {
+            if x.ink == Ink.Code && !r.block { chip(mut v, "$k", x.t, INLINE_CODE, SPACE_4, mono, tint) } else {
                 v.text("$k", x.t, if r.block { mono } else { match x.ink { Ink.Strong => strong, Ink.Link => link, _ => plain } })
             }
         }
@@ -102,11 +102,11 @@ fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow) {
 
 fn draw_entry(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
     let t = s.theme
-    let name = v.style(words(13.0, ui.FACE_SEMIBOLD, t.text))
-    let dim = v.style(words(12.0, ui.FACE_REGULAR, t.muted))
-    let more = v.style(words(12.0, ui.FACE_MEDIUM, t.accent))
-    v.col(e.key, ui.Box { h: .Fixed { pt: entry_height(e) }, pad: ui.Insets { left: 12.0, right: 12.0 } }) { mut v =>
-        v.row("head", ui.Box { h: .Fixed { pt: CARD_HEAD }, gap: 8.0, align: .Center }) { mut v =>
+    let name = v.style(words(.BodyStrong, t.text))
+    let dim = v.style(words(.Small, t.muted))
+    let more = v.style(words(.SmallStrong, t.accent))
+    v.col(e.key, ui.Box { h: .Fixed { pt: entry_height(e) }, pad: ui.Insets { left: SPACE_12, right: SPACE_12 } }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed { pt: CARD_HEAD }, gap: SPACE_8, align: .Center }) { mut v =>
             avatar(mut v, t, e.who, e.bot)
             v.text("who", e.who, name)
             if !e.tag.is_empty() { pill(mut v, "tag", e.tag, e.ink) }
@@ -129,7 +129,7 @@ fn draw_entry(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
         }
         for k in 0..e.rows.len() { md_row(mut v, t, "r$k", e.rows[k]) }
         if e.hidden > 0 {
-            v.row("more", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center }) { mut v =>
+            v.row("more", ui.Box { h: .Fixed { pt: CARD_MORE }, align: .Center }) { mut v =>
                 v.on_click(Msg.Expand { line: line })
                 v.text("m", if e.rows.is_empty() { "Show resolved" } else { "Show ${e.hidden} more lines" }, more)
             }
@@ -145,18 +145,18 @@ fn spot_label(p: Place) -> str {
 
 fn draw_thread(s: State, mut v: ui.View<Msg>, line: u64) {
     let t = s.theme
-    let card = v.style(ui.Style.plain().with_bg(rgb(t.canvas)).with_border(1.0, rgb(t.border)).with_radius(6.0))
-    let rule = v.style(ui.Style.plain().with_bg(rgb(t.border)))
-    let back = v.style(ui.Style.plain().with_bg(rgb(t.inset)))
-    let reply = v.style(ui.Style { hover_bg: .Some(rgb(t.subtle)), ..ui.Style.plain().with_bg(rgb(t.canvas)).with_border(1.0, rgb(t.border)).with_radius(6.0) })
-    let said = v.style(words(12.5, ui.FACE_REGULAR, t.muted))
-    v.col("t$line", ui.Box { h: .Fixed { pt: thread_height(s, line) }, style: back, pad: ui.Insets { left: 12.0, right: 12.0, top: GAP, bottom: GAP } }) { mut v =>
+    let card = v.style(fill(t.canvas).with_border(EDGE, rgb(t.border)).with_radius(RADIUS))
+    let rule = v.style(fill(t.border))
+    let back = v.style(fill(t.sunken))
+    let reply = v.style(ui.Style { hover_bg: .Some(rgb(t.surface)), ..fill(t.canvas).with_border(EDGE, rgb(t.border)).with_radius(RADIUS) })
+    let said = v.style(words(.Body, t.muted))
+    v.col("t$line", ui.Box { h: .Fixed { pt: thread_height(s, line) }, style: back, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: GAP, bottom: GAP } }) { mut v =>
         v.col("card", ui.Box { w: .Fixed { pt: card_width(s.width) }, h: .Fill, style: card }) { mut v =>
             for e in entries(s, line) { draw_entry(s, mut v, e, line) }
             if composing(s, line) { draw_write(s, mut v) } else {
-                v.row("rule", ui.Box { h: .Fixed { pt: 1.0 }, style: rule }) { _v => }
-                v.row("foot", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 12.0, right: 12.0 } }) { mut v =>
-                    v.row("reply", ui.Box { h: .Fixed { pt: 30.0 }, align: .Center, style: reply, pad: ui.Insets { left: 10.0 } }) { mut v =>
+                v.row("rule", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
+                v.row("foot", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: SPACE_12, right: SPACE_12 } }) { mut v =>
+                    v.row("reply", ui.Box { h: .Fixed { pt: REPLY }, align: .Center, style: reply, pad: ui.Insets { left: SPACE_10 } }) { mut v =>
                         v.on_click(Msg.Reply { line: line })
                         v.text("r", "Write a comment or ask the agent", said)
                     }

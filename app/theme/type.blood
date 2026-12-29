@@ -1,0 +1,24 @@
+namespace breview
+
+@derive(Copy, Eq) pub enum Type { PageTitle, Title, TitleQuiet, Section, Body, BodyStrong, Small, SmallStrong, Caption, CaptionStrong, Code, CodeBlock }
+
+fn font_of(kind: Type) -> ui.Font {
+    match kind {
+        Type.PageTitle => ui.Font.sized(20.0, ui.FACE_SEMIBOLD),
+        Type.Title => ui.Font.sized(16.0, ui.FACE_SEMIBOLD),
+        Type.TitleQuiet => ui.Font.sized(16.0, ui.FACE_REGULAR),
+        Type.Section => ui.Font.sized(14.0, ui.FACE_SEMIBOLD),
+        Type.Body => ui.Font.sized(13.0, ui.FACE_REGULAR),
+        Type.BodyStrong => ui.Font.sized(13.0, ui.FACE_SEMIBOLD),
+        Type.Small => ui.Font.sized(12.0, ui.FACE_REGULAR),
+        Type.SmallStrong => ui.Font.sized(12.0, ui.FACE_SEMIBOLD),
+        Type.Caption => ui.Font.sized(11.0, ui.FACE_REGULAR),
+        Type.CaptionStrong => ui.Font.sized(11.0, ui.FACE_SEMIBOLD),
+        Type.Code => ui.Font.sized(12.0, ui.FACE_MONO),
+        Type.CodeBlock => ui.Font.sized(12.0, ui.FACE_MONO),
+    }
+}
+
+fn rgb(hex: u32) -> ui.Color { ui.Color.from_rgb(hex, 1.0) }
+fn words(kind: Type, hex: u32) -> ui.Style { ui.Style { font: font_of(kind), color: .Some(rgb(hex)) } }
+fn fill(hex: u32) -> ui.Style { ui.Style.plain().with_bg(rgb(hex)) }

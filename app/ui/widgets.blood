@@ -2,30 +2,37 @@ namespace breview
 
 @derive(Copy, Eq) pub enum Which { Comment, Summary }
 @derive(Copy) pub enum Pane { Prs, Files, Diff }
-fn rgb(hex: u32) -> ui.Color { ui.Color.from_rgb(hex, 1.0) }
-fn words(size: f32, face: u8, hex: u32) -> ui.Style { ui.Style { font: ui.Font.sized(size, face), color: .Some(rgb(hex)) } }
 
 fn wheel(pane: Pane, move e: ui.InputEvent) -> ui.Reply<Msg> {
     match move e.kind { .Wheel { dy, dx, .. } => .Send(Msg.Scroll { pane: pane, dy: dy, dx: dx }), _ => .Pass }
 }
 
 fn icon(mut v: ui.View<Msg>, key: str, name: str, size: f32, hex: u32) {
-    v.system_symbol(key, name, size + 4.0, size, 1, .Color { color: rgb(hex) })
+    v.system_symbol(key, name, size + GLYPH_ROOM, size, 1, .Color { color: rgb(hex) })
+}
+
+fn button_style(t: Theme, kind: Type, ink: u32) -> ui.Style {
+    words(kind, ink).with_hover_bg(rgb(t.control_hover)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS)
 }
 
 fn button(mut v: ui.View<Msg>, t: Theme, key: str, label: str, move msg: Msg) {
-    let st = v.style(words(12.0, ui.FACE_MEDIUM, t.text).with_bg(rgb(t.button)).with_hover_bg(rgb(t.button_hover)).with_border(1.0, rgb(t.border)).with_radius(6.0).with_pad_xy(11.0, 5.0))
+    let st = v.style(button_style(t, .Body, t.text).with_bg(rgb(t.control)).with_pad_xy(SPACE_12, SPACE_6))
+    v.button_styled(key, label, st, move msg)
+}
+
+fn agent_button(mut v: ui.View<Msg>, t: Theme, key: str, label: str, move msg: Msg) {
+    let st = v.style(button_style(t, .Body, t.text).with_bg(rgb(t.agent_control)).with_pad_xy(SPACE_12, SPACE_6))
     v.button_styled(key, label, st, move msg)
 }
 
 fn primary(mut v: ui.View<Msg>, t: Theme, key: str, label: str, move msg: Msg) {
-    let st = v.style(words(12.0, ui.FACE_SEMIBOLD, 0xffffff).with_bg(rgb(t.green_button)).with_hover_bg(rgb(t.green_hover)).with_radius(6.0).with_pad_xy(12.0, 6.0))
+    let st = v.style(words(.BodyStrong, t.on_fill).with_bg(rgb(t.success_fill)).with_hover_bg(rgb(t.success_fill_hover)).with_pressed_bg(rgb(t.success_fill_pressed)).with_radius(RADIUS).with_pad_xy(SPACE_12, SPACE_6))
     v.button_styled(key, label, st, move msg)
 }
 
 fn quiet(mut v: ui.View<Msg>, t: Theme, key: str, label: str, on: bool, move msg: Msg) {
-    let base = words(11.5, if on { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }, if on { t.text } else { t.muted })
-    let st = v.style(base.with_bg(if on { rgb(t.button) } else { ui.Color.clear() }).with_hover_bg(rgb(t.button_hover)).with_radius(6.0).with_pad_xy(7.0, 3.0))
+    let base = button_style(t, if on { Type.SmallStrong } else { Type.Small }, if on { t.text } else { t.muted })
+    let st = v.style(base.with_bg(if on { rgb(t.control) } else { ui.Color.clear() }).with_hover_color(rgb(t.text)).with_pad_xy(SPACE_8, SPACE_4))
     v.button_styled(key, label, st, move msg)
 }
 
@@ -35,20 +42,17 @@ fn chip(mut v: ui.View<Msg>, key: str, text: str, h: f32, pad: f32, ink: ui.Styl
 }
 
 fn pill(mut v: ui.View<Msg>, key: str, text: str, ink: u32) {
-    let st = v.style(words(11.0, ui.FACE_MEDIUM, ink))
-    let frame = v.style(ui.Style.plain().with_border(1.0, ui.Color.from_rgb(ink, 0.5)).with_radius(8.5))
-    chip(mut v, key, text, 17.0, 7.0, st, frame)
+    let st = v.style(words(.Caption, ink))
+    let frame = v.style(ui.Style.plain().with_border(EDGE, ui.Color.from_rgb(ink, BADGE_EDGE)).with_radius(RADIUS_PILL))
+    chip(mut v, key, text, BADGE, SPACE_8, st, frame)
 }
 
 fn initial(name: str) -> str { if name.is_empty() { "?" } else { name[0..1].upper() } }
 
 fn avatar(mut v: ui.View<Msg>, t: Theme, name: str, bot: bool) {
-    let tones: Vec<u32> = [0x8957e5, 0x1f6feb, 0x238636, 0x9e6a03, 0xbf4b8a, 0x0e7490]
-    let sum: u64 = 0
-    for i in 0..name.len() { sum += name.byte(i).to_u64() }
-    let st = v.style(ui.Style.plain().with_bg(rgb(if bot { t.button } else { tones[sum % tones.len()] })).with_radius(10.0))
-    let ink = v.style(words(10.5, ui.FACE_SEMIBOLD, 0xffffff))
-    v.row("avatar", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
-        if bot { icon(mut v, "bot", "sparkles", 11.0, t.accent) } else { v.text("i", initial(name), ink) }
+    let st = v.style(fill(if bot { t.agent_soft } else { t.control }).with_radius(AVATAR / 2.0))
+    let ink = v.style(words(.CaptionStrong, t.text))
+    v.row("avatar", ui.Box { w: .Fixed { pt: AVATAR }, h: .Fixed { pt: AVATAR }, align: .Center, justify: .Center, style: st }) { mut v =>
+        if bot { icon(mut v, "bot", ICON_AGENT, GLYPH, t.agent) } else { v.text("i", initial(name), ink) }
     }
 }

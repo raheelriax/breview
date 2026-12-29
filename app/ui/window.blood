@@ -2,37 +2,37 @@ namespace breview
 
 fn draw(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
-    let side = v.style(ui.Style.plain().with_bg(rgb(t.inset)))
-    let main = v.style(ui.Style.plain().with_bg(rgb(t.canvas)))
-    let rule = v.style(ui.Style.plain().with_bg(rgb(t.border)))
-    let dim = v.style(words(11.5, ui.FACE_REGULAR, t.muted))
+    let side = v.style(fill(t.sunken))
+    let main = v.style(fill(t.canvas))
+    let rule = v.style(fill(t.border))
+    let dim = v.style(words(.Caption, t.muted))
     v.row("root", ui.Box { h: .Fill, style: main }) { mut v =>
         tab_keys(s, mut v)
-        v.col("side", ui.Box { w: .Fixed { pt: side_width(s.width) - 1.0 }, h: .Fill, style: side }) { mut v =>
-            v.col("top", ui.Box { h: .Fixed { pt: TOP }, gap: 3.0, justify: .End, pad: ui.Insets { left: 10.0, right: 8.0, bottom: 7.0 } }) { mut v =>
-                v.row("s", ui.Box { gap: 6.0, align: .Center, justify: .End }) { mut v =>
+        v.col("side", ui.Box { w: .Fixed { pt: side_width(s.width) - EDGE }, h: .Fill, style: side }) { mut v =>
+            v.col("top", ui.Box { h: .Fixed { pt: TOP }, gap: SPACE_4, justify: .End, pad: ui.Insets { left: SPACE_10, right: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+                v.row("s", ui.Box { gap: SPACE_6, align: .Center, justify: .End }) { mut v =>
                     v.text("status", s.list_status, dim)
                     quiet(mut v, t, "refresh", "Refresh", false, Msg.Refresh)
                     quiet(mut v, t, "settings", "Settings", s.settings, Msg.Settings)
                 }
                 group_rows(mut v, s)
             }
-            v.col("body", ui.Box { h: .Fill, pad: ui.Insets { left: 6.0, right: 6.0 } }) { mut v => draw_prs(s, mut v) }
+            v.col("body", ui.Box { h: .Fill, pad: ui.Insets { left: SPACE_6, right: SPACE_6 } }) { mut v => draw_prs(s, mut v) }
             v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Prs, move e) }
         }
-        v.col("rule", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fill, style: rule }) { _v => }
+        v.col("rule", ui.Box { w: .Fixed { pt: EDGE }, h: .Fill, style: rule }) { _v => }
         v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             if s.guiding { draw_guide(s, mut v); return }
             if s.settings { draw_settings(s, mut v); return }
             draw_tabs(s, mut v)
             draw_header(s, mut v)
             v.row("split", ui.Box { h: .Fill }) { mut v =>
-                v.col("files", ui.Box { w: .Fixed { pt: files_width(s.width) }, h: .Fill, pad: ui.Insets { left: 8.0, right: 8.0 } }) { mut v => draw_files(s, mut v) }
+                v.col("files", ui.Box { w: .Fixed { pt: files_width(s.width) }, h: .Fill, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v => draw_files(s, mut v) }
                 v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Files, move e) }
                 v.stack("diff", ui.Box { w: .Fill, h: .Fill }) { mut v =>
                     draw_diff(s, mut v)
                     if s.panel {
-                        v.row("over", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: 14.0, top: 2.0 } }) { mut v => draw_panel(s, mut v) }
+                        v.row("over", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: SPACE_14, top: SPACE_2 } }) { mut v => draw_panel(s, mut v) }
                     }
                 }
                 v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Diff, move e) }

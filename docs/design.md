@@ -41,7 +41,8 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 | `app/threads` | Questions, notes, comments and the comment box |
 | `app/review` | Running agent reviews, the draft and the submit window |
 | `app/settings` | The settings screen and the setup guide |
-| `app/ui` | Theme, sizes, shared widgets and the window |
+| `app/theme` | Colours, text styles, sizes and icon names |
+| `app/ui` | Shared widgets, the header and the window |
 | `service/api` | The HTTP server, and one file per group of requests |
 | `service/agents` | Running each agent, what it may read, prompts, checkouts and reviews |
 | `service/github` | `gh` and git, parsing patches, building a review |
@@ -52,6 +53,21 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 - App tests are next to the code as `*_tests.blood`. Service tests are in `service/tests`, one file per area.
 - Folders in `app` share one namespace, which is how Blood's own apps are laid out.
 - In the service, `api` uses the other packages and none of them use `api`.
+
+## Themes
+
+Views never contain a colour, size, font or icon name. They use the names in `app/theme`:
+
+| File | What it holds |
+|---|---|
+| `theme.blood` | The list of colours, named by what they are used for |
+| `dark.blood`, `light.blood` | One theme each |
+| `themes.blood` | The themes to choose from in Settings |
+| `type.blood`, `sizes.blood`, `icons.blood` | Text styles, spacing and sizes, and icon names, shared by all themes |
+
+To add a theme, copy `dark.blood`, rename its function, change the colours and add one line to `themes.blood`. It then appears
+under Settings, Appearance. A missing colour does not compile. `python -m tests design` fails when a view has a value of its
+own, or when text in any theme has a contrast below 4.5:1.
 
 ## Approaches considered
 

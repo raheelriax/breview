@@ -42,6 +42,7 @@ review. All reviews together run at most six agents at a time. Tabs are not reop
 Everything is optional. "Settings" at the top left has a page for all repositories and one for each repository, whose own values
 win. "Use default" removes a repository's own value. The file is `~/.config/breview/config.json`.
 
+- Appearance: dark or light theme.
 - Notes: save them or not, show them in the diff, include ones from other pull requests, share them with your team.
 - Agent: what happens after a review, skills to follow, model, reuse saved answers, index the code.
 - Reviewing: ask before posting, fold viewed files, ticket pattern.

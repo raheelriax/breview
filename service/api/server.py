@@ -49,5 +49,5 @@ def main():
     store.forget_unsaved()
     server.service = Service(store, settings.CACHE, settings.CONFIG, *sys.argv[2:4])
     with os.fdopen(os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
-        out.write(f"{server.server_port}\n{server.token}\n")
+        out.write(f"{server.server_port}\n{server.token}\n{settings.read(settings.CONFIG).get('defaults', {}).get('theme', settings.BY_KEY['theme']['default'])}\n")
     server.serve_forever()

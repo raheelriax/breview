@@ -68,9 +68,9 @@ test "reviews of two pull requests run side by side" {
     review_event(mut s, 0, "{\"type\": \"status\", \"text\": \"Reviewing 2 files\"}")?
     assert header_status(s) == "Review stopped"
     end_review(mut s, 0)
-    assert tab_state(s, s.marks[0]).0 == "checkmark.circle"
+    assert tab_state(s, s.marks[0]).0 == ICON_DONE
     press(mut s, Msg.OpenTab { at: 0 })
-    assert header_status(s) == "Reviewing 2 files" && tab_state(s, s.marks[0]).0 == "arrow.triangle.pull"
+    assert header_status(s) == "Reviewing 2 files" && tab_state(s, s.marks[0]).0 == ICON_PR_OPEN
 }
 
 test "tabs open by click and by keyboard, and the cross closes one" {

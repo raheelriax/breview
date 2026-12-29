@@ -8,11 +8,11 @@ fn field_id(line: u64) -> ui.Id {
 
 fn draw_box(s: State, mut v: ui.View<Msg>, c: Composer, which: Which, hint: str) {
     let t = s.theme
-    let ink = v.style(words(13.0, ui.FACE_REGULAR, t.text))
-    let bare = v.style(words(13.0, ui.FACE_REGULAR, if value_of(c).is_empty() { t.muted } else { t.text }).with_bg(ui.Color.clear()).with_pad_xy(0.0, 1.0))
-    let frame = v.style(ui.Style.plain().with_bg(rgb(t.canvas)).with_border(1.5, rgb(t.accent_bg)).with_radius(6.0))
+    let ink = v.style(words(.Body, t.text))
+    let bare = v.style(words(.Body, if value_of(c).is_empty() { t.muted } else { t.text }).with_bg(ui.Color.clear()).with_pad_xy(0.0, SPACE_2))
+    let frame = v.style(fill(t.canvas).with_border(EDGE, rgb(t.accent_fill)).with_radius(RADIUS))
     let sends = which == Which.Comment
-    v.col("area", ui.Box { h: .Fixed { pt: box_height(c) }, style: frame, pad: ui.Insets { left: 11.0, right: 11.0, top: 9.0, bottom: 9.0 } }) { mut v =>
+    v.col("area", ui.Box { h: .Fixed { pt: box_height(c) }, style: frame, pad: ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
         for k in 0..c.before.len() { v.text_box("b$k", c.before[k].t, .Fill, .Fixed { pt: CARD_ROW }, ink) }
         v.text_field("field", if c.before.is_empty() && c.after.is_empty() { hint } else { " " }, c.line, ui.FieldSpec { style: bare, h: .Fixed { pt: CARD_ROW } }) { move change => Msg.Edit { which: which, change: move change } }
         if sends && s.tab == Tab.Ask && s.editing.is_empty() { v.on_key(.Enter, ui.Mods {}, Msg.Send) } else { v.on_key(.Enter, ui.Mods {}, Msg.Key { which: which, key: .Break }) }
@@ -28,12 +28,12 @@ fn draw_box(s: State, mut v: ui.View<Msg>, c: Composer, which: Which, hint: str)
 }
 
 fn box_tab(mut v: ui.View<Msg>, t: Theme, key: str, label: str, on: bool, to: Tab) {
-    let st = v.style(words(12.5, if on { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }, if on { t.text } else { t.muted }))
-    let bar = v.style(ui.Style.plain().with_bg(rgb(if on { t.tab } else { t.subtle })))
-    v.col(key, ui.Box { w: .Hug, h: .Fill, justify: .End, gap: 8.0 }) { mut v =>
+    let st = v.style(words(if on { Type.BodyStrong } else { Type.Body }, if on { t.text } else { t.muted }))
+    let bar = v.style(ui.Style.plain().with_bg(rgb(if on { t.accent } else { t.surface })))
+    v.col(key, ui.Box { w: .Hug, h: .Fill, justify: .End, gap: SPACE_8 }) { mut v =>
         v.on_click(Msg.TabTo { to: to })
         v.text("l", label, st)
-        v.row("bar", ui.Box { h: .Fixed { pt: 2.0 }, style: bar }) { _v => }
+        v.row("bar", ui.Box { h: .Fixed { pt: SPACE_2 }, style: bar }) { _v => }
     }
 }
 
@@ -45,22 +45,22 @@ fn send_label(s: State, asking: bool) -> str {
 
 fn draw_write(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
-    let tabs = v.style(ui.Style.plain().with_bg(rgb(t.subtle)))
-    let dim = v.style(words(11.5, ui.FACE_REGULAR, t.muted))
+    let tabs = v.style(fill(t.surface))
+    let dim = v.style(words(.Caption, t.muted))
     let editing = !s.editing.is_empty()
     let asking = s.tab == Tab.Ask && !editing
     let hint = if !s.notice.is_empty() { s.notice.clone() } else if asking { "Enter to ask" } else { "⌘ Enter to add" }
     v.col("write", ui.Box { h: .Fixed { pt: write_height(s) } }) { mut v =>
-        v.row("tabs", ui.Box { h: .Fixed { pt: BOX_TABS }, gap: 18.0, align: .Center, style: tabs, pad: ui.Insets { left: 14.0, right: 12.0 } }) { mut v =>
+        v.row("tabs", ui.Box { h: .Fixed { pt: BOX_TABS }, gap: SPACE_16, align: .Center, style: tabs, pad: ui.Insets { left: SPACE_14, right: SPACE_12 } }) { mut v =>
             box_tab(mut v, t, "w", if editing { "Edit" } else { "Write" }, !asking, .Write)
             if !editing { box_tab(mut v, t, "a", "Ask agent", asking, .Ask) }
             v.row("gap", ui.Box { w: .Fill }) { _v => }
             if s.picked is .Some(held) { v.text("p", spot_label(place_of(s, held.0, held.1)), dim) }
         }
-        v.row("mid", ui.Box { h: .Fixed { pt: box_height(s.box) + 8.0 }, pad: ui.Insets { left: 12.0, right: 12.0, top: 8.0 } }) { mut v =>
+        v.row("mid", ui.Box { h: .Fixed { pt: box_height(s.box) + SPACE_8 }, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_8 } }) { mut v =>
             draw_box(s, mut v, s.box, .Comment, if asking { "Ask what this code does, or follow up" } else { "Leave a comment" })
         }
-        v.row("foot", ui.Box { h: .Fixed { pt: BOX_FOOT + 8.0 }, gap: 8.0, align: .Center, pad: ui.Insets { left: 12.0, right: 12.0 } }) { mut v =>
+        v.row("foot", ui.Box { h: .Fixed { pt: BOX_FOOT + SPACE_8 }, gap: SPACE_8, align: .Center, pad: ui.Insets { left: SPACE_12, right: SPACE_12 } }) { mut v =>
             v.text_box("hint", hint, .Fill, .Fixed { pt: LINE }, dim)
             button(mut v, t, "cancel", "Cancel", Msg.Close)
             primary(mut v, t, "send", send_label(s, asking), Msg.Send)

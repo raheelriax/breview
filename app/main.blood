@@ -6,6 +6,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         let auth = std.sys.Fs.read_text(std.os.args()[0])?.lines()
         let port = std.num.parse_u64(auth[0])?.to_u16()
         let s = new_state()
+        if auth.len() > 2 { s.theme = theme_named(auth[2]) }
         guide(mut s, "start", "", 0)
         if std.os.args().len() > 1 { s.start = std.os.args()[1].clone() }
         let list_conn: Option<std.os.Fd> = .None
@@ -21,7 +22,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         let r = ui.app.Runner.open<Win, Msg>()
         defer r.close()
         while r.next(mut s, { _s, mut sh =>
-            sh.window(Win.Main, "breview", 1560.0, 960.0)
+            sh.window(Win.Main, "breview", WINDOW_WIDTH, WINDOW_HEIGHT)
             sh.on_change { info => Msg.Resized { w: info.w, h: info.h } }
         }, { _w, st, mut v => draw(st, mut v) }, update) {
             if s.want_list {

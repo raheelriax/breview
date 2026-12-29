@@ -1,0 +1,109 @@
+namespace breview
+
+const SPACE_2: f32 = 2.0
+const SPACE_4: f32 = 4.0
+const SPACE_6: f32 = 6.0
+const SPACE_8: f32 = 8.0
+const SPACE_10: f32 = 10.0
+const SPACE_12: f32 = 12.0
+const SPACE_14: f32 = 14.0
+const SPACE_16: f32 = 16.0
+const SPACE_24: f32 = 24.0
+const SPACE_32: f32 = 32.0
+
+const RADIUS_SMALL: f32 = 4.0
+const RADIUS: f32 = 6.0
+const RADIUS_CARD: f32 = 8.0
+const RADIUS_PILL: f32 = 9.0
+const RADIUS_PANEL: f32 = 12.0
+const EDGE: f32 = 1.0
+
+const GLYPH_TINY: f32 = 9.0
+const GLYPH_BADGE: f32 = 10.0
+const GLYPH: f32 = 12.0
+const GLYPH_FILE: f32 = 13.0
+const GLYPH_LARGE: f32 = 14.0
+const GLYPH_STEP: f32 = 18.0
+const GLYPH_ROOM: f32 = 4.0
+
+const LINE: f32 = 16.0
+const LINE_BODY: f32 = 18.0
+const LINE_TITLE: f32 = 22.0
+const CONTROL: f32 = 28.0
+const CONTROL_SMALL: f32 = 24.0
+const SEGMENT: f32 = 22.0
+
+const TOP: f32 = 88.0
+const TABS: f32 = 36.0
+const TAB: f32 = 28.0
+const TAB_MIN: f32 = 44.0
+const TAB_WIDTH: f32 = 210.0
+const TAB_CLOSE: f32 = 20.0
+const HEADER: f32 = 146.0
+const TITLE_CELL: f32 = 9.5
+const TITLE_ROOM: f32 = 110.0
+const STATE_PILL: f32 = 18.0
+const GROUP_LABEL: f32 = 40.0
+const GROUP_FIELD: f32 = 120.0
+
+const PR_ROW: f32 = 46.0
+const HEAD_ROW: f32 = 30.0
+const FILE_ROW: f32 = 26.0
+const FILE_BAR: f32 = 36.0
+const FILE_GAP: f32 = 8.0
+const FILE_HEAD: f32 = FILE_BAR + FILE_GAP
+const HUNK_ROW: f32 = 22.0
+const DIFF_ROW: f32 = 20.0
+const NUMBER: f32 = 44.0
+const RANGE_BAR: f32 = 4.0
+const SIGN: f32 = 20.0
+const GUTTER: f32 = NUMBER * 2.0 + RANGE_BAR + SIGN
+const CELL: f32 = 7.42
+const TEXT_CELL: f32 = 6.9
+const WHEEL_CELL: f64 = 7.0
+const SHIFT_MAX: f64 = 400.0
+const TREE_INDENT: f32 = 12.0
+const ADD_MARK: f32 = 18.0
+
+const CARD_HEAD: f32 = 36.0
+const CARD_ROW: f32 = 20.0
+const CARD_FOOT: f32 = 48.0
+const CARD_MORE: f32 = 24.0
+const REPLY: f32 = 30.0
+const AVATAR: f32 = 22.0
+const INLINE_CODE: f32 = 18.0
+const BADGE: f32 = 18.0
+const BADGE_EDGE: f32 = 0.5
+const BOX_TABS: f32 = 38.0
+const BOX_FOOT: f32 = 46.0
+const GAP: f32 = 8.0
+
+const PANEL_WIDTH: f32 = 540.0
+const PANEL_BASE: f32 = 310.0
+const PANEL_DRAFT: f32 = 70.0
+const PANEL_FOOT: f32 = 32.0
+const PAGE_HEAD: f32 = 44.0
+const SIDEBAR: f32 = 220.0
+const SIDEBAR_ROW: f32 = 30.0
+const FIELD: f32 = 300.0
+const SWITCH_WIDTH: f32 = 32.0
+const SWITCH: f32 = 18.0
+const KNOB: f32 = 14.0
+const STEP_MARK: f32 = 24.0
+
+const WINDOW_WIDTH: f32 = 1560.0
+const WINDOW_HEIGHT: f32 = 960.0
+const LIST_MIN: f32 = 100.0
+const LIST_START: f32 = 800.0
+const WHEEL_ROWS: f32 = 10.0
+
+const PREVIEW: u64 = 6
+const MAX_ROWS: u64 = 400000
+pub const BOX_COLUMNS: u64 = 92
+
+fn side_width(w: f32) -> f32 { std.num.clamp(w * 0.2, 270.0, 330.0) }
+fn files_width(w: f32) -> f32 { std.num.clamp(w * 0.18, 210.0, 300.0) }
+fn diff_width(w: f32) -> f32 { w - side_width(w) - files_width(w) }
+fn columns(w: f32) -> u64 { std.num.max((diff_width(w) - GUTTER - SPACE_14) / CELL, 1.0).to_u64() }
+fn card_width(w: f32) -> f32 { std.num.clamp(diff_width(w) - SPACE_12 * 2.0, 260.0, 820.0) }
+fn card_columns(w: f32) -> u64 { ((card_width(w) - SPACE_12 * 2.0 - SPACE_10) / TEXT_CELL).to_u64() }

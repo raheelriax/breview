@@ -64,7 +64,7 @@ fn weave(mut s: State) {
     }
     let view = s.diff_list.view
     let count = slots.len()
-    let list = ui.VList.from(MAX_ROWS, 0, heights, Vec.filled<bool>(count, false), 800.0, DIFF_ROW * 10.0)
+    let list = ui.VList.from(MAX_ROWS, 0, heights, Vec.filled<bool>(count, false), LIST_START, DIFF_ROW * WHEEL_ROWS)
     list.view = view
     s.slots = move slots
     s.slot_of = move slot_of

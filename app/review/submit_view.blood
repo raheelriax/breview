@@ -3,30 +3,30 @@ namespace breview
 fn choice(mut v: ui.View<Msg>, s: State, key: str, label: str, about: str) {
     let t = s.theme
     let on = s.verdict == key
-    let name = v.style(words(13.0, ui.FACE_SEMIBOLD, t.text))
-    let dim = v.style(words(12.0, ui.FACE_REGULAR, t.muted))
-    v.row(key, ui.Box { gap: 8.0, pad: ui.Insets { top: 5.0, bottom: 5.0 } }) { mut v =>
+    let name = v.style(words(.BodyStrong, t.text))
+    let dim = v.style(words(.Small, t.muted))
+    v.row(key, ui.Box { gap: SPACE_8, pad: ui.Insets { top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
         v.on_click(Msg.Verdict { to: key.clone() })
-        icon(mut v, "i", if on { "largecircle.fill.circle" } else { "circle" }, 13.0, if on { t.accent } else { t.muted })
-        v.col("b", ui.Box { gap: 2.0 }) { mut v => v.text("n", label, name); v.text("d", about, dim) }
+        icon(mut v, "i", if on { ICON_RADIO_ON } else { ICON_RADIO_OFF }, GLYPH_LARGE, if on { t.accent } else { t.muted })
+        v.col("b", ui.Box { gap: SPACE_2 }) { mut v => v.text("n", label, name); v.text("d", about, dim) }
     }
 }
 
 // GitHub's "Finish your review" window, with the pending comments listed for a last look.
 fn draw_panel(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
-    let card = v.style(ui.Style.plain().with_bg(rgb(t.subtle)).with_border(1.0, rgb(t.border)).with_radius(12.0))
-    let title = v.style(words(14.0, ui.FACE_SEMIBOLD, t.text))
-    let dim = v.style(words(12.0, ui.FACE_REGULAR, t.muted))
-    let warn = v.style(words(12.0, ui.FACE_REGULAR, t.yellow))
-    let path = v.style(words(12.0, ui.FACE_MONO, t.accent))
-    let body = v.style(words(12.5, ui.FACE_REGULAR, t.text))
+    let card = v.style(fill(t.surface).with_border(EDGE, rgb(t.border)).with_radius(RADIUS_PANEL))
+    let title = v.style(words(.Title, t.text))
+    let dim = v.style(words(.Small, t.muted))
+    let warn = v.style(words(.Small, t.pending))
+    let path = v.style(words(.Code, t.accent))
+    let body = v.style(words(.Body, t.text))
     let count = draft_ids(s).len()
-    let wide = std.num.min(diff_width(s.width) - 20.0, 540.0)
-    let tall = std.num.min(s.height - HEADER - 20.0, 310.0 + box_height(s.summary) + std.num.min(count, 3).to_f32() * 70.0)
-    v.col("panel", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: tall }, gap: 8.0, style: card, pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 12.0 } }) { mut v =>
+    let wide = std.num.min(diff_width(s.width) - SPACE_10 * 2.0, PANEL_WIDTH)
+    let tall = std.num.min(s.height - HEADER - SPACE_10 * 2.0, PANEL_BASE + box_height(s.summary) + std.num.min(count, 3).to_f32() * PANEL_DRAFT)
+    v.col("panel", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: tall }, gap: SPACE_8, style: card, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_12, bottom: SPACE_12 } }) { mut v =>
         v.row("head", ui.Box { align: .Center }) { mut v =>
-            v.text_box("t", "Finish your review", .Fill, .Fixed { pt: 20.0 }, title)
+            v.text_box("t", "Finish your review", .Fill, .Fixed { pt: LINE_TITLE }, title)
             quiet(mut v, t, "x", "✕", false, Msg.TogglePanel)
         }
         draw_box(s, mut v, s.summary, .Summary, "Leave a comment")
@@ -38,9 +38,9 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
             for i in 0..s.answers.len() {
                 let a = s.answers[i]
                 if a.kind != "draft" { continue }
-                v.col(a.id, ui.Box { gap: 3.0, pad: ui.Insets { bottom: 10.0 } }) { mut v =>
-                    v.row("q", ui.Box { gap: 4.0, align: .Center }) { mut v =>
-                        v.row("go", ui.Box { h: .Fixed { pt: 20.0 }, align: .Center }) { mut v =>
+                v.col(a.id, ui.Box { gap: SPACE_4, pad: ui.Insets { bottom: SPACE_10 } }) { mut v =>
+                    v.row("q", ui.Box { gap: SPACE_4, align: .Center }) { mut v =>
+                        v.row("go", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, align: .Center }) { mut v =>
                             v.on_click(Msg.OpenNote { answer: i })
                             v.text_box("at", place_label(Place { path: file_name(a.path), side: a.side.clone(), first: a.first, last: a.last }), .Fill, .Fixed { pt: LINE }, path)
                         }
@@ -51,7 +51,7 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
                 }
             }
         }
-        v.row("foot", ui.Box { h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center }) { mut v =>
+        v.row("foot", ui.Box { h: .Fixed { pt: PANEL_FOOT }, gap: SPACE_8, align: .Center }) { mut v =>
             v.text_box("notice", s.notice, .Fill, .Fixed { pt: LINE }, warn)
             button(mut v, t, "cancel", "Cancel", Msg.TogglePanel)
             primary(mut v, t, "submit", if s.sending { "Posting…" } else if s.confirm { "Post to GitHub now?" } else { "Submit review" }, Msg.Submit)

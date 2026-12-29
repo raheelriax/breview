@@ -1,15 +1,13 @@
 namespace breview
 
-const TAB_WIDTH: f32 = 210.0
-
 fn tab_state(s: State, m: Mark) -> (str, u32) {
     let t = s.theme
     if job_of(s, m.repo, m.number) is .Some(j) {
-        if s.jobs[j].running { return ("sparkles", t.accent) }
-        if s.jobs[j].failed { return ("exclamationmark.triangle", t.red) }
-        if !s.jobs[j].seen { return ("checkmark.circle", t.green) }
+        if s.jobs[j].running { return (ICON_AGENT, t.agent) }
+        if s.jobs[j].failed { return (ICON_WARNING, t.danger) }
+        if !s.jobs[j].seen { return (ICON_DONE, t.agent) }
     }
-    ("arrow.triangle.pull", t.muted)
+    (ICON_PR_OPEN, t.muted)
 }
 
 fn tab_id(i: u64) -> ui.Id { ui.key("root").child("main").child("tabs").child("tab$i") }
@@ -24,25 +22,25 @@ fn tab_keys(s: State, mut v: ui.View<Msg>) {
 
 fn draw_tabs(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
-    let bar = v.style(ui.Style.plain().with_bg(rgb(t.inset)))
-    let on = v.style(ui.Style.plain().with_bg(rgb(t.canvas)).with_border(1.0, rgb(t.border)).with_radius(6.0))
-    let off = v.style(ui.Style { radius: 6.0, hover_bg: .Some(rgb(t.subtle)) })
-    let bright = v.style(words(12.0, ui.FACE_MEDIUM, t.text))
-    let dim = v.style(words(12.0, ui.FACE_REGULAR, t.muted))
+    let bar = v.style(fill(t.sunken))
+    let on = v.style(fill(t.canvas).with_border(EDGE, rgb(t.border)).with_radius(RADIUS))
+    let off = v.style(ui.Style { radius: RADIUS, hover_bg: .Some(rgb(t.hover)) })
+    let bright = v.style(words(.SmallStrong, t.text))
+    let dim = v.style(words(.Small, t.muted))
     let count = std.num.max(s.marks.len(), 1).to_f32()
-    let room = std.num.clamp((s.width - side_width(s.width) - 12.0) / count - 4.0, 44.0, TAB_WIDTH)
-    v.row("tabs", ui.Box { w: .Fill, h: .Fixed { pt: TABS }, gap: 4.0, align: .Center, style: bar, pad: ui.Insets { left: 6.0, right: 6.0 } }) { mut v =>
+    let room = std.num.clamp((s.width - side_width(s.width) - SPACE_12) / count - SPACE_4, TAB_MIN, TAB_WIDTH)
+    v.row("tabs", ui.Box { w: .Fill, h: .Fixed { pt: TABS }, gap: SPACE_4, align: .Center, style: bar, pad: ui.Insets { left: SPACE_6, right: SPACE_6 } }) { mut v =>
         for i in 0..s.marks.len() {
             let m = s.marks[i]
             let here = is_open(s, m)
             let (shape, ink) = tab_state(s, m)
-            v.row("tab$i", ui.Box { w: .Fixed { pt: room }, h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center, style: if here { on } else { off }, pad: ui.Insets { left: 9.0, right: 4.0 } }) { mut v =>
+            v.row("tab$i", ui.Box { w: .Fixed { pt: room }, h: .Fixed { pt: TAB }, gap: SPACE_6, align: .Center, style: if here { on } else { off }, pad: ui.Insets { left: SPACE_8, right: SPACE_4 } }) { mut v =>
                 v.on_click(Msg.OpenTab { at: i })
-                icon(mut v, "i", shape, 12.0, ink)
+                icon(mut v, "i", shape, GLYPH, ink)
                 v.text_box("t", "#${m.number} ${m.title}", .Fill, .Fixed { pt: LINE }, if here { bright } else { dim })
-                v.row("x", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center, style: off }) { mut v =>
+                v.row("x", ui.Box { w: .Fixed { pt: TAB_CLOSE }, h: .Fixed { pt: TAB_CLOSE }, align: .Center, justify: .Center, style: off }) { mut v =>
                     v.on_click(Msg.CloseTab { at: i })
-                    icon(mut v, "i", "xmark", 9.0, t.muted)
+                    icon(mut v, "i", ICON_CLOSE, GLYPH_TINY, t.muted)
                 }
             }
         }
