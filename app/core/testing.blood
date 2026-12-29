@@ -73,6 +73,7 @@ pub struct Typed { t: str, soft: bool }
 priv fn read(rows: Vec<MdRow>) -> str {
     let out = ""
     for r in rows {
+        if r.spans.is_empty() { continue }
         if r.block { out.push("|") }
         for s in r.spans { out.push(match s.ink { Ink.Plain => s.t.clone(), Ink.Italic => "/${s.t}/", Ink.Struck => "~${s.t}~", Ink.Strong => "<${s.t}>", Ink.Code => "{${s.t}}", Ink.Link => "(${s.t})" }) }
         out.push("/")

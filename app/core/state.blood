@@ -60,7 +60,7 @@ pub struct State {
     mode: str = ""
     head: str = ""
     panel: bool = false
-    summary: Composer = Composer {}
+    summary: Composer = Composer { room: PANEL_TEXT }
     saved_summary: str = ""
     verdict: str = "comment"
     editing: str = ""
@@ -93,6 +93,7 @@ pub struct State {
     dropping: str = ""
     hide_list: bool = false
     hide_tree: bool = false
+    zoom: u64 = 100
     shut: Vec<str> = ["Archived"]
 }
 

@@ -122,9 +122,9 @@ fn idle_button(mut v: ui.View<Msg>, t: Theme, key: str, label: str, wide: ui.Siz
     v.row(key, ui.Box { w: wide, h: .Fixed { pt: CONTROL }, align: .Center, justify: .Center, style: st, pad: ui.Insets { left: SPACE_12, right: SPACE_12 } }) { mut v => v.text("l", label, ink) }
 }
 
-fn wrapped(text: str, most: u64) -> u64 {
+fn wrapped(text: str, room: f32) -> u64 {
     let n: u64 = 0
-    for l in text.lines() { n += std.num.max((cell_count(l) + most - 1) / most, 1) }
+    for l in text.lines() { n += wrap_plain(l, room).len() }
     std.num.max(n, 1)
 }
 
@@ -133,5 +133,12 @@ fn initials(name: str) -> str { if name.is_empty() { "?" } else { name[0..std.nu
 fn avatar(mut v: ui.View<Msg>, t: Theme, name: str) {
     let st = v.style(fill(t.control).with_radius(AVATAR / 2.0))
     let ink = v.style(words(.CaptionStrong, t.text))
-    v.row("avatar", ui.Box { w: .Fixed { pt: AVATAR }, h: .Fixed { pt: AVATAR }, align: .Center, justify: .Center, style: st }) { mut v => v.text("i", initials(name), ink) }
+    v.row("avatar", ui.Box { w: .Fixed { pt: AVATAR }, h: .Fixed { pt: AVATAR }, align: .Center, justify: .Center, style: st }) { mut v =>
+        if name == "You" { icon(mut v, "i", ICON_PERSON, GLYPH, t.text) } else { v.text("i", initials(name), ink) }
+    }
+}
+
+fn agent_avatar(mut v: ui.View<Msg>, s: State, busy: bool) {
+    let st = v.style(fill(s.theme.agent_control).with_radius(RADIUS))
+    v.row("avatar", ui.Box { w: .Fixed { pt: AVATAR }, h: .Fixed { pt: AVATAR }, align: .Center, justify: .Center, style: st }) { mut v => agent_icon(mut v, s, "i", ICON_AGENT, GLYPH_LARGE, s.theme.agent, busy) }
 }

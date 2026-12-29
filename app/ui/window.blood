@@ -66,6 +66,10 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     v.stack("root", ui.Box { w: .Fill, h: .Fill, style: back }) { mut v =>
         v.row("frame", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             tab_keys(s, mut v)
+            v.key(.Char { ch: '=' }, ui.Mods { cmd: true }, Msg.Zoom { to: s.zoom + ZOOM_STEP })
+            v.key(.Char { ch: '+' }, ui.Mods { cmd: true, shift: true }, Msg.Zoom { to: s.zoom + ZOOM_STEP })
+            v.key(.Char { ch: '-' }, ui.Mods { cmd: true }, Msg.Zoom { to: s.zoom - ZOOM_STEP })
+            v.key(.Char { ch: '0' }, ui.Mods { cmd: true }, Msg.Zoom { to: 100 })
             if s.guiding || s.settings {
                 v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v => if s.guiding { draw_guide(s, mut v) } else { draw_settings(s, mut v) } }
                 return

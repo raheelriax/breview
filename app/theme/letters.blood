@@ -1,0 +1,22 @@
+namespace breview
+
+// How wide each printable ASCII letter of the body font is, in hundredths of a point.
+const LETTERS: [u16; 95] = [
+    358, 397, 613, 811, 811, 1195, 917, 378, 489, 489, 606, 811, 378, 606, 378, 388, 811, 595, 777, 807, 829, 796, 820, 733, 823, 820, 378, 378, 811, 811, 811, 659,
+    1186, 868, 847, 923, 937, 767, 736, 963, 957, 340, 692, 849, 731, 1129, 957, 995, 818, 995, 842, 821, 816, 951, 868, 1250, 875, 844, 852, 489, 388, 489, 811, 751,
+    642, 710, 791, 720, 791, 735, 463, 785, 757, 314, 313, 698, 321, 1124, 751, 760, 786, 785, 488, 673, 465, 751, 697, 999, 674, 698, 693, 489, 329, 489, 811,
+]
+const LETTER_WIDE: f32 = 13.0
+const LETTER_ACCENT: f32 = 7.6
+const STRONG_WIDER: f32 = 1.07
+
+fn letter_width(b: u8) -> f32 {
+    if b >= 32 && b < 127 { return LETTERS[(b - 32).to_u64()].to_f32() / 100.0 }
+    if b >= 0xE1 { LETTER_WIDE } else if b >= 0xC0 { LETTER_ACCENT } else { 0.0 }
+}
+
+fn text_width(text: str) -> f32 {
+    let w: f32 = 0.0
+    for i in 0..text.len() { w += letter_width(text.byte(i)) }
+    w
+}

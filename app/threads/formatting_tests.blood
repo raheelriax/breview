@@ -45,8 +45,8 @@ test "Enter continues a list and ends it on an empty item" {
 }
 
 test "italic, struck, quoted and task text is styled, and names with underscores are left alone" {
-    assert read(markdown("_so_ *so* ~~no~~ snake_case_name 2 * 3 * 4", 90)) == "/so/ /so/ ~no~ snake_case_name 2 * 3 * 4/"
-    let rows = markdown("> said\n- [ ] a\n- [x] b", 90)
+    assert read(markdown("_so_ *so* ~~no~~ snake_case_name 2 * 3 * 4", 600.0)) == "/so/ /so/ ~no~ snake_case_name 2 * 3 * 4/"
+    let rows = markdown("> said\n- [ ] a\n- [x] b", 600.0)
     assert rows[0].quote && !rows[1].quote && read(rows) == "said/☐  a/☑  b/"
 }
 

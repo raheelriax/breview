@@ -20,7 +20,7 @@ fn draw_tools(mut v: ui.View<Msg>, t: Theme, which: Which) {
 
 fn draw_preview(s: State, mut v: ui.View<Msg>, c: Composer, which: Which) {
     let t = s.theme
-    let rows = markdown(value_of(c), if which == Which.Comment { card_columns(s) } else { PANEL_COLUMNS })
+    let rows = markdown(value_of(c), if which == Which.Comment { shown_text(s) } else { PANEL_TEXT })
     let dim = v.style(words(.Body, t.muted))
     let frame = v.style(fill(t.canvas).with_border(EDGE, rgb(t.border)).with_radius(RADIUS))
     v.key(.Enter, ui.Mods { cmd: true }, if which == Which.Comment { Msg.Send } else { Msg.Stay })

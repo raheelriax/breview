@@ -32,7 +32,7 @@ namespace breview
 @derive(std.Json) struct PrsEvent { r#type: str, prs: Vec<Pr> }
 @derive(std.Json) struct FilesEvent { r#type: str, files: Vec<File>, total: u64, head: str }
 @derive(std.Json) struct RowsEvent { r#type: str, rows: Vec<Row> }
-@derive(std.Json) struct PrefsEvent { r#type: str, group: str, then: str, hide_list: bool, hide_tree: bool }
+@derive(std.Json) struct PrefsEvent { r#type: str, group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64 }
 @derive(std.Json) struct TextEvent { r#type: str, text: str }
 @derive(std.Json) pub struct Choice { value: str, label: str }
 
@@ -46,4 +46,4 @@ namespace breview
 @derive(std.Json) struct GuideRequest { action: str, agent: str, step: u64 }
 @derive(std.Json) struct OpenRequest { repo: str, number: u64 }
 @derive(std.Json) struct ViewedRequest { repo: str, number: u64, path: str, digest: str, on: bool }
-@derive(std.Json) struct PrefsRequest { group: str, then: str, hide_list: bool, hide_tree: bool }
+@derive(std.Json) struct PrefsRequest { group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64 }
