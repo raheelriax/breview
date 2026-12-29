@@ -120,7 +120,7 @@ fn draw_start(s: State, mut v: ui.View<Msg>) {
     let edited = prompt_edited(s)
     let right = v.measure_text(submit_label(s), font_of(.BodyStrong)) + SPACE_12 * 2.0 + (if narrow(s) { SPACE_12 + SPACE_8 } else { SPACE_16 + SPACE_12 })
     v.row("aside", ui.Box { w: .Fill, h: .Fill, style: clear }) { mut v => v.on_click(Msg.CloseStart) }
-    v.key(.Escape, ui.Mods {}, Msg.CloseStart)
+    if !asking_now(s) { v.key(.Escape, ui.Mods {}, Msg.CloseStart) }
     if !s.prompt_on && !s.starting { v.key(.Enter, ui.Mods {}, Msg.StartReview) }
     v.row("start", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { top: POPUP_TOP, right: std.num.min(right, std.num.max(s.width - PANEL_WIDTH - SPACE_8, SPACE_8)) } }) { mut v =>
         v.col("pop", ui.Box { w: .Fixed { pt: PANEL_WIDTH }, h: .Hug, gap: SPACE_8, style: box, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_16, bottom: SPACE_16 } }) { mut v =>
@@ -176,7 +176,7 @@ fn draw_prompt_setting(s: State, mut v: ui.View<Msg>, i: u64) {
                 v.row("l", ui.Box { min_h: LINE_BODY, gap: SPACE_8, align: .Center }) { mut v =>
                     v.text("l", x.label, name)
                     if x.own && !everywhere { chip(mut v, "own", "Changed for this repository", INLINE_CODE, SPACE_6, tag, ring) }
-                    if x.own { if s.dropping == "prompt" { danger(mut v, t, "default", "Delete this repository's prompt?", Msg.Default { item: i }) } else { press_button(mut v, "default", "Use default", true, plain_look(t, t.accent), Msg.Default { item: i }) } }
+                    if x.own { press_button(mut v, "default", "Use default", true, plain_look(t, t.accent), Msg.Default { item: i }) }
                 }
                 v.text("a", about, dim)
             }

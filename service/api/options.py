@@ -1,5 +1,5 @@
 """Settings, the setup guide and the repositories shown."""
-import subprocess
+import json, subprocess
 from pathlib import Path
 
 from config import guide, settings
@@ -28,29 +28,42 @@ class Options:
             self.load()
 
     def guide(self, args, emit):
-        """The setup steps for one agent. It opens by itself until it has been closed once."""
-        action, name = args["action"], args["agent"]
-        with self.changing:
-            config = settings.read(self.config)
-            if action in ("close", "choose"):
-                if action == "close":
-                    config["guided"] = True
-                else:
-                    settings.change(config, "", "agent", name)
-                settings.save(config, self.config)
-                self.load()
-        everywhere = settings.resolve(config, {"name": "all repositories"})
+        """The setup steps for one agent, which is used once they are done. The guide opens by itself until it has been closed once."""
+        action = args["action"]
+        config = settings.read(self.config)
+        current = settings.resolve(config, {"name": "all repositories"})["agent"]
+        if action == "close":
+            self.keep_guide(guided=True)
+            return
+        name = args["agent"] or current
+        chosen = json.loads(json.dumps(config))
+        settings.change(chosen, "", "agent", name)
+        brain = settings.brain(settings.resolve(chosen, {"name": "all repositories"}))
         if action in ("copy", "open"):
-            step = guide.steps(*settings.brain(everywhere))[int(args["step"])]
+            step = guide.steps(*brain)[int(args["step"])]
             if action == "copy":
                 subprocess.run(["pbcopy"], input=step["command"].encode(), check=True, timeout=5)
             else:
                 subprocess.run(["open", step["link"]], check=True, timeout=5)
             return
-        if action == "close" or action == "start" and config.get("guided"):
+        listed = guide.listing(*brain)
+        ready = all(step["state"] != "todo" for step in listed)
+        if action == "start" and config.get("guided"):
+            emit({"type": "ready", "ready": ready})
             return
-        emit({"type": "guide", "agent": everywhere["agent"], "agents": [{"value": v, "label": label} for v, label in settings.BY_KEY["agent"]["options"]],
-              "steps": guide.listing(*settings.brain(everywhere))})
+        if ready and name != current:
+            self.keep_guide(agent=name)
+        emit({"type": "guide", "agent": name, "agents": [{"value": v, "label": label} for v, label in settings.BY_KEY["agent"]["options"]], "steps": listed})
+
+    def keep_guide(self, guided: bool = False, agent: str = ""):
+        with self.changing:
+            config = settings.read(self.config)
+            if guided:
+                config["guided"] = True
+            if agent:
+                settings.change(config, "", "agent", agent)
+            settings.save(config, self.config)
+            self.load()
 
     def settings(self, args, emit):
         """Shows the settings of one repository, or of all with an empty name, after making the change asked for."""

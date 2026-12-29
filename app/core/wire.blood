@@ -53,6 +53,7 @@ namespace breview
 @derive(std.Json) struct SettingsRequest { action: str, repo: str, key: str, value: str, open_repo: str, open_number: u64 }
 @derive(std.Json) pub struct Step { title: str, about: str, command: str, link: str, state: str }
 @derive(std.Json) struct GuideEvent { r#type: str, agent: str, agents: Vec<Choice>, steps: Vec<Step> }
+@derive(std.Json) struct ReadyEvent { r#type: str, ready: bool }
 @derive(std.Json) struct GuideRequest { action: str, agent: str, step: u64 }
 @derive(std.Json) struct OpenRequest { repo: str, number: u64 }
 @derive(std.Json) struct ReviewRequest { repo: str, number: u64, prompt: Option<str>, save: bool }

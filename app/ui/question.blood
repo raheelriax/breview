@@ -1,0 +1,129 @@
+namespace breview
+
+@derive(Eq) pub enum Question { None, CloseTab { repo: str, number: u64 }, Quit, RemoveRepo { repo: str }, DropPrompt { item: u64 }, Discard }
+
+pub struct Wording { title: str, about: str, yes: str, no: str }
+
+const LISTED: u64 = 3
+
+fn asking_now(s: State) -> bool { s.question != Question.None }
+
+fn answering(s: State, repo: str, number: u64) -> bool { s.busy && s.live.repo == repo && s.live.number == number }
+
+fn working_at(s: State, repo: str, number: u64) -> bool {
+    if job_of(s, repo, number) is .Some(j) { if s.jobs[j].running { return true } }
+    answering(s, repo, number)
+}
+
+fn running_jobs(s: State) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for j in 0..s.jobs.len() { if s.jobs[j].running { out.push(j) } }
+    out
+}
+
+fn unsaved_text(s: State) -> bool {
+    let text = value_of(s.box)
+    if text.trim().is_empty() { return false }
+    for a in s.answers { if a.id == s.editing && a.answer == text { return false } }
+    true
+}
+
+fn wording(s: State) -> Wording {
+    match s.question {
+        Question.CloseTab { repo, number } => {
+            if job_of(s, repo, number) is .Some(j) {
+                let job = s.jobs[j]
+                if job.running {
+                    let far = if job.total == 0 { "" } else { ": ${job.done} of ${counted(job.total, "file")}" }
+                    let kept = if job.notes == 0 { "" } else if job.notes == 1 { " The note it wrote is kept." } else { " The ${job.notes} notes it wrote are kept." }
+                    return Wording { title: "Stop the review of #$number?", about: "The agent is still working$far. Closing this tab stops it.$kept", yes: "Close and stop", no: "Keep reviewing" }
+                }
+            }
+            Wording { title: "Stop the answer in #$number?", about: "The agent is still writing. Closing this tab stops it.", yes: "Close and stop", no: "Keep waiting" }
+        },
+        Question.Quit => {
+            let n = running_jobs(s).len()
+            if n == 0 { return Wording { title: "Quit and stop the answer?", about: "The agent is still writing. Your pending comments are kept.", yes: "Quit and stop", no: "Keep waiting" } }
+            Wording { title: "Quit and stop ${counted(n, "review")}?", about: "${if n == 1 { "This review is" } else { "These reviews are" }} still running. Notes already written and your pending comments are kept.", yes: "Quit and stop", no: "Keep reviewing" }
+        },
+        Question.RemoveRepo { repo } => Wording { title: "Remove $repo?", about: "Its pull requests and settings leave breview. Nothing changes on GitHub.", yes: "Remove", no: "Keep it" },
+        Question.DropPrompt { .. } => Wording { title: "Delete this repository’s prompt?", about: "${s.scope} goes back to the default prompt. The text cannot be brought back.", yes: "Use default", no: "Keep my prompt" },
+        Question.Discard => Wording { title: "Discard this comment?", about: "The text has not been saved.", yes: "Discard", no: "Keep writing" },
+        Question.None => Wording { title: "", about: "", yes: "", no: "" },
+    }
+}
+
+fn keep_id() -> ui.Id { ui.key("root").child("question").child("box").child("do").child("keep") }
+
+fn pose(mut s: State, move q: Question, mut cmds: ui.Cmds<Msg>) {
+    s.question = move q
+    cmds.focus(keep_id())
+}
+
+// A question about work that has ended meanwhile is no longer asked.
+fn settle_question(mut s: State) {
+    let over = match s.question {
+        Question.CloseTab { repo, number } => !working_at(s, repo, number),
+        Question.Quit => running_jobs(s).is_empty() && !s.busy,
+        _ => false,
+    }
+    if over { s.question = .None }
+}
+
+fn agree(mut s: State, mut cmds: ui.Cmds<Msg>) {
+    match move std.mem.replace(mut s.question, Question.None) {
+        Question.CloseTab { repo, number } => {
+            if job_of(s, repo, number) is .Some(j) { if s.jobs[j].running { halt(mut s, j) } }
+            if answering(s, repo, number) { s.busy = false; s.want_stop = true }
+            for i in 0..s.marks.len() { if s.marks[i].repo == repo && s.marks[i].number == number { close_tab(mut s, i); break } }
+            rebuild_nav(mut s)
+        },
+        Question.Quit => cmds.quit(),
+        Question.RemoveRepo { repo } => setting(mut s, "remove", repo, "", ""),
+        Question.DropPrompt { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "reset", at, key, "") },
+        Question.Discard => { s.box = Composer {}; close_dock(mut s); cmds.focus(ui.Id.none()) },
+        Question.None => {},
+    }
+}
+
+// What may still happen while a question waits. Everything else is held back, as the window behind is covered.
+fn passes(msg: Msg) -> bool {
+    match msg { Msg.Sure => true, Msg.Keep => true, Msg.Quit => true, Msg.Resized { .. } => true, Msg.Beat => true, Msg.Slow => true, Msg.Calm => true, Msg.LoadHome => true, Msg.FilterDiff => true, Msg.CheckPrompt => true, Msg.Zoom { .. } => true, _ => false }
+}
+
+fn draw_ask_first(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let w = wording(s)
+    let scrim = v.style(passing(ui.Style.plain().with_bg(ui.Color.from_rgb(t.scrim.hex, t.scrim.alpha)), panel_motion()))
+    let box = v.style(arriving(floating(t).with_radius(RADIUS_PANEL), menu_motion()))
+    let dim = v.style(words(.Body, t.muted))
+    let ink = v.style(words(.Body, t.text))
+    v.key(.Escape, ui.Mods {}, Msg.Keep)
+    v.col("question", ui.Box { w: .Fill, h: .Fill, align: .Center, style: scrim, pad: ui.Insets { top: s.height * QUESTION_AT } }) { mut v =>
+        v.on_click(Msg.Keep)
+        v.col("box", ui.Box { w: .Fixed { pt: QUESTION }, gap: SPACE_8, style: box, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_16, bottom: SPACE_16 } }) { mut v =>
+            v.on_click(Msg.Stay)
+            v.text_box("t", w.title, .Fill, .Hug, v.style(words(.Title, t.text)))
+            v.text_box("a", w.about, .Fill, .Hug, dim)
+            if s.question == Question.Quit {
+                let jobs = running_jobs(s)
+                v.col("jobs", ui.Box { pad: ui.Insets { top: SPACE_4 } }) { mut v =>
+                    for k in 0..std.num.min(jobs.len(), LISTED) {
+                        let job = s.jobs[jobs[k]]
+                        v.row("j$k", ui.Box { h: .Fixed { pt: FILE_ROW }, gap: SPACE_8, align: .Center, pad: ui.Insets { left: SPACE_4 } }) { mut v =>
+                            icon(mut v, "i", ICON_AGENT, GLYPH, t.agent)
+                            v.text("n", "#${job.number}", dim)
+                            v.text_box("t", if pr_at(s, job.repo, job.number) is .Some(p) { s.prs[p].title.clone() } else { "" }, .Fill, .Fixed { pt: LINE_BODY }, ink)
+                            if job.total > 0 { v.text("p", "${job.done} of ${counted(job.total, "file")}", v.style(words(.Small, t.muted))) }
+                        }
+                    }
+                    if jobs.len() > LISTED { v.row("more", ui.Box { h: .Fixed { pt: FILE_ROW }, align: .Center, pad: ui.Insets { left: SPACE_24 } }) { mut v => v.text("t", "and ${jobs.len() - LISTED} more", dim) } }
+                }
+            }
+            v.row("do", ui.Box { gap: SPACE_8, justify: .End, pad: ui.Insets { top: SPACE_8 } }) { mut v =>
+                press_button(mut v, "yes", w.yes, false, button_style(t, .Body, t.danger).with_bg(rgb(t.control)), Msg.Sure)
+                primary(mut v, t, "keep", w.no, Msg.Keep)
+            }
+        }
+    }
+}

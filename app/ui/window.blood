@@ -74,14 +74,14 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.key(.Char { ch: '-' }, ui.Mods { cmd: true }, Msg.Zoom { to: s.zoom - ZOOM_STEP })
             v.key(.Char { ch: '0' }, ui.Mods { cmd: true }, Msg.Zoom { to: 100 })
             if s.guiding || s.settings {
-                v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v => if s.guiding { draw_guide(s, mut v) } else { draw_settings(s, mut v) } }
+                v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v => if s.settings { draw_settings(s, mut v) } else { draw_guide(s, mut v) } }
                 return
             }
             let side = v.spring("list", side_width(s), column_motion())
             if side > EDGE { v.row("list", ui.Box { w: .Fixed { pt: side }, h: .Fill, justify: .End, style: v.style(ui.Style { clip_children: side != side_width(s), ..fill(t.sunken) }) }) { mut v => draw_side(s, mut v, false) } }
             draw_main(s, mut v)
         }
-        if s.guiding || s.settings { return }
+        if s.guiding || s.settings { if asking_now(s) { draw_ask_first(s, mut v) }; return }
         if s.panel && s.number > 0 {
             v.row("scrim", ui.Box { w: .Fill, h: .Fill, style: scrim }) { mut v => v.on_click(Msg.TogglePanel) }
             v.row("over", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: SPACE_16, top: PANEL_TOP } }) { mut v => draw_panel(s, mut v) }
@@ -95,5 +95,6 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         if s.menu == Menu.Repos { draw_repo_menu(s, mut v) }
         if s.menu == Menu.Grouping { draw_group_menu(s, mut v) }
         if s.menu == Menu.Named { draw_name_menu(s, mut v) }
+        if asking_now(s) { draw_ask_first(s, mut v) }
     }
 }

@@ -14,7 +14,7 @@ fn draw_preview(s: State, mut v: ui.View<Msg>, which: Which) {
     let dim = v.style(words(.Body, t.muted))
     let frame = v.style(fill(t.canvas).with_border(EDGE, rgb(t.border_subtle)).with_radius(RADIUS))
     v.key(.Enter, ui.Mods { cmd: true }, if which == Which.Comment { Msg.Send } else { Msg.Stay })
-    if which == Which.Comment { v.key(.Escape, ui.Mods {}, Msg.Leave) }
+    if which == Which.Comment && !asking_now(s) { v.key(.Escape, ui.Mods {}, Msg.Leave) }
     see_keys(mut v, which)
     v.col("shown", ui.Box { h: .Fixed { pt: mid_height(s, which) }, style: frame, pad: ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
         v.scroll("rows", ui.Box { w: .Fill, h: .Fill }) { mut v =>
@@ -124,7 +124,7 @@ fn draw_write(s: State, mut v: ui.View<Msg>) {
         draw_mid(s, mut v, .Comment, if asking { "Ask what this code does, or follow up" } else { "Leave a comment" })
         v.row("foot", ui.Box { h: .Fixed { pt: BOX_FOOT }, gap: SPACE_8, align: .Center }) { mut v =>
             v.text_box("hint", hint, .Fill, .Fixed { pt: LINE_BODY }, dim)
-            press_button(mut v, "cancel", "Cancel", false, plain_look(t, t.muted), Msg.Close)
+            press_button(mut v, "cancel", "Cancel", false, plain_look(t, t.muted), Msg.Leave)
             if empty || (asking && s.busy) { idle_button(mut v, t, "send", send_label(s, asking), .Hug) } else if asking { labelled(mut v, "send", ICON_AGENT, send_label(s, asking), false, t.agent, agent_look(t), Msg.Send) } else { primary(mut v, t, "send", send_label(s, asking), Msg.Send) }
         }
     }

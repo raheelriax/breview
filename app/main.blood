@@ -25,15 +25,18 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         let r = ui.app.Runner.open<Win, Msg>()
         defer r.close()
         load_fonts(mut r)
+        r.set_quit_policy(.Ask)
         let zoomed: u64 = 100
         while r.next(mut s, { s, mut sh =>
-            sh.window_with(Win.Main, "breview", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: WINDOW_WIDTH, h: WINDOW_HEIGHT } }, theme: s.theme.window, motion: if s.still { .Reduced } else { .Full } })
+            sh.window_with(Win.Main, "breview", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: WINDOW_WIDTH, h: WINDOW_HEIGHT }, close: .Ask }, theme: s.theme.window, motion: if s.still { .Reduced } else { .Full } })
             if working(s) && !s.still { sh.every("beat", std.time.millis(PULSE_EVERY), Msg.Beat) }
             if s.loading && !s.slow { sh.every("slow", std.time.millis(SLOW_AFTER), Msg.Slow) }
             if s.number == 0 { sh.every("home", std.time.seconds(HOME_EVERY), Msg.LoadHome) }
             if s.filter_due { sh.every("filter", std.time.millis(FILTER_AFTER), Msg.FilterDiff) }
             if s.prompt_dirty { sh.every("check", std.time.millis(CHECK_AFTER), Msg.CheckPrompt) }
             if s.confirm { sh.every("calm", std.time.millis(CALM_AFTER), Msg.Calm) }
+            sh.on_close(Msg.Quit)
+            sh.on_quit(Msg.Quit)
             sh.on_change { info => Msg.Resized { w: info.w, h: info.h } }
         }, { _w, st, mut v => draw(st, mut v) }, update) {
             if s.zoom != zoomed {
@@ -104,7 +107,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             if ask_conn is .Some(fd) {
                 let alive = receive(fd, mut s.asking)
                 for l in move take_lines(mut s.asking) { changed = true; ask_event(mut s, l) catch { std.json.Bad { .. } => { s.live.status = "Unreadable reply from the service"; s.failed = true } } }
-                if !alive { s.busy = false; changed = true; if std.mem.take(mut ask_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+                if !alive { s.busy = false; settle_question(mut s); changed = true; if std.mem.take(mut ask_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
             }
             let live = Vec.new_linear<(u64, std.os.Fd)>()
             defer { live.drain_with { move run => let (_job, fd) = move run; std.sys.Net.close_quiet(move fd) } }

@@ -65,12 +65,12 @@ test "opening a pull request starts a review only when the setting says so" {
     }
 }
 
-test "deleting a repository's prompt takes two clicks" {
+test "deleting a repository's prompt waits for the answer" {
     let s = new_state()
     s.scope = "o/r"
     s.items = [Item { key: "prompt", section: "Agent", label: "Review prompt", about: "", value: "x", own: true, options: [] }]
     press(mut s, Msg.Default { item: 0 })
-    assert s.changes.is_empty()
-    press(mut s, Msg.Default { item: 0 })
+    assert s.changes.is_empty() && s.question != Question.None
+    press(mut s, Msg.Sure)
     assert s.changes.len() == 1
 }

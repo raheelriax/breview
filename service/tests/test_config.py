@@ -86,3 +86,27 @@ with tempfile.TemporaryDirectory() as folder:
 system, _ = review.guides([], asked="Look for leftovers.")
 assert system.startswith(review.SYSTEM) and "<request>\nLook for leftovers.\n</request>" in system and "read-only" in system
 assert review.guides([])[0] == review.SYSTEM
+
+import json as _json, tempfile as _tempfile
+from pathlib import Path as _Path
+from api.service import Service
+from notes.store import Store
+
+folder = _Path(_tempfile.mkdtemp())
+place = folder / "config.json"
+place.write_text('{"guided": true}')
+service, listing, events = Service(Store(folder / "s.sqlite"), folder, place), guide.listing, []
+state = {"codex": "todo", "claude": "done"}
+try:
+    guide.listing = lambda name, model: [{"title": name, "state": state[name]}]
+    ask = lambda action, agent="": (events.clear(), service.guide({"action": action, "agent": agent, "step": 0}, events.append))
+    agent = lambda: _json.loads(place.read_text()).get("defaults", {}).get("agent", "claude")
+    ask("start")
+    assert events == [{"type": "ready", "ready": True}]
+    ask("choose", "codex")
+    assert events[0]["agent"] == "codex" and agent() == "claude", "an unfinished agent is not used"
+    state["codex"] = "done"
+    ask("show", "codex")
+    assert agent() == "codex"
+finally:
+    guide.listing = listing

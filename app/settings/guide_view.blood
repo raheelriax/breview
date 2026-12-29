@@ -1,10 +1,10 @@
 namespace breview
 
 fn tour() -> Vec<(str, str)> { [
-    ("Pick a pull request", "Use Group by above the list to sort by repository, author, ticket or your own groups. Viewed files are remembered."),
-    ("Ask about any line", "Click a line in the diff, choose Ask agent and type a question. The answer stays pinned there and is reused next time."),
-    ("Start a review", "The agent explains each file and pins notes to lines. Nothing is posted unless you choose that in Settings."),
-    ("Submit your review", "Your comments and the notes you add wait as a draft. Check them, then press Submit review."),
+    ("Select lines", "Click a line, and Shift-click another to take the lines between. C comments and A asks on the line under the pointer."),
+    ("Tabs keep working", "Agents review while you read another pull request."),
+    ("Nothing posts by itself", "Comments stay pending until you submit the review, unless you choose otherwise in Settings."),
+    ("Group your list", "The buttons above the list group, sort and choose repositories."),
 ] }
 
 fn step_state(t: Theme, state: str) -> (str, u32, str) {
@@ -85,18 +85,19 @@ fn draw_guide(s: State, mut v: ui.View<Msg>) {
     let title = v.style(words(.PageTitle, t.text))
     let head = v.style(words(.Section, t.muted))
     let dim = v.style(words(.Body, t.muted))
-    let edge = page_edge(s.width)
+    let edge = page_edge(if s.settings { s.width - SIDEBAR } else { s.width })
     let left: u64 = 0
     for x in s.steps { if x.state == "todo" { left += 1 } }
     v.col("guide", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         v.scroll("steps", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: PAGE_TOP, bottom: SPACE_32 } }) { mut v =>
-            v.text("t", "Set up breview", title)
+            v.text("t", if s.settings { "Setup guide" } else { "Set up breview" }, title)
             v.text("about", if !s.notice.is_empty() { s.notice.clone() } else if left == 0 { "Everything is ready." } else { "Choose an agent, then finish the steps." }, dim)
             draw_agents(s, mut v)
             for i in 0..s.steps.len() { draw_step(s, mut v, i) }
             v.row("go", ui.Box { gap: SPACE_8, justify: .End, pad: ui.Insets { top: SPACE_16, bottom: SPACE_24 } }) { mut v =>
-                if left > 0 { press_button(mut v, "later", "Not now", false, plain_look(t, t.muted), Msg.CloseGuide) }
+                if !s.settings { press_button(mut v, "later", "Set up later", false, plain_look(t, t.muted), Msg.CloseGuide); v.row("room", ui.Box { w: .Fill }) { _v => } }
                 labelled(mut v, "again", ICON_REFRESH, "Check again", false, t.text, second_look(t), Msg.CheckSteps)
+                if s.settings { return }
                 if left == 0 { primary(mut v, t, "close", "Start reviewing", Msg.CloseGuide) } else { idle_button(mut v, t, "close", "Start reviewing", .Hug) }
             }
             v.row("using", ui.Box { pad: ui.Insets { bottom: SPACE_10 } }) { mut v => v.text("t", "Using breview", head) }

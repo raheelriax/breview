@@ -84,13 +84,13 @@ pub struct State {
     folds: bool = true
     menu: Menu = .Closed
     drawer: bool = false
-    leaving: bool = false
     still: bool = false
     beat: bool = false
     slow: bool = false
     fresh: Option<(u64, u64)> = .None
     adding: bool = false
-    dropping: str = ""
+    question: Question = .None
+    ready: bool = true
     starting: bool = false
     start_open: bool = false
     more_tools: Option<Which> = .None

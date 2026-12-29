@@ -57,4 +57,5 @@ fn end_review(mut s: State, j: u64) {
     s.jobs[j].seen = s.jobs[j].repo == s.repo && s.jobs[j].number == s.number
     if s.jobs[j].seen { see(mut s) }
     s.want_home = true
+    settle_question(mut s)
 }
