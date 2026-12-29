@@ -168,6 +168,11 @@ def step_of(text: str) -> tuple[str, str]:
     return (kind, target.strip()) if kind and target.strip() else ("run", text.strip())
 
 
+def doing(text: str) -> str:
+    kind, what = step_of(text)
+    return {"read": f"Reading {what.rsplit('/', 1)[-1]}", "search": f"Searching for {what}"}.get(kind, what)
+
+
 async def review(root: Path, indexed: bool, title: str, names: str, files: list[dict], known: list[dict], seen: dict, start, save, finish, emit, system: str = SYSTEM, folders: tuple = (), brain: tuple = sdk.CLAUDE) -> set:
     gate, started, failures, finished = asyncio.Semaphore(AT_ONCE), set(), [], set()
     left, todo, noted, began = {}, [], [], time.monotonic()

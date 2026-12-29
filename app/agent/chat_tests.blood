@@ -1,0 +1,80 @@
+namespace breview
+
+priv fn chat_hear(mut s: State, line: str) { chat_event(mut s, line) catch { _ => { assert false } } }
+
+priv fn talk_line(s: State, move talks: Vec<Talk>) -> str {
+    let line = std.json.encode(ChatEvent { r#type: "chat", repo: s.repo.clone(), number: s.number, talks: move talks })
+    "{\"type\": \"chat\", ${line[15..line.len()]}"
+}
+
+priv fn one_talk(id: u64, answer: str) -> Talk { Talk { id: id, question: "Why?", answer: answer.clone(), moved: false, commits: 0 } }
+
+test "a question opens the chat, shows the answer as it arrives and ends with the saved one" {
+    let s = reviewed()
+    press(mut s, Msg.Edit { which: .Chat, change: ui.FieldChange { operation: .Type, selection: s.chat_box.line.selection, text: "What could break?" } })
+    press(mut s, Msg.SendChat)
+    assert s.agent_on && s.agent_view == AgentView.Chat && value_of(s.chat_box) == "" && s.want_chat.contains("What could break?")
+    chat_hear(mut s, talk_line(s, [one_talk(1, "")]))
+    chat_hear(mut s, "{\"type\": \"status\", \"text\": \"Reading a.ts\"}")
+    chat_hear(mut s, "{\"type\": \"text\", \"text\": \"See \"}")
+    chat_hear(mut s, "{\"type\": \"text\", \"text\": \"`a.ts`\"}")
+    assert talk_text(s, 0) == "See `a.ts`" && s.chat_status == "Reading a.ts" && talk_wrong(s, 0) == ""
+    press(mut s, Msg.AskChat { question: "Another", again: 0 })
+    assert s.talks.len() == 1
+    chat_hear(mut s, talk_line(s, [one_talk(1, "Saved")]))
+    end_chat(mut s)
+    assert talk_text(s, 0) == "Saved" && !s.chat_busy
+}
+
+test "a failed answer keeps its question and is replaced when asked again" {
+    let s = reviewed()
+    press(mut s, Msg.AskChat { question: "Why?", again: 0 })
+    chat_hear(mut s, talk_line(s, [one_talk(4, "")]))
+    chat_hear(mut s, "{\"type\": \"error\", \"text\": \"No network.\"}")
+    end_chat(mut s)
+    assert talk_wrong(s, 0) == "No network. Your question is kept."
+    press(mut s, Msg.AskChat { question: "Why?", again: 4 })
+    assert s.talks.len() == 1 && s.want_chat.contains("\"again\":4") && talk_wrong(s, 0) == ""
+    press(mut s, Msg.StopChat)
+    assert s.stop_chat && talk_wrong(s, 0).starts_with("You stopped")
+}
+
+test "code that names a changed file is a link to it" {
+    let s = reviewed()
+    assert place_in(s, "a.ts") is .Some(a) && a.0 == 0 && a.1 == 0
+    assert place_in(s, "src/b.ts:1-3") is .Some(b) && b.0 == 1 && b.1 == 1 && b.2 == 3
+    assert place_in(s, "c.ts") is .None && place_in(s, "a.ts:x") is .None && place_in(s, ".ts") is .None && place_in(s, "") is .None
+    let links: u64 = 0
+    for r in talk_rows(s, "See `a.ts`, not `retry()`.") { for p in r.spans { if p.ink == Ink.File { links += 1 } } }
+    assert links == 1
+    press(mut s, Msg.GoPlace { text: "b.ts:1" })
+    assert s.picked is .None
+}
+
+test "chats of another pull request stay out, and closing a tab asks while an answer runs" {
+    let s = reviewed()
+    press(mut s, Msg.AskChat { question: "Why?", again: 0 })
+    assert working_at(s, s.repo, s.number) && !working_at(s, s.repo, 999)
+    let other = talk_line(s, [])
+    s.number = 999
+    chat_hear(mut s, other)
+    assert s.talks.len() == 1
+}
+
+test "the chat comes first until there are notes, or the user picks a view" {
+    let s = reviewed()
+    weave(mut s)
+    assert s.agent_view == AgentView.Chat
+    s.answers = [known("n1", "bug", 5, 5, "new\n")]
+    weave(mut s)
+    assert s.agent_view == AgentView.Notes
+    press(mut s, Msg.ShowAgent { view: .Chat })
+    weave(mut s)
+    assert s.agent_view == AgentView.Chat
+}
+
+test "a full stop stays with the code before it" {
+    for room in 60..200 {
+        for r in markdown("- See `retry.ts:44`.", room.to_f32()) { assert r.spans.is_empty() || r.spans[0].t != "." }
+    }
+}

@@ -90,12 +90,12 @@ async def run_agent(root: Path, indexed: bool, prompt: str, emit, system: str, t
     return "".join(parts).strip(), files, searched
 
 
-async def ask(root: Path, indexed: bool, prompt: str, emit, brain: tuple = CLAUDE) -> tuple[str, set, bool]:
+async def ask(root: Path, indexed: bool, prompt: str, emit, brain: tuple = CLAUDE, system: str = SYSTEM, turns: int = 16) -> tuple[str, set, bool]:
     if brain[0] in cli.NAMES:
-        answer = await cli.run(brain, root, prompt, emit, SYSTEM)
+        answer = await cli.run(brain, root, prompt, emit, system)
         emit({"type": "text", "text": answer})
         return answer, set(), True
-    answer, files, searched = await run_agent(root, indexed, prompt, emit, SYSTEM, 16, brain=brain)
+    answer, files, searched = await run_agent(root, indexed, prompt, emit, system, turns, brain=brain)
     if not answer:
         raise RuntimeError("The agent stopped without an answer")
     return answer, files, searched

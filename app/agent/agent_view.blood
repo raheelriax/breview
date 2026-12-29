@@ -111,9 +111,10 @@ fn draw_agent_empty(s: State, mut v: ui.View<Msg>) {
     let running = reviewing(s)
     let done = !(job_of(s, s.repo, s.number) is .None)
     v.col("none", ui.Box { w: .Fill, h: .Fill, gap: SPACE_8, align: .Center, justify: .Center }) { mut v =>
-        icon(mut v, "i", ICON_AGENT, GLYPH_NOTHING, if running { t.agent } else { t.muted })
+        icon(mut v, "i", if running { ICON_AGENT } else { ICON_COMMENT }, GLYPH_NOTHING, if running { t.agent } else { t.muted })
         v.text("t", if done { "No notes yet" } else { "No review yet" }, v.style(words(.Title, t.text)))
         if running { v.text_box("a", "They appear here and in the diff as the agent writes them.", .Fixed { pt: AGENT_EMPTY }, .Hug, v.style(center)) }
+        if !done { v.text_box("a", "Start one, and the agent writes its notes here and in the diff.", .Fixed { pt: AGENT_EMPTY }, .Hug, v.style(center)) }
         if !done { labelled(mut v, "go", ICON_AGENT, "Start agent review", false, t.agent, agent_look(t), Msg.Review) }
     }
 }
@@ -135,22 +136,25 @@ fn draw_agent(s: State, mut v: ui.View<Msg>) {
             v.on_click(Msg.Stay)
             v.row("title", ui.Box { h: .Fixed { pt: AGENT_TITLE }, align: .Center, pad: ui.Insets { left: SPACE_12, right: SPACE_4 } }) { mut v =>
                 v.text_box("t", "Agent", .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.BodyStrong, t.text)))
+                if s.agent_view == AgentView.Chat { small_button(mut v, t, "more", ICON_MORE, "More", ICON_WIDTH, CONTROL_SMALL, GLYPH, true, Msg.OpenMenu { menu: .Chat }) }
                 small_button(mut v, t, "x", ICON_CLOSE, "Close", ICON_WIDTH, CONTROL_SMALL, GLYPH, true, Msg.ToggleAgent)
             }
             v.col("top", ui.Box { h: .Fixed { pt: agent_top(s) - AGENT_TITLE }, pad: sides }) { mut v =>
                 if job is .Some(j) { draw_agent_state(s, mut v, j) } else { v.row("space", ui.Box { h: .Fixed { pt: SPACE_4 } }) { _v => } }
                 v.row("views", track(SEGMENT, v.style(fill(t.control).with_radius(RADIUS)))) { mut v =>
-                    panel_segment(mut v, t, "notes", "Notes ${panel_notes(s).len()}", s.agent_view == AgentView.Notes, AGENT_VIEW, Msg.ShowAgent { view: .Notes })
+                    panel_segment(mut v, t, "chat", "Chat", s.agent_view == AgentView.Chat, AGENT_VIEW, Msg.ShowAgent { view: .Chat })
+                    panel_segment(mut v, t, "notes", if job is .None && panel_notes(s).is_empty() { "Notes" } else { "Notes ${panel_notes(s).len()}" }, s.agent_view == AgentView.Notes, AGENT_VIEW, Msg.ShowAgent { view: .Notes })
                     panel_segment(mut v, t, "activity", "Activity", s.agent_view == AgentView.Activity, AGENT_VIEW, Msg.ShowAgent { view: .Activity })
                 }
                 v.row("gap", ui.Box { h: .Fixed { pt: SPACE_8 } }) { _v => }
                 if job is .Some(j) { if s.agent_view == AgentView.Notes && (s.jobs[j].failed || s.jobs[j].stopped) { draw_ended(s, mut v, j) } }
             }
-            if s.agent_rows.is_empty() { draw_agent_empty(s, mut v); return }
+            if s.agent_rows.is_empty() { v.col("empty", ui.Box { w: .Fill, h: .Fill }) { mut v => if s.agent_view == AgentView.Chat { draw_chat_empty(s, mut v) } else { draw_agent_empty(s, mut v) } }; draw_chat_foot(s, mut v); return }
             let at = s.agent_list.shown()
             v.list("rows", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
                 for slot in at.first..at.end {
                     match s.agent_rows[slot] {
+                        AgentRow.Talk { at: talk } => draw_talk(s, mut v, slot, talk),
                         AgentRow.Note { answer } => draw_panel_note(s, mut v, slot, answer),
                         AgentRow.Deed { at: deed } => { if job is .Some(j) { draw_deed(s, mut v, slot, j, deed) } },
                         AgentRow.Rest => {
@@ -160,11 +164,12 @@ fn draw_agent(s: State, mut v: ui.View<Msg>) {
                     }
                 }
             }
+            draw_chat_foot(s, mut v)
         }
         if over { v.row("line", ui.Box { w: .Fixed { pt: EDGE }, h: .Fill, style: v.style(fill(t.border)) }) { _v => } }
         let below = below_panel(s)
         if below > 0 {
-            v.col("more", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: SPACE_12 } }) { mut v => arrived_button(mut v, t, if below == 1 { "1 new note" } else { "$below new notes" }, Msg.PanelEnd) }
+            v.col("more", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: SPACE_12 + chat_foot(s) } }) { mut v => arrived_button(mut v, t, if below == 1 { "1 new note" } else { "$below new notes" }, Msg.PanelEnd) }
         }
     }
 }

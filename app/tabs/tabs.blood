@@ -7,7 +7,7 @@ pub struct Page {
     slots: Vec<Slot>, slot_of: Vec<u64>, spots: Vec<Spot>, noted: Vec<bool>, note_counts: Vec<u64>, tops: Vec<i64>
     files_list: ui.VList, diff_list: ui.VList, shift: u64, picked: Option<(u64, u64)>, live_line: u64
     box: Composer, tab: Tab, editing: str, summary: Composer, saved_summary: str, verdict: str, notes_on: bool, name: ui.TextField, file_search: ui.TextField, only: Vec<bool>
-    unseen: Vec<str>, note_at: str, agent_view: AgentView
+    unseen: Vec<str>, note_at: str, agent_view: AgentView, agent_chosen: bool, talks: Vec<Talk>, chat_box: Composer
 }
 
 pub struct Mark { repo: str, number: u64, title: str }
@@ -35,7 +35,8 @@ fn park(mut s: State) {
         box: std.mem.replace(mut s.box, Composer {}), tab: s.tab, editing: s.editing.clone(), summary: std.mem.replace(mut s.summary, Composer { room: PANEL_TEXT }),
         saved_summary: s.saved_summary.clone(), verdict: s.verdict.clone(), notes_on: s.notes_on, name: std.mem.replace(mut s.name, ui.TextField {}),
         file_search: std.mem.replace(mut s.file_search, ui.TextField {}), only: std.mem.take(mut s.only),
-        unseen: std.mem.take(mut s.unseen), note_at: s.note_at.clone(), agent_view: s.agent_view,
+        unseen: std.mem.take(mut s.unseen), note_at: s.note_at.clone(), agent_view: s.agent_view, agent_chosen: s.agent_chosen,
+        talks: std.mem.take(mut s.talks), chat_box: std.mem.replace(mut s.chat_box, Composer { room: CHAT_FIELD }),
     })
 }
 
@@ -81,6 +82,9 @@ fn resume(mut s: State, move p: Page) {
     s.unseen = move p.unseen
     s.note_at = move p.note_at
     s.agent_view = p.agent_view
+    s.agent_chosen = p.agent_chosen
+    s.talks = move p.talks
+    s.chat_box = move p.chat_box
     s.loading = false
     s.want_open = false
     s.pr_status = "${s.files.len()} files"
@@ -109,6 +113,7 @@ fn open_pr(mut s: State, i: u64) {
     select(mut s, i)
     see(mut s)
     if move held is .Some(page) { if page.loaded && !fresh { resume(mut s, move page) } }
+    chats(mut s, "show", 0)
 }
 
 fn close_tab(mut s: State, at: u64) {

@@ -84,6 +84,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         }
         if s.guiding || s.settings { if asking_now(s) { draw_ask_first(s, mut v) }; return }
         if s.number > 0 && !s.panel {
+            if s.picked is .None && s.menu == Menu.Closed && !s.drawer && !s.start_open && !asking_now(s) && !v.hover_within(frame("split").child("diff")) { v.key(.Char { ch: 'a' }, ui.Mods {}, Msg.OpenChat) }
             draw_arrived(s, mut v)
             if s.agent_on {
                 if agent_over(s) { v.row("beside", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { top: HEADER } }) { mut v => draw_agent(s, mut v) } }
@@ -102,6 +103,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         if s.drawer { v.row("drawer", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill, style: slides }) { mut v => v.on_click(Msg.Stay); draw_side(s, mut v, true) } }
         if s.menu == Menu.Repos { draw_repo_menu(s, mut v) }
         if s.menu == Menu.Grouping { draw_group_menu(s, mut v) }
+        if s.menu == Menu.Chat { draw_chat_menu(s, mut v) }
         if s.menu == Menu.View { draw_view_menu(s, mut v) }
         if s.menu == Menu.Named { draw_name_menu(s, mut v) }
         if asking_now(s) { draw_ask_first(s, mut v) }

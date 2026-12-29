@@ -67,6 +67,9 @@ wide; in a smaller window the diff shows in one column until there is room again
 
 The button at the right end of the header, or the review status beside the file count, opens a panel next to the diff.
 
+- **Chat** answers questions about the whole pull request: what it is about, where to start, what could break. It needs no
+  review and starts none. The agent gets the description, commits, comments and changed files, and only reads. File names in an
+  answer lead to the diff. A chat stays on this Mac and is never posted or shared.
 - **Notes** lists every note of the review as it arrives. Click one to go to its line, add it to your review, or ask about it.
 - **Activity** shows what the agent read and searched, and when.
 

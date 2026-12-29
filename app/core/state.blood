@@ -84,7 +84,20 @@ pub struct State {
     folds: bool = true
     split: bool = false
     agent_on: bool = false
-    agent_view: AgentView = .Notes
+    agent_view: AgentView = .Chat
+    agent_chosen: bool = false
+    talks: Vec<Talk> = []
+    chat_box: Composer = Composer { room: CHAT_FIELD }
+    chat_busy: bool = false
+    chat_repo: str = ""
+    chat_number: u64 = 0
+    chat_text: str = ""
+    chat_status: str = ""
+    chat_error: str = ""
+    chat_copied: u64 = 0
+    want_chat: str = ""
+    stop_chat: bool = false
+    chat_in: std.bytes.Bytes
     agent_rows: Vec<AgentRow> = []
     agent_list: ui.VList
     agent_tall: i64 = 0
@@ -139,6 +152,6 @@ fn empty_list(row: f32) -> ui.VList { ui.VList.from(MAX_ROWS, 0, [], [], LIST_ST
 fn new_state() -> State {
     State {
         theme: theme_named(""), nav_list: empty_list(PR_ROW), files_list: empty_list(FILE_ROW), diff_list: empty_list(DIFF_ROW), agent_list: empty_list(FILE_ROW),
-        listing: std.bytes.Bytes.new(), home_in: std.bytes.Bytes.new(), opening: std.bytes.Bytes.new(), asking: std.bytes.Bytes.new(), changing: std.bytes.Bytes.new(),
+        listing: std.bytes.Bytes.new(), home_in: std.bytes.Bytes.new(), opening: std.bytes.Bytes.new(), asking: std.bytes.Bytes.new(), chat_in: std.bytes.Bytes.new(), changing: std.bytes.Bytes.new(),
     }
 }

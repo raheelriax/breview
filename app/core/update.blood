@@ -2,6 +2,7 @@ namespace breview
 
 fn change_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
+    if line.starts_with("{\"type\": \"chat\"") { return take_talks(mut s, line)? }
     if line.starts_with("{\"type\": \"prs\"") { return list_event(mut s, line)? }
     if line.starts_with("{\"type\": \"prompt\"") { return prompt_event(mut s, line)? }
     if line.starts_with("{\"type\": \"settings\"") {
@@ -68,7 +69,10 @@ fn select(mut s: State, i: u64) {
     s.unseen = []
     s.looked = []
     s.note_at = ""
-    s.agent_view = .Notes
+    s.agent_view = .Chat
+    s.agent_chosen = false
+    s.talks = []
+    s.chat_box = Composer { room: CHAT_FIELD }
     s.agent_rows = []
     s.agent_list = empty_list(FILE_ROW)
     s.slot_of = []
@@ -136,7 +140,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             for i in 0..s.marks.len() { if is_open(s, s.marks[i]) { return update(mut s, Msg.CloseTab { at: i }, mut cmds) } }
             update(mut s, Msg.Quit, mut cmds)
         },
-        Msg.Quit => if running_jobs(s).is_empty() && !s.busy { cmds.quit() } else { pose(mut s, .Quit, mut cmds) },
+        Msg.Quit => if running_jobs(s).is_empty() && !s.busy && !s.chat_busy { cmds.quit() } else { pose(mut s, .Quit, mut cmds) },
         Msg.Sure => agree(mut s, mut cmds),
         Msg.Keep => { let back = s.question == Question.Discard; s.question = .None; if back { focus_box(s, mut cmds) } else { cmds.focus(ui.Id.none()) } },
         Msg.GoHome => { if s.number > 0 { park(mut s); show_home(mut s); rebuild_nav(mut s) }; s.settings = false; s.guiding = false },
@@ -201,11 +205,11 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Edit { which, change } => {
             s.offer_at = 0
             s.offer_off = false
-            match which { Which.Comment => edit_box(mut s.box, change), Which.Summary => { edit_box(mut s.summary, change); s.confirm = false }, Which.Prompt => { edit_box(mut s.prompt_box, change); s.prompt_dirty = true } }
+            match which { Which.Comment => edit_box(mut s.box, change), Which.Summary => { edit_box(mut s.summary, change); s.confirm = false }, Which.Prompt => { edit_box(mut s.prompt_box, change); s.prompt_dirty = true }, Which.Chat => { edit_box(mut s.chat_box, change); lay_agent(mut s) } }
             if which == Which.Comment { settle(mut s); room_for_offers(mut s) }
         },
         Msg.Key { which, key } => {
-            match which { Which.Comment => { box_key(mut s.box, key); settle(mut s) }, Which.Summary => box_key(mut s.summary, key), Which.Prompt => { prompt_key(mut s.prompt_box, key); s.prompt_dirty = true } }
+            match which { Which.Comment => { box_key(mut s.box, key); settle(mut s) }, Which.Summary => box_key(mut s.summary, key), Which.Prompt => { prompt_key(mut s.prompt_box, key); s.prompt_dirty = true }, Which.Chat => { box_key(mut s.chat_box, key); lay_agent(mut s) } }
         },
         Msg.TabTo { to } => { s.tab = to; s.preview = .None; settle(mut s); focus_box(s, mut cmds) },
         Msg.Format { which, how } => {
@@ -324,7 +328,25 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         },
         Msg.Stay => {},
         Msg.ToggleAgent => toggle_agent(mut s),
-        Msg.ShowAgent { view } => { s.agent_view = view; s.agent_list = empty_list(FILE_ROW); lay_agent(mut s) },
+        Msg.AskChat { question, again } => if s.ready { chat_ask(mut s, question, again) } else { guide(mut s, "show", "", 0) },
+        Msg.SendChat => {
+            if !s.ready { guide(mut s, "show", "", 0); return }
+            if s.chat_busy { return }
+            let text = value_of(s.chat_box)
+            s.chat_box = Composer { room: CHAT_FIELD }
+            chat_ask(mut s, text, 0)
+        },
+        Msg.StopChat => chat_stop(mut s),
+        Msg.LeaveChat => cmds.focus(ui.Id.none()),
+        Msg.OpenChat => {
+            if !s.agent_on { toggle_agent(mut s) }
+            if s.agent_view != AgentView.Chat { s.agent_view = .Chat; s.agent_chosen = true; s.agent_list = empty_list(FILE_ROW); lay_agent(mut s) }
+            cmds.focus(chat_id(s))
+        },
+        Msg.ClearChat => { s.menu = .Closed; pose(mut s, .ClearChat, mut cmds) },
+        Msg.CopyChat { id } => { s.chat_copied = id; chats(mut s, "copy", id) },
+        Msg.GoPlace { text } => go_to_place(mut s, text),
+        Msg.ShowAgent { view } => { s.agent_view = view; s.agent_chosen = true; s.agent_list = empty_list(FILE_ROW); lay_agent(mut s) },
         Msg.ToNote { answer } => go_to_note(mut s, answer),
         Msg.PanelEnd => { let _ = s.agent_list.scroll_to(s.agent_tall) },
         Msg.OpenDeed { at } => if job_of(s, s.repo, s.number) is .Some(j) {

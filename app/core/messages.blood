@@ -30,6 +30,14 @@ pub enum Msg {
     GoHome
     ShowSplit { on: bool }
     ToggleAgent
+    AskChat { question: str, again: u64 }
+    SendChat
+    StopChat
+    LeaveChat
+    OpenChat
+    ClearChat
+    CopyChat { id: u64 }
+    GoPlace { text: str }
     ShowAgent { view: AgentView }
     ToNote { answer: u64 }
     PanelEnd

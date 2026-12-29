@@ -74,6 +74,26 @@ def reviewed_by(repos: list[dict], me: str, since: float, live: bool) -> list[di
     return search(repos, f"is:{'open' if live else 'closed'} reviewed-by:@me -author:@me", MINE + (PUSHED if live else ""), me, since)
 
 
+def overview(repo: dict, number: int) -> dict:
+    """What a pull request says about itself, for the agent: description, commits and what people wrote."""
+    pr = json.loads(run("gh", "pr", "view", number, "-R", repo["name"], "--json", "title,body,author,baseRefName,headRefName,commits,comments,reviews"))
+    who = lambda item: (item.get("author") or {}).get("login", "ghost")
+    lines = [{"path": t["path"], "line": t["line"], "resolved": t["resolved"], "comments": [f"{c['author']}: {c['body'][:1000]}" for c in t["comments"]]}
+             for t in threads(repo, number)[0]]
+    return {"title": pr["title"], "author": who(pr), "branch": pr["headRefName"], "base": pr["baseRefName"], "description": (pr["body"] or "")[:12000],
+            "commits": [c["messageHeadline"] for c in pr["commits"]][-60:],
+            "comments": [f"{who(c)}: {c['body'][:1000]}" for c in [*pr["comments"], *pr["reviews"]] if c["body"]][-30:], "comments on lines": lines[-40:]}
+
+
+def commits_between(clone: Path, old: str, new: str) -> int:
+    """0 when it cannot be told, such as after a force-push."""
+    if old == new:
+        return 0
+    done = subprocess.run(["git", "-C", str(clone), "rev-list", "--count", f"{old}..{new}"], capture_output=True, text=True, timeout=30)
+    kept = subprocess.run(["git", "-C", str(clone), "merge-base", "--is-ancestor", old, new], capture_output=True, timeout=30).returncode == 0
+    return int(done.stdout) if kept and done.returncode == 0 else 0
+
+
 def threads(repo: dict, number: int) -> tuple[list[dict], int]:
     owner, name = repo["name"].split("/")
     out = run("gh", "api", "graphql", "-f", f"query={THREADS}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}")

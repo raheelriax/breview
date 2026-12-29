@@ -11,7 +11,9 @@ fn agent_status(s: State) -> (str, str, u32) {
         if job.running && job.total > 0 { return (mark, "${job.done} of ${counted(job.total, "file")} · $told", ink) }
         return (mark, job.status.clone(), ink)
     }
-    ("", "", t.muted)
+    if !panel_notes(s).is_empty() { return (ICON_AGENT, counted(panel_notes(s).len(), "agent note"), t.agent) }
+    if s.lines.is_empty() { return ("", "", t.muted) }
+    (ICON_AGENT, if narrow(s) { "Ask agent" } else { "Ask about this pull request" }, t.agent)
 }
 
 fn review_label(s: State) -> str {
