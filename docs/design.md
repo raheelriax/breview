@@ -1,0 +1,135 @@
+# breview: design
+
+Desktop app for reviewing GitHub pull requests with an agent beside the diff. Tag the agent on a
+file, line or range, ask what the code does, and get an answer based on the whole repository.
+
+Experimental. Each person signs in with their own Claude or Codex subscription.
+If it is ever offered as a product, it needs API keys or provider approval.
+
+## Goals
+
+- Ask about any file, line or range without leaving the review.
+- Let the agent annotate a diff; dismiss a note or turn it into a review comment.
+- Reuse earlier answers instead of evaluating the same code again.
+- Resume a review where it was left.
+
+Not goals for now: editing code, GitLab or Bitbucket, Windows and Linux, team-shared sessions.
+
+It has failed if diffs scroll badly, if a cached answer is shown as current after its code changed,
+or if anything reaches GitHub that the reviewer did not choose to send.
+
+## Architecture
+
+    Blood app: UI only
+       |  HTTP + event stream on 127.0.0.1, random port, bearer token
+    Python service: GitHub through `gh`, git, sessions, Claude and Codex SDKs, answer cache, codegraph
+
+- The app starts and stops the service. The token keeps other local programs and web pages from
+  using the subscription.
+- GitHub and git calls take seconds, so they live in the service and never block the UI.
+- Blood is pre-alpha, so the toolchain version is pinned.
+- GitHub and the agents each sit behind a small provider interface.
+
+## Approaches considered
+
+| Approach | Trade-off | Outcome |
+|---|---|---|
+| Blood drives the `claude` and `codex` CLIs | One runtime, but we maintain the protocols | Rejected |
+| Node service using the SDKs | Official SDKs | Rejected in favour of Python |
+| Python service using the SDKs | Official SDKs for both, adds a second runtime | Chosen |
+
+## Repository access
+
+The service keeps its own bare clone per repository in `~/.cache/breview`, seeded from a local clone
+when there is one. Diffs come from it. When the agent is first asked about a PR, the PR gets a detached
+worktree at its head commit. The user's checkout is never touched.
+
+PR code is untrusted. Agents get read and search tools only, and project settings and hooks from the
+PR are not loaded.
+
+## Sessions
+
+One session per PR: threads, drafts, viewed files, status. Group by repo (default), author, ticket ID
+or custom group, with an optional second level.
+
+- Ticket IDs come from the title, then the branch, then the description, using a pattern per repo.
+- Ticket groups span repositories. A PR with several tickets appears under each.
+- Placeholders such as `CN-0000` count as no ticket.
+- Merged and closed PRs move to Archived with their threads.
+
+## Answer cache
+
+SQLite. An answer stores its question, code range, provider, model, and the content hash of every
+file the agent read.
+
+| Situation | Result |
+|---|---|
+| Same question, all hashes match | Saved answer, no agent call |
+| New question on the same code | Agent starts from the earlier answers |
+| Any hash differs | Marked outdated; agent rechecks from the old answer |
+
+Re-ask always skips the cache. Searches can depend on files that were not opened, so an answer that
+used search is also tied to the PR's head commit.
+
+## Annotations
+
+Everything known about a file or line shows in the diff: file summaries, agent notes and saved answers. Clicking one opens
+its thread, and a follow-up carries the whole thread.
+
+- The agent saves notes one at a time through two tools, which reject files and lines outside its part of the diff.
+- A file is reviewed again only when its change differs from the one last reviewed.
+- An annotation stores the code it is about. The app finds that code again after a push; if it is gone, the annotation moves to
+  the file header, marked outdated.
+- Annotations from other pull requests in the same repository show when the file matches and the code is still there.
+
+## Look
+
+- The layout, colours and wording follow GitHub's pull request page. All colours come from one `Theme` value, so a new theme is a
+  new function in `breview/theme.blood`.
+- A conversation is one row of the diff list. `thread_height` must match what `draw_thread` draws, because the list places rows by
+  the heights it is given.
+- Blood has no multi-line editor for this kind of window, so the comment box is plain lines around one live text field.
+
+## Settings
+
+- `service/settings.py` lists every setting. The app draws whatever it is sent, so a new setting needs no change in the app.
+- A repository's own value wins over the one for all repositories, which wins over the default.
+- Sharing can only be turned on per repository, because it publishes to other people.
+- Notes made while saving is off are marked, and removed when the app next starts. They are never shared.
+
+## Submitting reviews
+
+- Drafts live in the local store. The service builds one GitHub review from them, so everything is posted together or not at all.
+- A submit names the commit and the comments that were on screen. It is refused if either changed.
+- A failed submit is never retried, because GitHub may have accepted it before the reply was lost.
+- Text posted without a person reading it is escaped to plain text.
+- A comment whose code is no longer in the diff goes into the review summary with its file name.
+
+## Sharing notes
+
+- Notes are commits on `refs/blood-review/notes`, pushed directly and never forced. A lost race is fetched and tried again.
+- Each person writes only `notes/PR/LOGIN.json`, so merging never has a conflict.
+- Commits use the name and email from the person's own checkout.
+- Shared files are untrusted: malformed notes are dropped, hidden characters are shown, and the agent gets them as background.
+- A teammate's finding never enters your draft unless you add it. A file they reviewed is still reviewed by your own agent.
+
+## Code index: codegraph only
+
+Tested on a large TypeScript repository with a 33-file PR, against grep.
+
+| | codegraph 1.6.0 | gortex 0.64.15 | graphify 0.9.48 |
+|---|---|---|---|
+| First index | 18s | 74s | 75s |
+| New PR worktree | 13s | 3.5s | 86s (under load) |
+| Direct callers of a common hook | 8 of 8 | 8 of 8 | 8 of 8 |
+| Deleted hook gone after update | Yes | Yes | No |
+| Callers of a store-object method, 6 files | Not found | 1 of 6 | No match |
+| Background memory | None | About 1.4 GB | None |
+
+A PR worktree copies the base index, then syncs in the background. Agents also get grep and must use
+it before claiming that nothing calls a symbol. The index sits behind an interface; gortex is the
+fallback if cross-repo tracing becomes important.
+
+## Next
+
+Codex as a second agent, more themes, and hosts other than GitHub.

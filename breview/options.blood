@@ -1,0 +1,107 @@
+namespace breview
+
+fn switch_id(item: u64) -> ui.Id {
+    ui.key("root").child("main").child("options").child("body").child("rows").child("i$item").child("control").child("switch")
+}
+
+fn draw_switch(s: State, mut v: ui.View<Msg>, i: u64) {
+    let t = s.theme
+    let on = s.items[i].value == "on"
+    let track = v.style(ui.Style.plain().with_bg(rgb(if on { t.accent_bg } else { t.button })).with_border(1.0, rgb(if on { t.accent_bg } else { t.border })).with_radius(11.0))
+    let knob = v.style(ui.Style.plain().with_bg(rgb(if on { 0xffffff } else { t.muted })).with_radius(8.0))
+    let state = v.style(words(12.0, ui.FACE_REGULAR, t.muted))
+    v.row("switch", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 8.0, align: .Center }) { mut v =>
+        v.on_click(Msg.Set { item: i, value: if on { "off" } else { "on" } })
+        v.text("l", if on { "On" } else { "Off" }, state)
+        v.row("track", ui.Box { w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 22.0 }, align: .Center, justify: if on { .End } else { .Start }, style: track, pad: ui.Insets { left: 3.0, right: 3.0 } }) { mut v =>
+            v.row("knob", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, style: knob }) { _v => }
+        }
+    }
+}
+
+fn draw_choices(s: State, mut v: ui.View<Msg>, i: u64) {
+    let t = s.theme
+    let frame = v.style(ui.Style.plain().with_bg(rgb(t.inset)).with_border(1.0, rgb(t.border)).with_radius(6.0))
+    v.row("choices", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 2.0, align: .Center, style: frame, pad: ui.Insets { left: 3.0, right: 3.0 } }) { mut v =>
+        for o in s.items[i].options { quiet(mut v, t, o.value, o.label, s.items[i].value == o.value, Msg.Set { item: i, value: o.value.clone() }) }
+    }
+}
+
+fn draw_typed(s: State, mut v: ui.View<Msg>, i: u64) {
+    let t = s.theme
+    let field = v.style(words(12.0, ui.FACE_MONO, t.text).with_bg(rgb(t.inset)).with_border(1.0, rgb(t.border)).with_radius(6.0).with_pad_xy(8.0, 5.0))
+    v.row("typed", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+        v.text_field("field", s.items[i].label, s.typed[i], ui.FieldSpec { w: .Fixed { pt: 300.0 }, h: .Fixed { pt: 28.0 }, style: field }) { move change => Msg.Typing { item: i, change: move change } }
+        v.on_key(.Enter, ui.Mods {}, Msg.SaveText { item: i })
+        if s.typed[i].value != s.items[i].value { primary(mut v, t, "save", "Save", Msg.SaveText { item: i }) }
+    }
+}
+
+fn draw_settings(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let title = v.style(words(20.0, ui.FACE_SEMIBOLD, t.text))
+    let head = v.style(words(15.0, ui.FACE_SEMIBOLD, t.text))
+    let name = v.style(words(13.0, ui.FACE_SEMIBOLD, t.text))
+    let dim = v.style(words(12.0, ui.FACE_REGULAR, t.muted))
+    let warn = v.style(words(12.0, ui.FACE_REGULAR, t.yellow))
+    let rule = v.style(ui.Style.plain().with_bg(rgb(t.border)))
+    let field = v.style(words(12.0, ui.FACE_REGULAR, if s.new_repo.value.is_empty() { t.muted } else { t.text }).with_bg(rgb(t.canvas)).with_border(1.0, rgb(t.border)).with_radius(6.0).with_pad_xy(8.0, 5.0))
+    let row = v.style(ui.Style { radius: 6.0, hover_bg: .Some(rgb(t.subtle)) })
+    let here = v.style(ui.Style { radius: 6.0, bg: .Some(rgb(t.button)) })
+    let link = v.style(words(12.5, ui.FACE_REGULAR, t.text))
+    v.col("options", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 20.0, right: 20.0, top: 30.0 } }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed { pt: 44.0 }, gap: 12.0, align: .Center }) { mut v =>
+            v.text("t", "Settings", title)
+            v.text_box("notice", s.notice, .Fill, .Fixed { pt: LINE }, warn)
+            button(mut v, t, "close", "Close", Msg.Settings)
+        }
+        v.row("rule", ui.Box { h: .Fixed { pt: 1.0 }, style: rule }) { _v => }
+        v.row("body", ui.Box { h: .Fill, gap: 28.0, pad: ui.Insets { top: 14.0 } }) { mut v =>
+            v.col("scopes", ui.Box { w: .Fixed { pt: 220.0 }, h: .Fill, gap: 2.0 }) { mut v =>
+                v.row("all", ui.Box { h: .Fixed { pt: 30.0 }, align: .Center, style: if s.scope.is_empty() { here } else { row }, pad: ui.Insets { left: 10.0, right: 8.0 } }) { mut v =>
+                    v.on_click(Msg.Scope { repo: "" })
+                    v.text("n", "All repositories", link)
+                }
+                for r in s.scopes {
+                    v.row(r, ui.Box { h: .Fixed { pt: 30.0 }, align: .Center, style: if s.scope == r { here } else { row }, pad: ui.Insets { left: 10.0, right: 8.0 } }) { mut v =>
+                        v.on_click(Msg.Scope { repo: r.clone() })
+                        v.text_box("n", r, .Fill, .Fixed { pt: LINE }, link)
+                    }
+                }
+                v.row("add", ui.Box { h: .Fixed { pt: 44.0 }, gap: 6.0, align: .Center }) { mut v =>
+                    v.text_field("field", "OWNER/NAME", s.new_repo, ui.FieldSpec { h: .Fixed { pt: 28.0 }, style: field }) { move change => Msg.RepoName(move change) }
+                    v.on_key(.Enter, ui.Mods {}, Msg.AddRepo)
+                    button(mut v, t, "go", "Add", Msg.AddRepo)
+                }
+            }
+            v.scroll("rows", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                v.text("scope", if s.scope.is_empty() { "These apply to every repository that does not set its own value." } else { "These apply to ${s.scope} only. The rest follow All repositories." }, dim)
+                for i in 0..s.items.len() {
+                    let x = s.items[i]
+                    if i == 0 || s.items[i - 1].section != x.section {
+                        v.col("s$i", ui.Box { gap: 8.0, pad: ui.Insets { top: 20.0, bottom: 4.0 } }) { mut v =>
+                            v.text("t", x.section, head)
+                            v.row("r", ui.Box { h: .Fixed { pt: 1.0 }, style: rule }) { _v => }
+                        }
+                    }
+                    v.row("i$i", ui.Box { gap: 20.0, align: .Center, pad: ui.Insets { top: 9.0, bottom: 9.0, right: 8.0 } }) { mut v =>
+                        v.col("words", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                            v.text("l", x.label, name)
+                            v.text_box("a", x.about, .Fill, .Hug, dim)
+                        }
+                        v.row("control", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                            if x.own && !(x.key == "share") { quiet(mut v, t, "default", "Use default", false, Msg.Default { item: i }) }
+                            if x.options.is_empty() { draw_typed(s, mut v, i) } else if x.options[0].value == "on" { draw_switch(s, mut v, i) } else { draw_choices(s, mut v, i) }
+                        }
+                    }
+                }
+                if !s.scope.is_empty() {
+                    v.row("remove", ui.Box { gap: 20.0, align: .Center, pad: ui.Insets { top: 24.0, bottom: 24.0, right: 8.0 } }) { mut v =>
+                        v.text_box("a", "Takes this repository and its settings out of the app. Saved notes stay on this Mac.", .Fill, .Hug, dim)
+                        button(mut v, t, "go", "Remove repository", Msg.RemoveRepo)
+                    }
+                }
+            }
+        }
+    }
+}

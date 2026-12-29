@@ -1,0 +1,78 @@
+<img src="assets/logo.png" alt="" width="96">
+
+# breview
+
+Desktop app for reviewing GitHub pull requests, with an agent to ask about the code. The design is in `docs/design.md`.
+
+## Run
+
+Needs Blood 0.0.26, Python 3.11 or newer, and a signed-in `gh`, `uv`, `codegraph` 1.6.0, and
+Claude Code signed in to your subscription. Set up the service once:
+
+    uv venv --python 3.11 service/.venv
+    uv pip install --python service/.venv/bin/python -r service/requirements.txt
+
+    ln -s "$PWD/run.sh" ~/.local/bin/breview
+
+Then start it. No setup is needed for a repository: the one in the current folder is shown, and so is one you name.
+
+    breview
+    breview OWNER/REPO#NUMBER
+
+Add other repositories under Settings to see them every time.
+
+## Settings
+
+Everything is optional. "Settings" at the top left has a page for all repositories and one for each repository, whose own values
+win. "Use default" removes a repository's own value. The file is `~/.config/breview/config.json`.
+
+- Notes: save them or not, show them in the diff, include ones from other pull requests, share them with your team.
+- Agent: what happens after a review, skills to follow, model, reuse saved answers, index the code.
+- Reviewing: ask before posting, fold viewed files, ticket pattern.
+
+With saving off, new notes and answers are removed the next time the app starts. Pending comments are always kept.
+
+## Shared notes
+
+Off until you turn on "Share notes with your team" for a repository, or run `breview init` inside it.
+
+File summaries and findings from "Review with agent" are pushed after each review and fetched when you open a pull request.
+Teammates' notes are labelled with their name. Your questions, answers and unsent drafts are never shared.
+
+They live on `refs/blood-review/notes`, which is not a branch, so there are no pull requests, merges or CI runs. Sharing
+needs push access. Anyone who can read the repository can read the notes, and the history keeps removed ones. A public
+repository can only be shared with `breview init --public`.
+
+## Ask about code
+
+Click a line, shift-click to extend to a range, or click a file header. The comment box opens under it. Use the "Ask agent"
+tab, type a question and press Enter.
+Answers are saved per line and reused while the code is unchanged. Blue line numbers have saved answers.
+
+## Notes in the diff
+
+"Review with agent" describes each changed file and pins notes to lines. After a push it only reviews files that changed.
+Lock files are skipped, and the status line says so. Generated files and snapshots are reviewed last.
+
+Notes, your saved answers and GitHub comments sit in one conversation under the lines they are about. Long ones
+are cut to a few lines until you open them, and resolved ones are folded. Marking a file as Viewed folds it.
+Notes move with their code, and ones written for another pull request on the same file are labelled with its number.
+
+## Submit a review
+
+Click a line, write a comment and press Cmd+Enter, or use "Add to review" on an agent note or answer. "Submit review" lists
+every pending comment. Edit or remove them, write a summary, choose Comment, Approve or Request changes, then submit. It asks once more
+before posting. If new commits arrived, it asks you to open the pull request again first.
+
+Two settings decide what an agent review does:
+
+- Skills: files or skill folders the agent follows while reviewing. It can only read, so steps that run commands or start
+  other agents are skipped. Each file is cut at 40,000 characters.
+- After an agent review: Notes only, Draft (the default), which also adds findings to your review, or Post, which sends them
+  to GitHub without asking. Post only ever comments. It keeps a draft instead when the review is incomplete, or when
+  your review already holds your own work or findings from an earlier run. With Post, the agent reads skill files but cannot browse skill folders.
+
+## Check
+
+    python3 service/check.py
+    cd breview && blood check && blood test

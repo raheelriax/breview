@@ -1,0 +1,61 @@
+"""Turns a draft into one GitHub review."""
+import html, re
+
+EVENTS = {"comment": "COMMENT", "approve": "APPROVE", "request_changes": "REQUEST_CHANGES"}
+CODE = ("add", "del", "ctx")
+
+
+def anchor(rows: list[dict], draft: dict) -> tuple[int, int] | None:
+    """Where the draft's code is in the current diff, or None. GitHub rejects a range that crosses a gap in the diff."""
+    key = "o" if draft["side"] == "old" else "n"
+    wanted = [line for line in draft["code"].split("\n") if line.strip()]
+    spots = [i for i, r in enumerate(rows) if r["k"] in CODE and r[key]]
+    start = next((i for i in spots if rows[i][key] == draft["first"] and (not wanted or rows[i]["t"] in wanted)), None)
+    for line in wanted if start is None else ():
+        found = [i for i in spots if rows[i]["t"] == line]
+        if found:
+            start = min(found, key=lambda i: abs(rows[i][key] - draft["first"]))
+            break
+    if start is None:
+        return None
+    first = last = rows[start][key]
+    for row in rows[start:]:
+        if row["k"] == "hunk" or row[key] > first + draft["last"] - draft["first"]:
+            break
+        last = row[key] or last
+    return first, last
+
+
+def build(files: list[dict], drafts: list[dict], summary: str, verdict: str, head: str) -> dict:
+    by_path, comments, loose = {f["path"]: f for f in files}, [], []
+    for draft in drafts:
+        file = by_path.get(draft["path"])
+        lines = anchor(file["rows"], draft) if file and draft["side"] != "file" else None
+        if lines is None:
+            name = re.sub(r"[`\s]+", " ", draft["path"])
+            loose.append(f"- `{name}`: {draft['body']}")
+            continue
+        side = "LEFT" if draft["side"] == "old" else "RIGHT"
+        comment = {"path": draft["path"], "body": draft["body"], "side": side, "line": lines[1]}
+        if lines[0] < lines[1]:
+            comment.update(start_line=lines[0], start_side=side)
+        comments.append(comment)
+    body = "\n\n".join(part for part in (summary.strip(), "\n".join(loose)) if part)
+    if not body and not comments and verdict != "approve":
+        raise ValueError("Add a comment or a summary first")
+    if not body and verdict != "approve":
+        body = "Comments are on the lines below."
+    return {"commit_id": head, "event": EVENTS[verdict], "body": body, "comments": comments}
+
+
+def unread(text: str) -> str:
+    """Agent text that nobody has read yet is shown as plain text: no links, images, mentions or HTML."""
+    plain = re.sub(r"([\\`*_\[\]()!#|~])", r"\\\1", html.escape(text, quote=False))
+    return re.sub(r"(?i)(@|:(?=//)|www(?=\.))", "\\1\u200b", plain)
+
+
+def overview(notes: list[dict]) -> str:
+    bugs, concerns = (sum(n["kind"] == kind for n in notes) for kind in ("bug", "concern"))
+    parts = [f"{n} {one if n == 1 else many}" for n, one, many in
+             ((bugs, "possible bug", "possible bugs"), (concerns, "thing worth checking", "things worth checking")) if n]
+    return f"Found {' and '.join(parts)}." if parts else ""
