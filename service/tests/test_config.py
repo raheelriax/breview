@@ -1,6 +1,10 @@
 """Agent settings and the setup guide."""
 
-from config import guide, settings
+import tempfile
+from pathlib import Path
+
+from agents import review
+from config import commands, guide, settings
 
 
 for given, value in (("codex:gpt-5", "codex:gpt-5"), ("", ""), ("anthropic/claude", "anthropic/claude")):
@@ -36,3 +40,27 @@ for where, bad in (("a/b", "dark"), ("", "../x"), ("", "")):
     except ValueError:
         pass
 assert whole["defaults"]["theme"] == "light"
+
+with tempfile.TemporaryDirectory() as folder:
+    ours = Path(folder) / ".claude"
+    (ours / "commands").mkdir(parents=True)
+    (ours / "skills/tidy").mkdir(parents=True)
+    (ours / "commands/check-pr.md").write_text("---\nname: check-pr\n---\nLook at $ARGUMENTS closely.\n")
+    (ours / "skills/tidy/SKILL.md").write_text("Look for leftovers.")
+    assert commands.expand("/check-pr security first", folder) == "Look at security first closely."
+    assert commands.expand("/tidy and be brief", folder) == "Look for leftovers.\n\nand be brief"
+    assert commands.expand("Check names. /check-pr is for later", folder) == "Check names. /check-pr is for later"
+    config = {"repos": [{"name": "a/b", "path": folder}, {"name": "a/c"}]}
+    settings.change(config, "", "prompt", "Be brief")
+    settings.change(config, "a/b", "prompt", "/check-pr all")
+    asked = [settings.resolve(config, repo)["prompt"] for repo in config["repos"]]
+    assert asked == ["/check-pr all", "Be brief"]
+    for wrong in ("/no-such-command", "/../../etc/passwd"):
+        try:
+            settings.change(config, "a/b", "prompt", wrong)
+            assert wrong.startswith("/..")
+        except ValueError:
+            assert not wrong.startswith("/..")
+system, _ = review.guides([], asked="Look for leftovers.")
+assert system.startswith(review.SYSTEM) and "<request>\nLook for leftovers.\n</request>" in system and "read-only" in system
+assert review.guides([])[0] == review.SYSTEM

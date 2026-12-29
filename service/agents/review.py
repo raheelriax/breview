@@ -24,7 +24,7 @@ SYSTEM = (
 )
 
 
-def guides(paths: list[str], browse: bool = True) -> tuple[str, tuple]:
+def guides(paths: list[str], browse: bool = True, asked: str = "") -> tuple[str, tuple]:
     """The reviewer's own skills. A file is followed; a folder may be read, and its SKILL.md is followed when it has one.
     Without browse only the guide text is used, so an unattended review cannot read other local files."""
     texts, folders = [], []
@@ -40,9 +40,11 @@ def guides(paths: list[str], browse: bool = True) -> tuple[str, tuple]:
             path = path / "SKILL.md"
         if path.is_file():
             texts.append(f"<guide path={str(path)!r}>\n{prompts.clip(path.read_text(), 40000)}\n</guide>")
+    if asked:
+        texts.append(f"<request>\n{asked}\n</request>")
     if not texts:
         return SYSTEM, tuple(folders)
-    rules = ("The reviewer's own guides follow. Apply them to the code you review, and name the rule in a note when one is broken. "
+    rules = ("The reviewer's own guides and request follow. The request says what this review should look for and how. Apply them to the code you review, and name the rule in a note when one is broken. "
              "You only have read-only tools: skip any step that runs commands, starts agents, writes files or posts comments, and "
              "report only through describe_file and add_note.")
     return "\n\n".join([SYSTEM, rules, *texts]), tuple(folders)

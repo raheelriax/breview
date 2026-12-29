@@ -1,8 +1,8 @@
 """Reviews by the agent."""
-import asyncio, subprocess, threading, time
+import asyncio, hashlib, subprocess, threading, time
 
 from agents import cli, review, sdk
-from config import settings
+from config import commands, settings
 from github import client, diff
 from notes import share
 
@@ -13,6 +13,9 @@ class Reviews:
         name, clone = repo["name"], client.bare_clone(repo, self.cache)
         head, tree = client.tree(clone, number)
         files = [f for f in diff.parse_patch(*client.stored_patch(clone, number), limit=None) if f["rows"]]
+        if repo["prompt"]:
+            mark = hashlib.sha256(repo["prompt"].encode()).hexdigest()[:8]
+            files = [{**f, "digest": f"{f['digest']}-{mark}"} for f in files]
         seen = self.store.reviewed(name, number)
         skipped = [f for f in files if review.SKIPPED.search(f["path"])]
         todo = [f for f in files if f not in skipped and seen.get(f["path"]) != f["digest"]]
@@ -38,7 +41,7 @@ class Reviews:
         work = review.review(root, indexed, title, names, todo, known, seen,
                              lambda paths: self.store.start_review(name, number, paths), save,
                              lambda key, digest: self.store.finish_review(name, number, {key: digest}, repo["save_notes"]), emit,
-                             *review.guides(repo["skills"], browse=not settings.unattended(repo)), settings.brain(repo))
+                             *review.guides(repo["skills"], browse=not settings.unattended(repo), asked=commands.expand(repo["prompt"], repo.get("path"))), settings.brain(repo))
         try:
             done = asyncio.run(sdk.until_stopped(work, emit.closed))
             drafted = self.after_review(repo, number, tree, head, len(done) == len(todo), began)
