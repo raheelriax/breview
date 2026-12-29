@@ -1,12 +1,12 @@
 namespace breview
 
-@derive(Copy, Eq) pub enum AgentView { Notes, Activity }
+@derive(Copy, Eq) pub enum AgentView { Chat, Notes, Activity }
 
 // One thing the agent did during a review. seconds counts from the start of the review.
 @derive(std.Json) pub struct Deed { r#type: str = "", kind: str, text: str, words: str = "", seconds: u64 }
 
 // A row of the panel: a note, by its place in the answers, or a deed of the running review.
-@derive(Copy, Eq) pub enum AgentRow { Note { answer: u64 }, Deed { at: u64 }, Rest }
+@derive(Copy, Eq) pub enum AgentRow { Talk { at: u64 }, Note { answer: u64 }, Deed { at: u64 }, Rest }
 
 fn agent_over(s: State) -> bool { main_width(s) - (if s.hide_tree { SPACE_8 } else { tree_width(s) }) - AGENT_PANEL < DIFF_LEAST }
 fn agent_width(s: State) -> f32 { if s.agent_on && !agent_over(s) { AGENT_PANEL } else { 0.0 } }
@@ -42,6 +42,7 @@ fn few_rows(text: str, room: f32, most: u64) -> Vec<MdRow> {
 fn agent_row_height(s: State, row: AgentRow) -> f32 {
     match row {
         AgentRow.Rest => FILE_ROW,
+        AgentRow.Talk { at } => chat_height(s, at),
         AgentRow.Deed { at } => {
             let j = job_of(s, s.repo, s.number) ?? { return FILE_ROW }
             if !s.jobs[j].shown.contains(at) { return FILE_ROW }
@@ -61,10 +62,15 @@ fn agent_top(s: State) -> f32 {
     AGENT_TITLE + AGENT_STATE + SEGMENT + SPACE_4 + SPACE_8 + told
 }
 
+// Chat before any review, the notes after one, until the user picks a view.
+fn choose_view(mut s: State) {
+    if !s.agent_chosen { s.agent_view = if job_of(s, s.repo, s.number) is .None && panel_notes(s).is_empty() { .Chat } else { .Notes } }
+}
+
 fn lay_agent(mut s: State) {
     let rows: Vec<AgentRow> = []
     let job = job_of(s, s.repo, s.number)
-    if s.agent_view == AgentView.Notes { for i in panel_notes(s) { rows.push(.Note { answer: i }) } } else if job is .Some(j) {
+    if s.agent_view == AgentView.Chat { for i in 0..s.talks.len() { rows.push(.Talk { at: i }) } } else if s.agent_view == AgentView.Notes { for i in panel_notes(s) { rows.push(.Note { answer: i }) } } else if job is .Some(j) {
         for i in 0..s.jobs[j].deeds.len() { rows.push(.Deed { at: i }) }
         if s.jobs[j].running { rows.push(.Rest) }
     }
@@ -75,7 +81,7 @@ fn lay_agent(mut s: State) {
     let before = s.agent_tall - s.agent_list.view
     let follow = s.agent_view == AgentView.Activity && at >= std.num.max(before, 0)
     let list = ui.VList.from(MAX_ROWS, 0, heights, Vec.filled<bool>(rows.len(), false), LIST_START, FILE_ROW * WHEEL_ROWS)
-    list.view = ui.engine.units(std.num.max(s.height - HEADER - agent_top(s), LIST_MIN))
+    list.view = ui.engine.units(std.num.max(s.height - HEADER - agent_top(s) - chat_foot(s), LIST_MIN))
     s.agent_tall = all
     s.agent_rows = move rows
     s.agent_list = move list

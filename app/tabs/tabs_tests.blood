@@ -19,7 +19,7 @@ test "switching tabs keeps the diff, the selection and the typed comment" {
     press(mut s, Msg.OpenTab { at: 0 })
     assert tab_names(s) == "[1] 2 " && s.lines.len() == 9 && s.files.len() == 2 && s.head == "h1" && !s.want_open
     assert value_of(s.box) == "half a thought" && where(s) != ""
-    assert std.json.decode<DraftRequest>(s.changes[s.changes.len() - 1].body)?.action == "refresh"
+    assert std.json.decode<DraftRequest>(s.changes[s.changes.len() - 2].body)?.action == "refresh"
 }
 
 test "a pull request left while loading, or with new commits, is fetched again" {

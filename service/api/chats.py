@@ -4,13 +4,12 @@ import asyncio, subprocess
 from agents import cli, prompts, review, sdk
 from config import settings
 from github import client
-from notes.store import same_question
 
 
 class Chats:
     def chat(self, args, emit):
         repo, number = self.repos[args["repo"]], int(args["number"])
-        name, question = repo["name"], same_question(args["question"])
+        name, question = repo["name"], args["question"].strip()
         if not question:
             raise ValueError("Type a question first")
         clone = client.bare_clone(repo, self.cache)
@@ -41,7 +40,8 @@ class Chats:
             return
         if args["action"] == "clear":
             self.store.clear_chat(repo["name"], number)
-        self.emit_chat(client.bare_clone(repo, self.cache), repo["name"], number, emit)
+        clone = client.bare_clone(repo, self.cache) if self.store.chat(repo["name"], number) else None
+        self.emit_chat(clone, repo["name"], number, emit)
 
     def emit_chat(self, clone, name, number, emit):
         said = self.store.chat(name, number)

@@ -1,10 +1,10 @@
 namespace breview
 
-@derive(Copy, Eq) pub enum Ink { Plain, Strong, Italic, Struck, Code, Link }
+@derive(Copy, Eq) pub enum Ink { Plain, Strong, Italic, Struck, Code, Link, File }
 pub struct Span { t: str, ink: Ink }
 @derive(Copy, Eq) pub enum Tone { Plain, Head, Del, Add }
 @derive(Copy, Eq) pub enum Cap { Open, Top, Bottom }
-pub struct MdRow { spans: Vec<Span>, block: bool, quote: bool = false, tall: f32 = CARD_ROW, cap: Cap = .Open, tone: Tone = .Plain }
+pub struct MdRow { spans: Vec<Span>, block: bool, quote: bool = false, tall: f32 = CARD_ROW, cap: Cap = .Open, tone: Tone = .Plain, hang: f32 = 0.0 }
 
 // Splits one line of Markdown into styled pieces. Unmatched markers stay as text.
 fn inline(text: str, strong: bool) -> Vec<Span> {
@@ -166,17 +166,17 @@ fn markdown(text: str, room: f32, replaced: str = "", at: str = "") -> Vec<MdRow
             for w in 0..words.len() {
                 let piece = if w + 1 < words.len() { "${words[w]} " } else { words[w].clone() }
                 if used + ink_width(words[w], s.ink) > room && used > start {
-                    out.push(std.mem.replace(mut row, MdRow { spans: [], block: false }))
-                    used = if s.ink == Ink.Code { SPACE_4 * 2.0 } else { 0.0 }
+                    out.push(std.mem.replace(mut row, MdRow { spans: [], block: false, hang: start }))
+                    used = start + (if s.ink == Ink.Code { SPACE_4 * 2.0 } else { 0.0 })
                 }
-                while ink_width(piece, s.ink) > room {
-                    let end = fitting(piece, room, s.ink)
+                while ink_width(piece, s.ink) > room - start {
+                    let end = fitting(piece, room - start, s.ink)
                     if end >= piece.len() { break }
                     let part = piece[0..end].clone()
                     add_span(mut row, part, s.ink)
                     piece = piece[end..piece.len()].clone()
-                    out.push(std.mem.replace(mut row, MdRow { spans: [], block: false }))
-                    used = 0.0
+                    out.push(std.mem.replace(mut row, MdRow { spans: [], block: false, hang: start }))
+                    used = start
                 }
                 if !piece.is_empty() { add_span(mut row, piece, s.ink); used += ink_width(piece, s.ink) }
             }

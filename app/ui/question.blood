@@ -1,6 +1,6 @@
 namespace breview
 
-@derive(Eq) pub enum Question { None, CloseTab { repo: str, number: u64 }, Quit, RemoveRepo { repo: str }, DropPrompt { item: u64 }, Discard }
+@derive(Eq) pub enum Question { None, CloseTab { repo: str, number: u64 }, Quit, RemoveRepo { repo: str }, DropPrompt { item: u64 }, Discard, ClearChat }
 
 pub struct Wording { title: str, about: str, yes: str, no: str }
 
@@ -12,7 +12,7 @@ fn answering(s: State, repo: str, number: u64) -> bool { s.busy && s.live.repo =
 
 fn working_at(s: State, repo: str, number: u64) -> bool {
     if job_of(s, repo, number) is .Some(j) { if s.jobs[j].running { return true } }
-    answering(s, repo, number)
+    answering(s, repo, number) || chatting(s, repo, number)
 }
 
 fn running_jobs(s: State) -> Vec<u64> {
@@ -49,6 +49,7 @@ fn wording(s: State) -> Wording {
         Question.RemoveRepo { repo } => Wording { title: "Remove $repo?", about: "Its pull requests and settings leave breview. Nothing changes on GitHub.", yes: "Remove", no: "Keep it" },
         Question.DropPrompt { .. } => Wording { title: "Delete this repository’s prompt?", about: "${s.scope} goes back to the default prompt. The text cannot be brought back.", yes: "Use default", no: "Keep my prompt" },
         Question.Discard => Wording { title: "Discard this comment?", about: "The text has not been saved.", yes: "Discard", no: "Keep writing" },
+        Question.ClearChat => Wording { title: "Clear this chat?", about: "Its questions and answers are deleted from this Mac. Notes and comments stay.", yes: "Clear chat", no: "Keep it" },
         Question.None => Wording { title: "", about: "", yes: "", no: "" },
     }
 }
@@ -64,7 +65,7 @@ fn pose(mut s: State, move q: Question, mut cmds: ui.Cmds<Msg>) {
 fn settle_question(mut s: State) {
     let over = match s.question {
         Question.CloseTab { repo, number } => !working_at(s, repo, number),
-        Question.Quit => running_jobs(s).is_empty() && !s.busy,
+        Question.Quit => running_jobs(s).is_empty() && !s.busy && !s.chat_busy,
         _ => false,
     }
     if over { s.question = .None }
@@ -75,6 +76,7 @@ fn agree(mut s: State, mut cmds: ui.Cmds<Msg>) {
         Question.CloseTab { repo, number } => {
             if job_of(s, repo, number) is .Some(j) { if s.jobs[j].running { halt(mut s, j) } }
             if answering(s, repo, number) { s.busy = false; s.want_stop = true }
+            if chatting(s, repo, number) { s.chat_busy = false; s.stop_chat = true }
             for i in 0..s.marks.len() { if s.marks[i].repo == repo && s.marks[i].number == number { close_tab(mut s, i); break } }
             rebuild_nav(mut s)
         },
@@ -82,6 +84,7 @@ fn agree(mut s: State, mut cmds: ui.Cmds<Msg>) {
         Question.RemoveRepo { repo } => setting(mut s, "remove", repo, "", ""),
         Question.DropPrompt { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "reset", at, key, "") },
         Question.Discard => { s.box = Composer {}; close_dock(mut s); cmds.focus(ui.Id.none()) },
+        Question.ClearChat => { if chatting(s, s.repo, s.number) { s.chat_busy = false; s.stop_chat = true }; s.talks = []; lay_agent(mut s); chats(mut s, "clear", 0) },
         Question.None => {},
     }
 }

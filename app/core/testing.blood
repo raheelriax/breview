@@ -78,7 +78,7 @@ priv fn read(rows: Vec<MdRow>) -> str {
     for r in rows {
         if r.spans.is_empty() { continue }
         if r.block { out.push("|") }
-        for s in r.spans { out.push(match s.ink { Ink.Plain => s.t.clone(), Ink.Italic => "/${s.t}/", Ink.Struck => "~${s.t}~", Ink.Strong => "<${s.t}>", Ink.Code => "{${s.t}}", Ink.Link => "(${s.t})" }) }
+        for s in r.spans { out.push(match s.ink { Ink.Plain => s.t.clone(), Ink.Italic => "/${s.t}/", Ink.Struck => "~${s.t}~", Ink.Strong => "<${s.t}>", Ink.Code => "{${s.t}}", Ink.Link => "(${s.t})", Ink.File => "[${s.t}]" }) }
         out.push("/")
     }
     out

@@ -1,0 +1,128 @@
+namespace breview
+
+fn draw_talk(s: State, mut v: ui.View<Msg>, slot: u64, at: u64) {
+    let t = s.theme
+    let c = s.talks[at]
+    let live = chat_live(s, at)
+    let wrong = talk_wrong(s, at)
+    let sides = ui.Insets { left: SPACE_12, right: SPACE_12 }
+    v.col_ix(slot, ui.Box { h: .Fixed { pt: chat_height(s, at) } }) { mut v =>
+        v.row("asked", ui.Box { h: .Fixed { pt: question_height(s, at) }, gap: SPACE_8, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_8, bottom: SPACE_4 } }) { mut v =>
+            avatar(mut v, t, "You")
+            v.col("q", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v => v.text_box("t", c.question, .Fill, .Fixed { pt: wrapped(c.question, CHAT_TEXT).to_f32() * LINE_BODY }, v.style(words(.BodyStrong, t.text))) }
+        }
+        v.row("told", ui.Box { h: .Fixed { pt: answer_height(s, at) }, gap: SPACE_8, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_4, bottom: SPACE_8 } }) { mut v =>
+            agent_avatar(mut v, s, live)
+            v.col("said", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                if !wrong.is_empty() {
+                    v.row("wrong", ui.Box { h: .Fill, gap: SPACE_4 }) { mut v =>
+                        v.row("i", ui.Box { w: .Hug, h: .Fixed { pt: LINE_BODY }, align: .Center }) { mut v => icon(mut v, "w", ICON_WARNING, GLYPH, t.danger) }
+                        v.text_box("t", wrong, .Fill, .Fill, v.style(words(.Body, t.danger)))
+                    }
+                } else {
+                    let rows = talk_rows(s, talk_text(s, at))
+                    v.col("rows", ui.Box { h: .Fill }) { mut v => for k in 0..rows.len() { md_row(mut v, t, "r$k", rows[k], live) } }
+                }
+                v.row("acts", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_4, align: .Center }) { mut v =>
+                    if live {
+                        v.text_box("status", s.chat_status, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Small, t.agent)))
+                        labelled(mut v, "halt", ICON_STOP, "Stop answer", true, t.muted, plain_look(t, t.muted), Msg.StopChat)
+                    } else if !wrong.is_empty() {
+                        labelled(mut v, "again", ICON_REFRESH, "Try again", true, t.muted, plain_look(t, t.muted), Msg.AskChat { question: c.question.clone(), again: c.id })
+                    } else {
+                        labelled(mut v, "copy", ICON_COPY, if s.chat_copied == c.id { "Copied" } else { "Copy" }, true, t.muted, plain_look(t, t.muted), Msg.CopyChat { id: c.id })
+                        labelled(mut v, "again", ICON_REFRESH, "Ask again", true, t.muted, plain_look(t, t.muted), Msg.AskChat { question: c.question.clone(), again: 0 })
+                    }
+                }
+            }
+        }
+        if c.moved {
+            v.row("moved", ui.Box { h: .Fixed { pt: CHAT_DIVIDER }, gap: SPACE_10, align: .Center, pad: sides }) { mut v =>
+                let line = v.style(fill(t.border_subtle))
+                v.row("a", ui.Box { w: .Fill, h: .Fixed { pt: EDGE }, style: line }) { _v => }
+                v.text("t", moved_text(c), v.style(words(.Small, t.muted)))
+                v.row("b", ui.Box { w: .Fill, h: .Fixed { pt: EDGE }, style: line }) { _v => }
+            }
+        }
+    }
+}
+
+fn draw_chat_empty(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let center = v.style(ui.Style { text_align: .Some(.Center), ..words(.Body, t.muted) })
+    let title = v.style(words(.Title, t.text))
+    if !s.ready {
+        v.col("none", ui.Box { w: .Fill, h: .Fill, gap: SPACE_8, align: .Center, justify: .Center }) { mut v =>
+            icon(mut v, "i", ICON_AGENT, GLYPH_NOTHING, t.muted)
+            v.text("t", "No agent is ready", title)
+            v.text_box("a", "Set one up to ask questions and start reviews.", .Fixed { pt: CHAT_ABOUT }, .Hug, center)
+            button(mut v, t, "guide", "Open setup guide", Msg.Guide)
+        }
+        return
+    }
+    let look = v.style(moving(fill(t.surface).with_border(EDGE, rgb(t.border)).with_radius(RADIUS).with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)), hover_motion()))
+    let ink = v.style(words(.Body, t.text))
+    v.col("none", ui.Box { w: .Fill, h: .Fill, gap: SPACE_8, align: .Center, justify: .End, pad: ui.Insets { left: SPACE_12, right: SPACE_12, bottom: SPACE_12 } }) { mut v =>
+        icon(mut v, "i", ICON_AGENT, GLYPH_NOTHING, t.agent)
+        v.text("t", "Ask before you read", title)
+        v.text_box("a", "The agent reads the description, commits and files of this pull request.", .Fixed { pt: CHAT_ABOUT }, .Hug, center)
+        v.row("space", ui.Box { h: .Fixed { pt: SPACE_4 } }) { _v => }
+        v.col("asks", ui.Box { h: .Hug, gap: SPACE_6 }) { mut v =>
+            for q in ready_questions() {
+                v.row(q, ui.Box { h: .Fixed { pt: OFFER_ROW + SPACE_4 }, align: .Center, style: look, pad: ui.Insets { left: SPACE_10, right: SPACE_10 } }) { mut v =>
+                    v.on_click(Msg.AskChat { question: q.clone(), again: 0 })
+                    v.text("l", q, ink)
+                }
+            }
+        }
+    }
+}
+
+fn draw_chat_foot(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let c = s.chat_box
+    let empty = value_of(c).trim().is_empty()
+    let dim = v.style(words(.Small, t.muted))
+    let line = v.style(words(.Body, t.text))
+    let field = v.style(words(.Body, if empty { t.muted } else { t.text }).with_bg(ui.Color.clear()).with_pad_xy(0.0, SPACE_2))
+    v.row("foot-line", ui.Box { h: .Fixed { pt: EDGE }, style: v.style(fill(t.border_subtle)) }) { _v => }
+    v.col("foot", ui.Box { h: .Fixed { pt: chat_foot(s) - EDGE }, gap: SPACE_6, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_10, bottom: SPACE_12 } }) { mut v =>
+        v.row("ask", ui.Box { h: .Fixed { pt: chat_box_height(s) }, gap: SPACE_8, align: .End }) { mut v =>
+            v.col("area", ui.Box { w: .Fill, h: .Fill, justify: .Center, style: v.style(fill(t.surface).with_border(EDGE, rgb(if empty { t.border } else { t.accent })).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+                let (first, end) = box_window(c, CHAT_LINES)
+                for k in first..std.num.min(c.before.len(), end) { v.text_box("b$k", c.before[k].t, .Fill, .Fixed { pt: LINE_BODY }, line) }
+                v.text_field("field", if c.before.is_empty() && c.after.is_empty() { "Ask about this pull request" } else { " " }, c.line, ui.FieldSpec { style: field, h: .Fixed { pt: LINE_BODY } }) { move change => Msg.Edit { which: .Chat, change: move change } }
+                v.on_key(.Enter, ui.Mods {}, Msg.SendChat)
+                v.on_key(.Enter, ui.Mods { shift: true }, Msg.Key { which: .Chat, key: .Break })
+                v.on_key(.Escape, ui.Mods {}, Msg.LeaveChat)
+                if !c.before.is_empty() {
+                    v.on_key(.Up, ui.Mods {}, Msg.Key { which: .Chat, key: .Up })
+                    if c.line.selection.caret == 0 && c.line.selection.anchor == 0 { v.on_key(.Backspace, ui.Mods {}, Msg.Key { which: .Chat, key: .Join }) }
+                }
+                if !c.after.is_empty() { v.on_key(.Down, ui.Mods {}, Msg.Key { which: .Chat, key: .Down }) }
+                for k in 0..end - c.before.len() - 1 { v.text_box("a$k", c.after[c.after.len() - 1 - k].t, .Fill, .Fixed { pt: LINE_BODY }, line) }
+            }
+            if s.chat_busy { idle_button(mut v, t, "send", "Ask", .Hug) } else { labelled(mut v, "send", ICON_AGENT, "Ask", false, t.agent, agent_look(t), Msg.SendChat) }
+        }
+        v.row("private", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>
+            icon(mut v, "i", ICON_PRIVATE, GLYPH_BADGE, t.muted)
+            v.text("t", if reviewing(s) { "Private. Asking does not stop the review." } else { "Private. Never posted to GitHub." }, dim)
+        }
+    }
+}
+
+fn draw_chat_menu(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let box = v.style(arriving(floating(t), menu_motion()))
+    v.row("menu", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: ICON_WIDTH + SPACE_4, top: HEADER + AGENT_TITLE } }) { mut v =>
+        v.col("box", ui.Box { w: .Fixed { pt: MENU_WIDTH }, style: box, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+            v.on_click(Msg.Stay)
+            let ink = v.style(words(.Body, if s.talks.is_empty() { t.muted } else { t.danger }))
+            v.row("clear", ui.Box { h: .Fixed { pt: MENU_ROW }, gap: SPACE_8, align: .Center, style: v.style(row_look(t).with_hover_bg(rgb(t.control))), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+                v.on_click(if s.talks.is_empty() { Msg.CloseMenus } else { Msg.ClearChat })
+                icon(mut v, "i", ICON_TRASH, GLYPH, if s.talks.is_empty() { t.muted } else { t.danger })
+                v.text("l", "Clear chat", ink)
+            }
+        }
+    }
+}

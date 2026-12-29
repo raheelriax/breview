@@ -152,7 +152,7 @@ fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow, soft: bool) {
     let heavy = v.style(words(.CodeStrong, t.text))
     let base = if r.block { fill(t.control) } else { ui.Style.plain() }
     let look = v.style(if soft { arriving(base, swap_motion()) } else { base })
-    v.row(key, ui.Box { h: .Fixed { pt: CARD_ROW }, align: .Center, style: look, pad: ui.Insets { left: if r.block { SPACE_10 } else { 0.0 } } }) { mut v =>
+    v.row(key, ui.Box { h: .Fixed { pt: CARD_ROW }, align: .Center, style: look, pad: ui.Insets { left: if r.block { SPACE_10 } else { r.hang } } }) { mut v =>
         if r.quote { v.row("bar", ui.Box { w: .Fixed { pt: SPACE_12 }, h: .Fill }) { mut v => v.row("line", ui.Box { w: .Fixed { pt: SPACE_2 }, h: .Fill, style: bar }) { _v => } } }
         for k in 0..r.spans.len() {
             let x = r.spans[k]
@@ -161,6 +161,13 @@ fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow, soft: bool) {
                 v.stack("$k", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: LINE_BODY } }) { mut v =>
                     v.text("t", x.t, faint)
                     v.col("cut", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v => v.row("line", ui.Box { w: .Fill, h: .Fixed { pt: EDGE }, style: v.style(fill(t.muted)) }) { _v => } }
+                }
+                continue
+            }
+            if x.ink == Ink.File {
+                v.row("$k", ui.Box { w: .Hug, h: .Fixed { pt: INLINE_CODE }, align: .Center, style: v.style(fill(t.control).with_radius(RADIUS_SMALL).with_hover_bg(rgb(t.control_hover))), pad: ui.Insets { left: SPACE_4, right: SPACE_4 } }) { mut v =>
+                    v.on_click(Msg.GoPlace { text: x.t.clone() })
+                    v.text("l", x.t, v.style(words(.CodeBlock, t.accent)))
                 }
                 continue
             }

@@ -54,8 +54,6 @@ test "C and A act on the line under the pointer, and only type inside the commen
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
     let lines = frame("split").child("diff").child("lines")
     let at = w.rect_of(lines.index(s.slot_of[4])) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
-    w.input_with(mut s, .Key { key: .Char { ch: 'a' } }, draw, routed)
-    assert s.picked is .None
     w.input_with(mut s, .Move { x: at.x + 300.0, y: at.y + 5.0 }, draw, routed)
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
     w.input_with(mut s, .Key { key: .Char { ch: 'a' } }, draw, routed)
@@ -63,6 +61,18 @@ test "C and A act on the line under the pointer, and only type inside the commen
     w.input_with(mut s, .Down { x: 0.0, y: 0.0 }, draw, routed)
     w.input_with(mut s, .Key { key: .Char { ch: 'c' } }, draw, routed)
     assert s.tab == Tab.Write
+}
+
+test "A opens the chat with the caret in it when no line is under the pointer" {
+    let s = reviewed()
+    s.loading = false
+    let w = ui.Scene.open<Msg>(2048, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Key { key: .Char { ch: 'a' } }, draw, routed)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert s.agent_on && s.agent_view == AgentView.Chat && s.picked is .None && w.focused() == chat_id(s)
 }
 
 test "a long comment box stops growing and keeps the line being typed in view" {
