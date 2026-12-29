@@ -1,0 +1,91 @@
+namespace breview
+
+@derive(Copy, Eq) pub enum Part { Ready, Reviewing, Waiting, Feedback, Fresh, Recent }
+
+// What to do once the pull request that is being opened has loaded.
+@derive(Copy, Eq) pub enum Then { Nothing, Submit, Review }
+
+const PART_ROWS: u64 = 5
+const RECENT_ROWS: u64 = 4
+const RECENT_SHORT: u64 = 2
+const RECENT_MORE: u64 = 10
+
+fn part_key(part: Part) -> str { match part { Part.Ready => "ready", Part.Reviewing => "reviewing", Part.Waiting => "waiting", Part.Feedback => "feedback", Part.Fresh => "fresh", Part.Recent => "recent" } }
+fn part_title(part: Part) -> str {
+    match part { Part.Ready => "Ready to submit", Part.Reviewing => "Agent reviewing", Part.Waiting => "Waiting for you", Part.Feedback => "Agent feedback", Part.Fresh => "New commits since your review", Part.Recent => "Recently reviewed" }
+}
+
+fn home_event(mut s: State, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"home\"") { s.home = std.json.decode<HomeEvent>(line)?; return }
+    if line.starts_with("{\"type\": \"error\"") { s.home.reach = "offline" }
+}
+
+fn see(mut s: State) { s.outbox.push(Post { path: "/see", body: std.json.encode(SeeRequest { repo: s.repo.clone(), number: s.number }) }) }
+
+fn counted(n: u64, word: str) -> str { if n == 1 { "1 $word" } else { "$n ${word}s" } }
+
+fn job_row(s: State, j: u64) -> Option<HomeRow> {
+    let job = s.jobs[j]
+    if pr_at(s, job.repo, job.number) is .Some(i) {
+        let place = "${short_name(job.repo)} #${job.number}"
+        let about = if job.running {
+            if job.total == 0 { "$place · starting" } else { "$place · ${job.done} of ${counted(job.total, "file")} · ${counted(job.notes, "note")} so far" }
+        } else { "$place · ${if job.total == 0 { "could not start" } else { "failed after ${job.done} of ${counted(job.total, "file")} · ${counted(job.notes, "note")} kept" }}" }
+        return .Some(HomeRow { pr: s.prs[i].clone(), about: about, icon: if job.running { "" } else { "failed" }, bugs: 0, checks: 0, line: "", unread: 0 })
+    }
+    .None
+}
+
+fn home_rows(s: State, part: Part) -> Vec<HomeRow> {
+    let out: Vec<HomeRow> = []
+    let sent = match part { Part.Ready => s.home.ready.clone(), Part.Waiting => s.home.waiting.clone(), Part.Feedback => s.home.feedback.clone(), Part.Fresh => s.home.fresh.clone(), Part.Recent => s.home.recent.clone(), Part.Reviewing => [] }
+    for r in sent {
+        if part == Part.Feedback { if job_of(s, r.pr.repo, r.pr.number) is .Some(j) { if s.jobs[j].running || s.jobs[j].failed { continue } } }
+        if !s.hidden.contains(r.pr.repo) { out.push(r.clone()) }
+    }
+    for j in 0..s.jobs.len() {
+        let wanted = if part == Part.Reviewing { s.jobs[j].running } else { part == Part.Feedback && s.jobs[j].failed && !s.jobs[j].running }
+        if !wanted || s.hidden.contains(s.jobs[j].repo) { continue }
+        if job_row(s, j) is .Some(r) { out.push(r) }
+    }
+    out
+}
+
+fn row_key(s: State, part: Part, at: u64) -> (str, u64) {
+    let rows = home_rows(s, part)
+    if at < rows.len() { (rows[at].pr.repo.clone(), rows[at].pr.number) } else { ("", 0) }
+}
+
+fn shown_rows(s: State, part: Part, count: u64) -> u64 {
+    if part == Part.Recent { return std.num.min(count, (if s.height < WINDOW_SHORT { RECENT_SHORT } else { RECENT_ROWS }) + s.home_more) }
+    if s.home_all.any({ p => p == part }) { count } else { std.num.min(count, PART_ROWS) }
+}
+
+// The pull requests reviewed today, this week and this month, in the repositories that are shown.
+fn reviewed_counts(s: State) -> (u64, u64, u64) {
+    let (today, week, month) = (0u64, 0u64, 0u64)
+    for c in s.home.counts { if !s.hidden.contains(c.repo) { today += c.today; week += c.week; month += c.month } }
+    (today, week, month)
+}
+
+// Pull requests that the list does not have, such as merged ones, are added to it first.
+fn open_row(mut s: State, part: Part, at: u64, then: Then) {
+    let rows = home_rows(s, part)
+    if at >= rows.len() { return }
+    let pr = rows[at].pr.clone()
+    if pr_at(s, pr.repo, pr.number) is .None { s.prs.push(pr.clone()) }
+    if pr_at(s, pr.repo, pr.number) is .Some(i) { open_pr(mut s, i) }
+    rebuild_nav(mut s)
+    s.after_open = then
+    if !s.loading { act_after(mut s) }
+}
+
+fn act_after(mut s: State) {
+    let then = s.after_open
+    s.after_open = .Nothing
+    match then {
+        Then.Nothing => {},
+        Then.Submit => s.panel = true,
+        Then.Review => if failed_review(s) is .Some(text) { start_review(mut s, move text, false) } else if !reviewing(s) { open_start(mut s) },
+    }
+}

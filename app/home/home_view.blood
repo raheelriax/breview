@@ -1,0 +1,171 @@
+namespace breview
+
+fn part_id(part: Part) -> ui.Id { frame("home").child("columns").child("left").child(part_key(part)).child("r0") }
+
+fn home_gap(s: State) -> f32 { if narrow(s) { SPACE_16 } else { HOME_GAP } }
+
+fn draw_number(mut v: ui.View<Msg>, t: Theme, key: str, count: str, label: str, to: Option<Part>) {
+    let big = v.style(words(.PageTitle, t.text))
+    let dim = v.style(words(.Small, t.muted))
+    v.col(key, ui.Box { w: .Fill, gap: SPACE_2, style: v.style(row_look(t)) }) { mut v =>
+        if to is .Some(part) { v.on_click(Msg.ToPart { part: part }) }
+        v.text("n", count, big)
+        v.text("l", label, dim)
+    }
+}
+
+fn from_github(s: State, n: u64) -> str { if s.home.known == "all" { "$n" } else { "–" } }
+
+fn draw_numbers(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let box = v.style(fill(t.surface).with_radius(RADIUS_CARD))
+    let head = v.style(words(.SmallStrong, t.muted))
+    let edges = ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_12, bottom: SPACE_12 }
+    let (today, week, month) = reviewed_counts(s)
+    v.row("numbers", ui.Box { gap: home_gap(s) }) { mut v =>
+        v.col("yours", ui.Box { w: .Fill, gap: SPACE_6, style: box, pad: edges }) { mut v =>
+            v.text("h", "Your reviews", head)
+            v.row("n", ui.Box { gap: SPACE_8 }) { mut v =>
+                draw_number(mut v, t, "a", "${home_rows(s, .Reviewing).len()}", "Agent reviewing", .Some(.Reviewing))
+                draw_number(mut v, t, "b", if s.home.known.is_empty() { "–" } else { "${home_rows(s, .Waiting).len()}" }, "Waiting for you", .Some(.Waiting))
+                draw_number(mut v, t, "c", "${home_rows(s, .Ready).len()}", "Ready to submit", .Some(.Ready))
+            }
+        }
+        v.col("done", ui.Box { w: .Fill, gap: SPACE_6, style: box, pad: edges }) { mut v =>
+            v.text("h", "Pull requests you reviewed", head)
+            v.row("n", ui.Box { gap: SPACE_8 }) { mut v =>
+                draw_number(mut v, t, "a", from_github(s, today), "Today", .None)
+                draw_number(mut v, t, "b", from_github(s, week), "This week", .None)
+                draw_number(mut v, t, "c", from_github(s, month), "This month", .None)
+            }
+        }
+    }
+}
+
+fn row_icon(t: Theme, part: Part, r: HomeRow) -> (str, u32) {
+    if r.icon == "failed" || r.icon == "changes" { return (ICON_WARNING, t.danger) }
+    match part {
+        Part.Ready => (ICON_PENDING, t.pending),
+        Part.Reviewing => (ICON_AGENT, t.agent),
+        Part.Waiting => (ICON_PR_OPEN, t.success),
+        Part.Feedback => (ICON_DONE, t.agent),
+        Part.Fresh => (ICON_REFRESH, t.accent),
+        Part.Recent => if r.icon == "approved" { (ICON_DONE, t.success) } else { (ICON_COMMENT, t.muted) },
+    }
+}
+
+fn draw_home_row(s: State, mut v: ui.View<Msg>, part: Part, i: u64, r: HomeRow) {
+    let t = s.theme
+    let title = v.style(words(.BodyStrong, t.text))
+    let dim = v.style(words(.Small, t.muted))
+    let body = v.style(words(.Body, t.text))
+    let (sign, ink) = row_icon(t, part, r)
+    v.row("r$i", ui.Box { min_h: HOME_ROW, gap: SPACE_10, align: .Center, style: v.style(row_look(t)), pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+        v.on_click(Msg.OpenRow { part: part, at: i })
+        v.col("sign", ui.Box { w: .Hug, h: .Fill, pad: ui.Insets { top: SPACE_2 } }) { mut v => agent_icon(mut v, s, "i", sign, GLYPH_LARGE, ink, part == Part.Reviewing) }
+        v.col("words", ui.Box { w: .Fill }) { mut v =>
+            v.text_box("t", r.pr.title, .Fill, .Fixed { pt: LINE_BODY }, title)
+            v.text_box("a", r.about, .Fill, .Fixed { pt: LINE }, dim)
+            if r.bugs + r.checks > 0 {
+                v.row("kinds", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>
+                    if r.bugs > 0 { icon(mut v, "i", ICON_WARNING, GLYPH_BADGE, t.danger); v.text("b", counted(r.bugs, "possible bug"), v.style(words(.SmallStrong, t.danger))) }
+                    if r.bugs > 0 && r.checks > 0 { v.row("g", ui.Box { w: .Fixed { pt: SPACE_4 } }) { _v => } }
+                    if r.checks > 0 { v.text("c", "${r.checks} worth checking", dim) }
+                }
+            }
+            if !r.line.is_empty() { v.text_box("l", r.line, .Fill, .Fixed { pt: LINE_BODY }, body) }
+            if part == Part.Reviewing { if job_of(s, r.pr.repo, r.pr.number) is .Some(j) { progress_bar(mut v, t, home_column(s) - PROGRESS_SIDES, s.jobs[j].done, s.jobs[j].total) } }
+        }
+        let act = Msg.ActRow { part: part, at: i }
+        match part {
+            Part.Ready => press_button(mut v, "do", "Submit review", true, second_look(t), act),
+            Part.Reviewing => labelled(mut v, "do", ICON_STOP, "Stop", true, t.text, second_look(t), act),
+            Part.Waiting => labelled(mut v, "do", ICON_AGENT, "Start agent review", true, t.text, agent_look(t), act),
+            Part.Feedback => if r.icon == "failed" { labelled(mut v, "do", ICON_AGENT, "Try again", true, t.text, agent_look(t), act) } else { chip(mut v, "n", "${r.unread}", KEY_HINT, SPACE_6, v.style(words(.CaptionStrong, t.text)), v.style(fill(t.agent_control).with_radius(RADIUS_PILL))) },
+            _ => {},
+        }
+    }
+}
+
+fn home_column(s: State) -> f32 { (main_width(s) - (if narrow(s) { SPACE_24 } else { SPACE_32 }) * 2.0 - home_gap(s)) / 2.0 }
+
+fn progress_bar(mut v: ui.View<Msg>, t: Theme, wide: f32, done: u64, total: u64) {
+    let part = if total == 0 { 0.0 } else { done.to_f32() / total.to_f32() }
+    let grown = v.spring("grown", part, column_motion())
+    v.row("bar", ui.Box { h: .Fixed { pt: SPACE_8 }, align: .End }) { mut v =>
+        v.row("rail", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: SPACE_4 }, style: v.style(fill(t.control).with_radius(SPACE_2)) }) { mut v =>
+            v.row("done", ui.Box { w: .Fixed { pt: grown * wide }, h: .Fill, style: v.style(fill(t.agent).with_radius(SPACE_2)) }) { _v => }
+        }
+    }
+}
+
+fn draw_part(s: State, mut v: ui.View<Msg>, part: Part) {
+    let rows = home_rows(s, part)
+    if rows.is_empty() { return }
+    let t = s.theme
+    let shown = shown_rows(s, part, rows.len())
+    v.col(part_key(part), ui.Box { pad: ui.Insets { bottom: SPACE_20 } }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_6, align: .Center, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+            v.text("t", part_title(part), v.style(words(.Section, t.text)))
+            if part != Part.Recent { v.text("n", "${rows.len()}", v.style(words(.Body, t.muted))) }
+            v.row("room", ui.Box { w: .Fill }) { _v => }
+            if part == Part.Recent && shown < rows.len() { press_button(mut v, "more", "Show more", true, plain_look(t, t.accent), Msg.MoreRecent) }
+        }
+        for i in 0..shown { draw_home_row(s, mut v, part, i, rows[i]) }
+        if part != Part.Recent && shown < rows.len() { press_button(mut v, "all", "Show all", true, plain_look(t, t.accent), Msg.AllRows { part: part }) }
+    }
+}
+
+fn draw_home_waiting(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let block = v.style(fill(t.surface).with_radius(RADIUS_CARD))
+    let bar = v.style(fill(t.control).with_radius(RADIUS_SMALL))
+    v.row("blocks", ui.Box { h: .Fixed { pt: HOME_BLOCK }, gap: home_gap(s) }) { mut v => for i in 0..2 { v.row("b$i", ui.Box { w: .Fill, h: .Fill, style: block }) { _v => } } }
+    v.col("bars", ui.Box { gap: SPACE_14, pad: ui.Insets { top: SPACE_24 } }) { mut v =>
+        for i in 0..SKELETON_BARS / 2 { v.row("l$i", ui.Box { w: .Fixed { pt: CARD_MIN + (i * 7 % 5).to_f32() * PAGE_TOP }, h: .Fixed { pt: SKELETON }, style: bar }) { _v => } }
+    }
+}
+
+fn draw_home(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let edge = if narrow(s) { SPACE_24 } else { SPACE_32 }
+    let parts: Vec<Part> = [.Ready, .Reviewing, .Waiting, .Feedback, .Fresh]
+    let busy = false
+    for p in parts { if !home_rows(s, p).is_empty() { busy = true } }
+    let dim = v.style(words(.Body, t.muted))
+    v.scroll("home", ui.Box { w: .Fill, h: .Fill, gap: SPACE_16, pad: ui.Insets { left: edge, right: edge, top: if narrow(s) { SPACE_20 } else { SPACE_24 }, bottom: SPACE_24 } }) { mut v =>
+        v.row("title", ui.Box { gap: SPACE_12, align: .End }) { mut v =>
+            v.text("t", "Home", v.style(words(.PageTitle, t.text)))
+            v.text("d", if s.hidden.is_empty() { s.home.date.clone() } else { "${s.home.date} · ${repos_label(s)}" }, dim)
+        }
+        if s.home.known.is_empty() && s.home.reach == "loading" && !busy { draw_home_waiting(s, mut v); return }
+        draw_numbers(s, mut v)
+        if s.home.reach == "offline" {
+            v.row("reach", ui.Box { h: .Fixed { pt: HOME_NOTICE }, gap: SPACE_8, align: .Center, style: v.style(ui.Style.plain().with_border(EDGE, rgb(t.border)).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_10, right: SPACE_10 } }) { mut v =>
+                icon(mut v, "i", ICON_OFFLINE, GLYPH, t.danger)
+                v.text_box("t", "GitHub cannot be reached. What is on this Mac still shows.", .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.text)))
+                labelled(mut v, "again", ICON_REFRESH, "Try again", true, t.text, second_look(t), Msg.LoadHome)
+            }
+        }
+        if !busy {
+            if s.home.known == "all" {
+                v.col("clear", ui.Box { gap: SPACE_8, align: .Center, pad: ui.Insets { top: SPACE_24, bottom: SPACE_16 } }) { mut v =>
+                    icon(mut v, "i", ICON_DONE, GLYPH_NOTHING, t.success)
+                    v.text("t", "You are up to date", v.style(words(.Title, t.text)))
+                    v.text("a", "Nothing is waiting for you and nothing is left to submit.", dim)
+                }
+            }
+            v.col("columns", ui.Box {}) { mut v => draw_part(s, mut v, .Recent) }
+            return
+        }
+        v.row("columns", ui.Box { gap: home_gap(s) }) { mut v =>
+            v.col("left", ui.Box { w: .Fill }) { mut v =>
+                for p in [Part.Ready, Part.Reviewing, Part.Waiting] { draw_part(s, mut v, p) }
+                if home_rows(s, .Feedback).is_empty() && home_rows(s, .Fresh).is_empty() && s.home.recent.is_empty() && s.home.known == "all" {
+                    v.row("first", ui.Box { pad: ui.Insets { left: SPACE_8 } }) { mut v => v.text("t", "Reviews you submit, new commits and agent feedback will show here.", v.style(words(.Small, t.muted))) }
+                }
+            }
+            v.col("right", ui.Box { w: .Fill }) { mut v => for p in [Part.Feedback, Part.Fresh, Part.Recent] { draw_part(s, mut v, p) } }
+        }
+    }
+}

@@ -20,6 +20,7 @@ fn is_open(s: State, m: Mark) -> bool { m.repo == s.repo && m.number == s.number
 
 fn park(mut s: State) {
     if s.number == 0 { return }
+    see(mut s)
     if value_of(s.summary) != s.saved_summary { save_summary(mut s) }
     s.want_open = false
     s.want_leave = true
@@ -85,6 +86,7 @@ fn resume(mut s: State, move p: Page) {
 
 // Shows a pull request in its tab, adding the tab when there is none.
 fn open_pr(mut s: State, i: u64) {
+    s.after_open = .Nothing
     let repo = s.prs[i].repo.clone()
     let number = s.prs[i].number
     let fresh = s.prs[i].session == "changed"
@@ -100,6 +102,7 @@ fn open_pr(mut s: State, i: u64) {
     if !known { s.marks.push(Mark { repo: repo.clone(), number: number, title: s.prs[i].title.clone() }) }
     let held = unpark(mut s, repo, number)
     select(mut s, i)
+    see(mut s)
     if move held is .Some(page) { if page.loaded && !fresh { resume(mut s, move page) } }
 }
 
@@ -113,21 +116,33 @@ fn close_tab(mut s: State, at: u64) {
     for i in 0..s.marks.len() { if i != at { rest.push(s.marks[i].clone()) } }
     s.marks = move rest
     if !shown { return }
-    s.repo = ""
-    s.number = 0
-    s.title = ""
-    s.head = ""
-    s.panel = false
-    s.picked = .None
-    s.loading = false
-    s.pr_status = "Choose a pull request"
-    fit(mut s)
+    show_home(mut s)
     if s.marks.is_empty() { return }
     let next = std.num.min(at, s.marks.len() - 1)
     if pr_at(s, s.marks[next].repo, s.marks[next].number) is .Some(i) { open_pr(mut s, i) }
 }
 
+fn show_home(mut s: State) {
+    s.repo = ""
+    s.number = 0
+    s.title = ""
+    s.head = ""
+    s.panel = false
+    s.start_open = false
+    s.starting = false
+    s.picked = .None
+    s.loading = false
+    s.pr_status = "Choose a pull request"
+    s.want_home = true
+    fit(mut s)
+}
+
 fn step_tab(mut s: State, by: u64) {
+    if s.number == 0 && !s.marks.is_empty() {
+        let at = if by == 1 { 0 } else { s.marks.len() - 1 }
+        if pr_at(s, s.marks[at].repo, s.marks[at].number) is .Some(p) { open_pr(mut s, p) }
+        return
+    }
     for i in 0..s.marks.len() {
         if is_open(s, s.marks[i]) {
             let next = (i + by) % s.marks.len()

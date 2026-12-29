@@ -83,7 +83,7 @@ test "tabs open by click and by keyboard, and the cross closes one" {
     w.prefer(.Instant)
     let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    let left = side_width(s) + SPACE_8
+    let left = side_width(s) + SPACE_8 + HOME_BUTTON + SPACE_2
     w.input_with(mut s, .Down { x: left + 60.0, y: TABS / 2.0 }, draw, routed)
     w.input_with(mut s, .Up { x: left + 60.0, y: TABS / 2.0 }, draw, routed)
     assert tab_names(s) == "[1] 2 "

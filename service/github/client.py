@@ -45,6 +45,35 @@ def one_pr(repo: dict, number: int) -> dict:
     return summary(repo, json.loads(run("gh", "pr", "view", number, "-R", repo["name"], "--json", FIELDS)))
 
 
+SEARCH = """query($q:String!,$after:String%s){search(query:$q,type:ISSUE,first:50,after:$after){pageInfo{hasNextPage endCursor} nodes{... on PullRequest{
+number title author{login} headRefName headRefOid baseRefName state isDraft updatedAt createdAt reviewDecision body url repository{nameWithOwner} %s}}}}"""
+ASKED = "timelineItems(itemTypes:REVIEW_REQUESTED_EVENT,last:20){nodes{... on ReviewRequestedEvent{createdAt actor{login} requestedReviewer{... on User{login}}}}}"
+MINE = "reviews(author:$me,last:20){nodes{state submittedAt commit{oid}}}"
+PUSHED = " commits(last:30){nodes{commit{oid committedDate}}}"
+
+
+def search(repos: list[dict], wanted: str, fields: str, me: str = "", since: float = 0) -> list[dict]:
+    """Pull requests in these repositories, newest change first, back to the given time."""
+    query, found, after = " ".join(("is:pr", wanted, "sort:updated-desc", *(f"repo:{r['name']}" for r in repos))), [], None
+    for _ in range(10):
+        where = [part for name, value in (("after", after), ("me", me)) if value for part in ("-f", f"{name}={value}")]
+        page = json.loads(run("gh", "api", "graphql", "-f", f"query={SEARCH % (',$me:String!' if me else '', fields)}", "-f", f"q={query}", *where))["data"]["search"]
+        found += [p for p in page["nodes"] if p]
+        if not page["pageInfo"]["hasNextPage"] or found and since and datetime.fromisoformat(found[-1]["updatedAt"].replace("Z", "+00:00")).timestamp() < since:
+            break
+        after = page["pageInfo"]["endCursor"]
+    return found
+
+
+def waiting_for(repos: list[dict]) -> list[dict]:
+    return search(repos, "is:open draft:false review-requested:@me", ASKED)
+
+
+def reviewed_by(repos: list[dict], me: str, since: float, live: bool) -> list[dict]:
+    """Only open pull requests come with their commits, because those are slow to get."""
+    return search(repos, f"is:{'open' if live else 'closed'} reviewed-by:@me -author:@me", MINE + (PUSHED if live else ""), me, since)
+
+
 def threads(repo: dict, number: int) -> tuple[list[dict], int]:
     owner, name = repo["name"].split("/")
     out = run("gh", "api", "graphql", "-f", f"query={THREADS}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}")

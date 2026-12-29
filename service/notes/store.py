@@ -21,6 +21,8 @@ class Store:
                 CREATE TABLE IF NOT EXISTS drafts(id INTEGER PRIMARY KEY, repo, number, path, side, first, last, code, body, origin,
                     state DEFAULT 'open', created);
                 CREATE TABLE IF NOT EXISTS summaries(repo, number, summary, verdict, PRIMARY KEY(repo, number));
+                CREATE TABLE IF NOT EXISTS seen(repo, number, at, PRIMARY KEY(repo, number));
+                CREATE TABLE IF NOT EXISTS edited(draft PRIMARY KEY, at);
                 CREATE TABLE IF NOT EXISTS unsaved(source, ref, PRIMARY KEY(source, ref));
                 CREATE TABLE IF NOT EXISTS reviewed(repo, number, path, digest, PRIMARY KEY(repo, number, path));""")
 
@@ -137,6 +139,7 @@ class Store:
     def edit_draft(self, repo: str, number: int, id: int, body: str):
         with self.db() as db:
             db.execute("UPDATE drafts SET body=?, origin='' WHERE id=? AND repo=? AND number=? AND state='open'", (body, id, repo, number))
+            db.execute("INSERT OR REPLACE INTO edited VALUES(?,?)", (id, time.time()))
 
     def close_drafts(self, repo: str, number: int, ids: list[int], state: str):
         with self.db() as db:
@@ -147,6 +150,27 @@ class Store:
         with self.db() as db:
             rows = db.execute(f"SELECT {', '.join(names)} FROM drafts WHERE repo=? AND number=? AND state='open' ORDER BY created", (repo, number))
             return [dict(zip(names, row)) for row in rows]
+
+    def waiting_drafts(self) -> list[tuple]:
+        """Pull requests with pending comments: which one, how many, and the last edit, newest first."""
+        with self.db() as db:
+            rows = db.execute("""SELECT repo, number, count(*), max(max(created, coalesce(at, 0))) AS last FROM drafts LEFT JOIN edited ON draft = id
+                WHERE state='open' GROUP BY repo, number ORDER BY last DESC""").fetchall()
+        return [((repo, number), count, last) for repo, number, count, last in rows]
+
+    def see(self, repo: str, number: int):
+        with self.db() as db:
+            db.execute("INSERT OR REPLACE INTO seen VALUES(?,?,?)", (repo, number, time.time()))
+
+    def finished_notes(self) -> list[tuple]:
+        """The agent's own notes of each pull request, and when the user last looked at them. Newest first."""
+        with self.db() as db:
+            notes = db.execute("SELECT repo, number, kind, text, created FROM notes WHERE kind != 'about' ORDER BY created DESC").fetchall()
+            seen = {(repo, number): at for repo, number, at in db.execute("SELECT repo, number, at FROM seen")}
+        out = {}
+        for repo, number, kind, text, created in notes:
+            out.setdefault((repo, number), []).append({"kind": kind, "text": text, "created": created})
+        return [(key, found, seen.get(key, 0)) for key, found in out.items()]
 
     def summary(self, repo: str, number: int) -> tuple[str, str]:
         with self.db() as db:

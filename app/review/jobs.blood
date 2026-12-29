@@ -1,7 +1,7 @@
 namespace breview
 
 // An agent review of one pull request. Several can run at once, whichever tab is shown.
-pub struct Job { repo: str, number: u64, status: str = "Starting the review", running: bool = true, start: bool = true, stop: bool = false, failed: bool = false, seen: bool = false, prompt: Option<str> = .None, save: bool = false, inbox: std.bytes.Bytes }
+pub struct Job { repo: str, number: u64, status: str = "Starting the review", running: bool = true, start: bool = true, stop: bool = false, failed: bool = false, done: u64 = 0, total: u64 = 0, notes: u64 = 0, seen: bool = false, prompt: Option<str> = .None, save: bool = false, inbox: std.bytes.Bytes }
 
 fn job_of(s: State, repo: str, number: u64) -> Option<u64> {
     for i in 0..s.jobs.len() { if s.jobs[i].repo == repo && s.jobs[i].number == number { return .Some(i) } }
@@ -23,17 +23,27 @@ fn start_review(mut s: State, move prompt: Option<str>, save: bool) {
 }
 
 fn stop_review(mut s: State) {
-    if job_of(s, s.repo, s.number) is .Some(j) {
-        s.jobs[j].running = false
-        s.jobs[j].start = false
-        s.jobs[j].stop = true
-        s.jobs[j].status = "Review stopped"
-    }
+    if job_of(s, s.repo, s.number) is .Some(j) { halt(mut s, j) }
+}
+
+fn halt(mut s: State, j: u64) {
+    s.jobs[j].running = false
+    s.jobs[j].start = false
+    s.jobs[j].stop = true
+    s.jobs[j].status = "Review stopped"
+    s.want_home = true
 }
 
 fn review_event(mut s: State, j: u64, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
     if line.starts_with("{\"type\": \"done\"") { return }
+    if line.starts_with("{\"type\": \"progress\"") {
+        let p = std.json.decode<ProgressEvent>(line)?
+        s.jobs[j].done = p.done
+        s.jobs[j].total = p.total
+        s.jobs[j].notes = p.notes
+        return
+    }
     let e = std.json.decode<TextEvent>(line)?
     let here = s.jobs[j].repo == s.repo && s.jobs[j].number == s.number
     if e.r#type == "started" && here && s.starting { s.starting = false; s.start_open = false }
@@ -45,4 +55,6 @@ fn end_review(mut s: State, j: u64) {
     s.jobs[j].running = false
     if s.starting && s.jobs[j].repo == s.repo && s.jobs[j].number == s.number { s.starting = false; s.start_open = s.jobs[j].failed }
     s.jobs[j].seen = s.jobs[j].repo == s.repo && s.jobs[j].number == s.number
+    if s.jobs[j].seen { see(mut s) }
+    s.want_home = true
 }

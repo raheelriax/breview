@@ -27,6 +27,13 @@ pub enum Msg {
     ClearSearch
     LeaveSearch
     FocusSearch
+    GoHome
+    LoadHome
+    OpenRow { part: Part, at: u64 }
+    ActRow { part: Part, at: u64 }
+    AllRows { part: Part }
+    MoreRecent
+    ToPart { part: Part }
     SearchFiles(ui.FieldChange)
     ClearFiles
     LeaveFiles
