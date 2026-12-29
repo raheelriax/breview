@@ -63,6 +63,16 @@ to show and how to group and sort. Pull requests with a tab are listed first.
 The button before Hide notes switches between one column and the old and new file side by side. Split needs a diff at least 720
 wide; in a smaller window the diff shows in one column until there is room again.
 
+## The agent panel
+
+The button at the right end of the header, or the review status beside the file count, opens a panel next to the diff.
+
+- **Notes** lists every note of the review as it arrives. Click one to go to its line, add it to your review, or ask about it.
+- **Activity** shows what the agent read and searched, and when.
+
+Notes also appear in the diff while the review runs. They never move the line you are reading; a button names the ones that
+arrived out of sight. Stopping a review keeps its notes. Codex and OpenCode deliver their notes in batches.
+
 ## Comments
 
 Comments and the review summary are written in Markdown, with a toolbar for headings, bold, italic, quotes, code, links and

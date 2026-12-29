@@ -228,6 +228,7 @@ fn draw_note(s: State, mut v: ui.View<Msg>, e: Entry, line: u64, top: bool) {
                     if bug { icon(mut v, "i", ICON_WARNING, GLYPH, t.danger) }
                     v.text("l", e.tag, tag)
                 }
+                if s.unseen.contains(e.key) { new_tag(mut v, t) }
                 v.text_box("when", e.when, .Fill, .Fixed { pt: LINE_BODY }, dim)
                 if e.at is .Some(i) && e.act is .Add { press_button(mut v, "add", "Add to review", true, agent_look(t), Msg.AddToReview { answer: i }) }
             }

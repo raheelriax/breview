@@ -64,6 +64,7 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
         s.hide_list = e.hide_list
         s.hide_tree = e.hide_tree
         s.zoom = e.zoom
+        s.agent_on = e.agent
         s.sort = sort_named(e.sort)
         s.hidden = e.hidden.clone()
         for l in [TABS_AREA, REST_AREA] { if e.shut.contains(l) && !s.shut.contains(l) { s.shut.push(l.clone()) } }

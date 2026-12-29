@@ -54,6 +54,7 @@ fn draw_main(s: State, mut v: ui.View<Msg>) {
             }
             v.col("diff", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: if s.hide_tree { SPACE_8 } else { 0.0 } } }) { mut v => if s.lines.is_empty() { draw_waiting(s, mut v) } else { draw_diff(s, mut v) } }
             v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Diff, move e) }
+            if agent_width(s) > 0.0 { draw_agent(s, mut v) }
         }
     }
 }
@@ -82,6 +83,13 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             draw_main(s, mut v)
         }
         if s.guiding || s.settings { if asking_now(s) { draw_ask_first(s, mut v) }; return }
+        if s.number > 0 && !s.panel {
+            draw_arrived(s, mut v)
+            if s.agent_on {
+                if agent_over(s) { v.row("beside", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { top: HEADER } }) { mut v => draw_agent(s, mut v) } }
+                if s.picked is .None && s.menu == Menu.Closed && !s.drawer && !s.start_open && !asking_now(s) { v.key(.Escape, ui.Mods {}, Msg.ToggleAgent) }
+            }
+        }
         if s.panel && s.number > 0 {
             v.row("scrim", ui.Box { w: .Fill, h: .Fill, style: scrim }) { mut v => v.on_click(Msg.TogglePanel) }
             v.row("over", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: SPACE_16, top: PANEL_TOP } }) { mut v => draw_panel(s, mut v) }

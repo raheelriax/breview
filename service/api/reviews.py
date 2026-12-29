@@ -60,6 +60,7 @@ class Reviews:
             return
         root, indexed = self.workspaces.prepare(clone, name, number, emit, cli.indexable(repo))
         emit({"type": "started", "text": f"Reviewing {len(todo)} files"})
+        emit({"type": "step", "kind": "start", "text": commands.check(prompt, repo.get("path"))[0], "words": "", "seconds": 0})
         known = [a for a in self.notes(repo, number, tree, head, {f["path"] for f in todo}) if not (a["source"] and a["outdated"])]
         title = self.about(repo, number)
         names, _ = client.changes(clone, number, [])

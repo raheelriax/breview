@@ -7,7 +7,7 @@ fn list_shown(s: State) -> bool { !narrow(s) && !s.hide_list }
 fn side_width(s: State) -> f32 { if list_shown(s) { SIDE } else { 0.0 } }
 fn tree_width(s: State) -> f32 { if s.hide_tree { 0.0 } else if narrow(s) { TREE_NARROW } else { TREE } }
 fn main_width(s: State) -> f32 { s.width - side_width(s) }
-fn diff_width(s: State) -> f32 { main_width(s) - (if s.hide_tree { SPACE_8 } else { tree_width(s) }) }
+fn diff_width(s: State) -> f32 { main_width(s) - (if s.hide_tree { SPACE_8 } else { tree_width(s) }) - agent_width(s) }
 fn columns(s: State) -> u64 { std.num.max((diff_width(s) - GUTTER - SPACE_8 * 2.0) / CELL, 1.0).to_u64() }
 fn card_width(s: State) -> f32 { std.num.clamp(diff_width(s) - NUMBERS - SPACE_8, CARD_MIN, CARD_MAX) }
 fn card_text(s: State) -> f32 { card_width(s) - SPACE_14 * 2.0 - PERSON_INDENT - SPACE_4 }

@@ -23,7 +23,10 @@ fn ask(mut s: State, question: str, fresh: bool) {
 fn take_answers(mut s: State, line: str) fails { std.json.Bad } {
     let e = std.json.decode<AnswersEvent>(line)?
     if e.repo != s.repo || e.number != s.number { return }
+    let before: Vec<str> = []
+    for a in s.answers { before.push(a.id.clone()) }
     s.answers = move e.answers
+    mark_new(mut s, before)
     s.confirm = false
     if value_of(s.summary) == s.saved_summary { write_text(mut s.summary, e.summary); s.saved_summary = value_of(s.summary) }
     s.verdict = e.verdict.clone()
@@ -31,7 +34,12 @@ fn take_answers(mut s: State, line: str) fails { std.json.Bad } {
 }
 
 fn ask_event(mut s: State, line: str) fails { std.json.Bad } {
-    if line.starts_with("{\"type\": \"answers\"") { s.busy = false; take_answers(mut s, line)?; return }
+    if line.starts_with("{\"type\": \"answers\"") {
+        s.busy = false
+        take_answers(mut s, line)?
+        if job_of(s, s.repo, s.number) is .Some(j) { if s.jobs[j].running { let at = s.jobs[j].seconds; add_deed(mut s, j, Deed { kind: "answer", text: s.live.question.clone(), seconds: at }) } }
+        return
+    }
     if line.starts_with("{\"type\": \"done\"") { return }
     let e = std.json.decode<TextEvent>(line)?
     if e.r#type == "error" { s.failed = true }

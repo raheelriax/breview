@@ -29,6 +29,12 @@ pub enum Msg {
     FocusSearch
     GoHome
     ShowSplit { on: bool }
+    ToggleAgent
+    ShowAgent { view: AgentView }
+    ToNote { answer: u64 }
+    PanelEnd
+    OpenDeed { at: u64 }
+    Look
     Sure
     Keep
     Quit

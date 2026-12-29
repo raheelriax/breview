@@ -83,3 +83,18 @@ for thread in together:
     thread.join()
 review.sdk.run_agent = real[0]
 assert most == 6 and working == 0, most
+
+assert [review.step_of(t) for t in ("Read src/a.ts", "Grep withRetry", "Explore who calls it", "sed -n 1,9p a.ts", "Read ")] == [
+    ("read", "src/a.ts"), ("search", "withRetry"), ("search", "who calls it"), ("run", "sed -n 1,9p a.ts"), ("run", "Read")]
+
+
+async def talking(_root, _indexed, _prompt, emit, *_):
+    emit({"type": "text", "text": "Checking the wait."})
+    emit({"type": "status", "text": "Read big"})
+    emit({"type": "status", "text": "Grep wait"})
+
+
+review.sdk.run_agent, heard = talking, []
+asyncio.run(review.review(None, False, "", "", [sized("big", 3)], [], {}, lambda _: None, lambda _: None, lambda *_: None, heard.append))
+assert [(e["kind"], e["text"], e["words"]) for e in heard if e["type"] == "step"] == [("read", "big", "Checking the wait."), ("search", "wait", "")]
+assert all("seconds" in e for e in heard)

@@ -1,0 +1,203 @@
+namespace breview
+
+@derive(Copy, Eq) pub enum AgentView { Notes, Activity }
+
+// One thing the agent did during a review. seconds counts from the start of the review.
+@derive(std.Json) pub struct Deed { r#type: str = "", kind: str, text: str, words: str = "", seconds: u64 }
+
+// A row of the panel: a note, by its place in the answers, or a deed of the running review.
+@derive(Copy, Eq) pub enum AgentRow { Note { answer: u64 }, Deed { at: u64 }, Rest }
+
+fn agent_over(s: State) -> bool { main_width(s) - (if s.hide_tree { SPACE_8 } else { tree_width(s) }) - AGENT_PANEL < DIFF_LEAST }
+fn agent_width(s: State) -> f32 { if s.agent_on && !agent_over(s) { AGENT_PANEL } else { 0.0 } }
+
+fn is_note(kind: str) -> bool { kind == "bug" || kind == "concern" || kind == "explain" || kind == "about" }
+
+fn panel_notes(s: State) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..s.answers.len() { if is_note(s.answers[i].kind) && s.answers[i].source == 0 && i < s.spots.len() && s.spots[i].shown { out.push(i) } }
+    out
+}
+
+fn at_note(s: State, i: u64) -> bool {
+    if s.picked is .Some(held) { return s.spots[i].to == held.1 }
+    s.note_at == s.answers[i].id
+}
+
+// The last question asked where a note is, which belongs to the same conversation.
+fn asked_at(s: State, i: u64) -> Option<u64> {
+    let found: Option<u64> = .None
+    for k in 0..s.answers.len() { if s.answers[k].kind == "answer" && k < s.spots.len() && s.spots[k].shown && s.spots[k].to == s.spots[i].to { found = .Some(k) } }
+    found
+}
+
+fn few_rows(text: str, room: f32, most: u64) -> Vec<MdRow> {
+    let all = markdown(text, room)
+    if all.len() <= most { return all }
+    let out: Vec<MdRow> = []
+    for i in 0..most { out.push(all[i].clone()) }
+    out
+}
+
+fn agent_row_height(s: State, row: AgentRow) -> f32 {
+    match row {
+        AgentRow.Rest => FILE_ROW,
+        AgentRow.Deed { at } => {
+            let j = job_of(s, s.repo, s.number) ?? { return FILE_ROW }
+            if !s.jobs[j].shown.contains(at) { return FILE_ROW }
+            FILE_ROW + wrapped(s.jobs[j].deeds[at].words, DEED_TEXT).to_f32() * LINE + SPACE_4
+        },
+        AgentRow.Note { answer } => {
+            let tall = SPACE_8 * 2.0 + LINE_BODY + rows_tall(few_rows(s.answers[answer].answer, NOTE_TEXT, NOTE_LINES)) + SPACE_6 + CONTROL_SMALL + SPACE_2
+            if asked_at(s, answer) is .Some(k) { tall += SPACE_8 + LINE_BODY + rows_tall(few_rows(s.answers[k].answer, NOTE_TEXT - ASKED_INDENT, NOTE_LINES)) }
+            tall
+        },
+    }
+}
+
+fn agent_top(s: State) -> f32 {
+    let j = job_of(s, s.repo, s.number) ?? { return AGENT_TITLE + SPACE_4 + SEGMENT + SPACE_4 + SPACE_8 }
+    let told = if s.agent_view == AgentView.Notes && (s.jobs[j].failed || s.jobs[j].stopped) { ended_height(s, j) + SPACE_8 } else { 0.0 }
+    AGENT_TITLE + AGENT_STATE + SEGMENT + SPACE_4 + SPACE_8 + told
+}
+
+fn lay_agent(mut s: State) {
+    let rows: Vec<AgentRow> = []
+    let job = job_of(s, s.repo, s.number)
+    if s.agent_view == AgentView.Notes { for i in panel_notes(s) { rows.push(.Note { answer: i }) } } else if job is .Some(j) {
+        for i in 0..s.jobs[j].deeds.len() { rows.push(.Deed { at: i }) }
+        if s.jobs[j].running { rows.push(.Rest) }
+    }
+    let heights: Vec<i64> = []
+    let all: i64 = 0
+    for r in rows { let h = ui.engine.units(agent_row_height(s, r)); heights.push(h); all += h }
+    let at = s.agent_list.offset()
+    let before = s.agent_tall - s.agent_list.view
+    let follow = s.agent_view == AgentView.Activity && at >= std.num.max(before, 0)
+    let list = ui.VList.from(MAX_ROWS, 0, heights, Vec.filled<bool>(rows.len(), false), LIST_START, FILE_ROW * WHEEL_ROWS)
+    list.view = ui.engine.units(std.num.max(s.height - HEADER - agent_top(s), LIST_MIN))
+    s.agent_tall = all
+    s.agent_rows = move rows
+    s.agent_list = move list
+    let _ = s.agent_list.scroll_to(if follow { all } else { at })
+}
+
+// Notes that just arrived stay marked until they were on screen for a moment.
+fn mark_new(mut s: State, before: Vec<str>) {
+    if job_of(s, s.repo, s.number) is .None { return }
+    for a in s.answers { if is_note(a.kind) && a.source == 0 && !before.contains(a.id) && !s.unseen.contains(a.id) { s.unseen.push(a.id.clone()) } }
+}
+
+fn answer_named(s: State, id: str) -> Option<u64> {
+    for i in 0..s.answers.len() { if s.answers[i].id == id { return .Some(i) } }
+    .None
+}
+
+fn on_screen(s: State, i: u64) -> bool {
+    if i >= s.spots.len() || s.spots[i].to >= s.slot_of.len() { return false }
+    let slot = thread_slot(s, s.spots[i].to) ?? { return false }
+    let from = s.diff_list.offset()
+    s.tops[slot] + ui.engine.units(CARD_FOOT) > from && s.tops[slot] < from + s.diff_list.view - ui.engine.units(CARD_FOOT)
+}
+
+fn look(mut s: State) {
+    let left: Vec<str> = []
+    let looked: Vec<str> = []
+    for id in s.unseen {
+        let i = answer_named(s, id) ?? { continue }
+        let seen = on_screen(s, i)
+        if seen && s.looked.contains(id) { continue }
+        if seen { looked.push(id.clone()) }
+        left.push(id.clone())
+    }
+    s.unseen = move left
+    s.looked = move looked
+}
+
+// New notes outside the visible part of the diff: how many, and the first of them.
+fn out_of_sight(s: State) -> (u64, u64) {
+    let (count, first) = (0u64, 0u64)
+    if !s.notes_on { return (0, 0) }
+    for id in s.unseen {
+        let i = answer_named(s, id) ?? { continue }
+        if i >= s.spots.len() || !s.spots[i].shown || on_screen(s, i) { continue }
+        if count == 0 { first = i }
+        count += 1
+    }
+    (count, first)
+}
+
+// How many new notes are below the visible part of the panel.
+fn below_panel(s: State) -> u64 {
+    if s.agent_view != AgentView.Notes { return 0 }
+    let count: u64 = 0
+    let at: i64 = 0
+    let end = s.agent_list.offset() + s.agent_list.view
+    for r in s.agent_rows {
+        if r is .Note { answer } { if at >= end && answer < s.answers.len() && s.unseen.contains(s.answers[answer].id) { count += 1 } }
+        at += ui.engine.units(agent_row_height(s, r))
+    }
+    count
+}
+
+// Scrolls to a note without touching a comment that is being written.
+fn go_to_note(mut s: State, i: u64) {
+    let line = s.spots[i].to
+    s.note_at = s.answers[i].id.clone()
+    unhide(mut s, line)
+    let f = file_at(s, line)
+    if f < s.folded.len() { s.folded[f] = false }
+    weave(mut s)
+    reveal(mut s, line)
+}
+
+fn toggle_agent(mut s: State) {
+    s.agent_on = !s.agent_on
+    keep_prefs(mut s)
+    relay(mut s)
+}
+
+fn add_deed(mut s: State, j: u64, move d: Deed) {
+    let last = s.jobs[j].deeds.len()
+    if last > 0 && s.jobs[j].deeds[last - 1].kind == d.kind && s.jobs[j].deeds[last - 1].text == d.text { return }
+    s.jobs[j].deeds.push(move d)
+    if is_here(s, j) { lay_agent(mut s) }
+}
+
+fn is_here(s: State, j: u64) -> bool { s.jobs[j].repo == s.repo && s.jobs[j].number == s.number }
+
+fn doing(d: Deed) -> str {
+    if d.kind == "read" { "Reading ${file_name(d.text)}" } else if d.kind == "search" { "Searching for ${d.text}" } else if d.kind == "start" { "Starting" } else { d.text.clone() }
+}
+
+fn done_text(s: State, d: Deed) -> str {
+    if d.kind == "start" { return if d.text.is_empty() { "Started" } else { "Started with /${d.text}" } }
+    if d.kind == "search" { return "Searched for ${d.text}" }
+    if d.kind == "answer" { return "Answered your question" }
+    if d.kind != "read" { return d.text.clone() }
+    let notes: u64 = 0
+    for i in panel_notes(s) { if s.answers[i].path == d.text { notes += 1 } }
+    if notes == 0 { "Read ${file_name(d.text)}" } else { "Read ${file_name(d.text)} · ${counted(notes, "note")}" }
+}
+
+// What a review is doing, for the panel and the header: icon, words and colour.
+fn job_state(s: State, j: u64) -> (str, str, u32) {
+    let t = s.theme
+    let job = s.jobs[j]
+    if job.stopped { return (ICON_STOP, "Review stopped", t.muted) }
+    if job.failed { return (ICON_WARNING, "Review failed", t.danger) }
+    if !job.running { return (ICON_DONE, "Review finished", t.agent) }
+    for k in 0..job.deeds.len() { let d = job.deeds[job.deeds.len() - 1 - k]; if d.kind != "answer" { return (ICON_AGENT, doing(d), t.agent) } }
+    (ICON_AGENT, "Starting", t.agent)
+}
+
+fn spent(seconds: u64) -> str { if seconds < 60 { "$seconds s" } else { "${seconds / 60} min ${seconds % 60} s" } }
+fn clock_text(seconds: u64) -> str { "${seconds / 60}:${if seconds % 60 < 10 { "0" } else { "" }}${seconds % 60}" }
+
+fn ended_text(s: State, j: u64) -> str {
+    let kept = panel_notes(s).len()
+    let notes = if kept == 0 { "" } else if kept == 1 { " The note it wrote is kept." } else { " The $kept notes it wrote are kept." }
+    if s.jobs[j].stopped { "You stopped this review.$notes" } else { "${s.jobs[j].status}$notes" }
+}
+
+fn ended_height(s: State, j: u64) -> f32 { SPACE_8 * 2.0 + wrapped(ended_text(s, j), ENDED_TEXT).to_f32() * LINE_BODY + SPACE_6 + CONTROL_SMALL + EDGE * 2.0 }

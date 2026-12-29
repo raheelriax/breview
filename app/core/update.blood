@@ -65,6 +65,12 @@ fn select(mut s: State, i: u64) {
     s.lines = []
     s.answers = []
     s.slots = []
+    s.unseen = []
+    s.looked = []
+    s.note_at = ""
+    s.agent_view = .Notes
+    s.agent_rows = []
+    s.agent_list = empty_list(FILE_ROW)
     s.slot_of = []
     s.spots = []
     s.noted = []
@@ -93,7 +99,7 @@ fn regroup(mut s: State) {
 }
 
 fn keep_prefs(mut s: State) {
-    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree, zoom: s.zoom, sort: sort_name(s.sort), hidden: s.hidden.clone(), shut: s.shut.clone(), opened: !s.shut.contains(ARCHIVED) }) })
+    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree, zoom: s.zoom, sort: sort_name(s.sort), hidden: s.hidden.clone(), shut: s.shut.clone(), opened: !s.shut.contains(ARCHIVED), agent: s.agent_on }) })
 }
 
 fn save_name(mut s: State) {
@@ -108,6 +114,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         Msg.Scroll { pane, dy, dx } => match pane {
             Pane.Prs => { let _ = s.nav_list.scroll_by(dy) },
+            Pane.Agent => { let _ = s.agent_list.scroll_by(dy) },
             Pane.Files => { let _ = s.files_list.scroll_by(dy) },
             Pane.Diff => {
                 s.fresh = .None
@@ -116,7 +123,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 s.shift = std.num.clamp(moved, 0.0, SHIFT_MAX).to_u64()
             },
         },
-        Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; if !narrow(s) { s.drawer = false }; s.height = h; fit(mut s); if wide { weave(mut s) } },
+        Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; if !narrow(s) { s.drawer = false }; s.height = h; fit(mut s); if wide { weave(mut s) } else { lay_agent(mut s) } },
         Msg.OpenPr { pr } => { s.drawer = false; open_pr(mut s, pr); rebuild_nav(mut s) },
         Msg.OpenTab { at } => { if pr_at(s, s.marks[at].repo, s.marks[at].number) is .Some(i) { open_pr(mut s, i) } },
         Msg.CloseTab { at } => {
@@ -316,6 +323,18 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             if s.menu == Menu.Named { cmds.focus(ui.key("root").child("menu").child("box").child("name")) }
         },
         Msg.Stay => {},
+        Msg.ToggleAgent => toggle_agent(mut s),
+        Msg.ShowAgent { view } => { s.agent_view = view; s.agent_list = empty_list(FILE_ROW); lay_agent(mut s) },
+        Msg.ToNote { answer } => go_to_note(mut s, answer),
+        Msg.PanelEnd => { let _ = s.agent_list.scroll_to(s.agent_tall) },
+        Msg.OpenDeed { at } => if job_of(s, s.repo, s.number) is .Some(j) {
+            let open: Vec<u64> = []
+            for d in s.jobs[j].shown { if d != at { open.push(d) } }
+            if !s.jobs[j].shown.contains(at) { open.push(at) }
+            s.jobs[j].shown = move open
+            lay_agent(mut s)
+        },
+        Msg.Look => look(mut s),
         Msg.Beat => s.beat = !s.beat,
         Msg.Slow => s.slow = true,
         Msg.Calm => s.confirm = false,
