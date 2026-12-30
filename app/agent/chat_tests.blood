@@ -11,7 +11,7 @@ priv fn one_talk(id: u64, answer: str) -> Talk { Talk { id: id, question: "Why?"
 
 test "a question opens the chat, shows the answer as it arrives and ends with the saved one" {
     let s = reviewed()
-    press(mut s, Msg.Edit { which: .Chat, change: ui.FieldChange { operation: .Type, selection: s.chat_box.line.selection, text: "What could break?" } })
+    press(mut s, box_event(.Chat, .Text { text: "What could break?" }))
     press(mut s, Msg.SendChat)
     assert s.agent_on && s.agent_view == AgentView.Chat && value_of(s.chat_box) == "" && s.want_chat.contains("What could break?")
     chat_hear(mut s, talk_line(s, [one_talk(1, "")]))

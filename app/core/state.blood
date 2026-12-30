@@ -94,6 +94,9 @@ pub struct State {
     copied: u64 = 0
     sweep: Sweep = Sweep {}
     want_copy: str = ""
+    want_paste: Option<Which> = .None
+    typing: Option<Which> = .None
+    blink: bool = false
     copied_mark: str = ""
     asks: bool = true
     folds: bool = true
@@ -136,8 +139,7 @@ pub struct State {
     start_save: bool = false
     auto: str = "off"
     prompt: PromptEvent = PromptEvent {}
-    prompt_box: Composer = Composer { room: PROMPT_TEXT, cell: PROMPT_CELL }
-    prompt_on: bool = false
+    prompt_box: Composer = Composer { room: PROMPT_TEXT }
     prompt_more: bool = false
     prompt_dirty: bool = false
     prompt_own: bool = false

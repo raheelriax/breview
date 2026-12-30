@@ -20,6 +20,7 @@ fn pinned(s: State, line: u64) -> Vec<u64> {
 
 // Rebuilds the visible rows with conversations under their lines, keeping the line being read where it is.
 fn weave(mut s: State) {
+    s.box.room = shown_text(s)
     let at = s.diff_list.offset()
     let typing = !value_of(s.box).is_empty() && typing_seen(s)
     let top = slot_at(s, at)

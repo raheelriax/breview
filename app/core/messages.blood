@@ -82,9 +82,8 @@ pub enum Msg {
     SortBy { by: Sort }
     PickName { name: str }
     Pick { row: u64, extend: bool }
-    Edit { which: Which, change: ui.FieldChange }
-    Key { which: Which, key: BoxKey }
-    GoLine { which: Which, line: u64, x: f32 }
+    Box { which: Which, e: ui.InputEvent }
+    Blink
     TabTo { to: Tab }
     Zoom { to: u64 }
     Format { which: Which, how: Format }
@@ -108,7 +107,6 @@ pub enum Msg {
     Review
     StartReview
     CloseStart
-    EditPrompt
     Insert { what: str }
     UndoPrompt
     SavePrompt

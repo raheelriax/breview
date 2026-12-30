@@ -43,7 +43,8 @@ fn inline(text: str, strong: bool) -> Vec<Span> {
         }
         if close <= i + open { i += 1; continue }
         if i > from { out.push(Span { t: text[from..i].clone(), ink: ink }) }
-        out.push(Span { t: text[i + open..close].clone(), ink: found })
+        let inner = text[i + open..close].clone()
+        if (found == Ink.Strong || found == Ink.Italic) && inner.contains("`") { for p in inline(inner, false) { out.push(Span { t: p.t.clone(), ink: if p.ink == Ink.Plain { found } else { p.ink } }) } } else { out.push(Span { t: inner, ink: found }) }
         i = if found == Ink.Link { find_from(text, ")", close + 2) + 1 } else { close + open }
         from = i
     }

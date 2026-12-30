@@ -132,7 +132,9 @@ its thread, and a follow-up carries the whole thread.
   new function in `app/theme/`.
 - A conversation is one row of the diff list. `thread_height` must match what `draw_thread` draws, because the list places rows by
   the heights it is given.
-- Blood has no multi-line editor for this kind of window, so the comment box is plain lines around one live text field.
+- There is one text box, `text_box` in `app/threads/text_box.blood`, for comments, the review summary, the chat and the review
+  prompt. Blood has no multi-line editor for this kind of window, so the box takes the raw keys and mouse itself: `composer.blood`
+  holds the text, selection and undo, `keyboard.blood` the keys, `formatting.blood` the Markdown tools.
 - A new line in the box resizes only its own row. The page scrolls only when the line being typed would leave the screen.
 
 ## Settings

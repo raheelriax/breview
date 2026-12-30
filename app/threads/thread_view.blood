@@ -91,8 +91,6 @@ fn entry_height(e: Entry, room: f32) -> f32 {
     }
 }
 
-fn box_height(c: Composer) -> f32 { rows_height(box_lines(c), 2) }
-fn summary_height(c: Composer) -> f32 { rows_height(box_lines(c), 3) }
 fn rows_height(rows: u64, least: u64) -> f32 { std.num.clamp(rows, least, box_most()).to_f32() * CARD_ROW + SPACE_8 * 2.0 }
 fn previewing(s: State, which: Which) -> bool { if s.preview is .Some(on) { on == which } else { false } }
 fn preview_rows(s: State, which: Which) -> Vec<MdRow> {
@@ -101,9 +99,8 @@ fn preview_rows(s: State, which: Which) -> Vec<MdRow> {
     markdown(value_of(s.box), shown_text(s))
 }
 fn mid_height(s: State, which: Which) -> f32 {
-    let comment = which == Which.Comment
-    let least: u64 = if comment { 2 } else { 3 }
-    if !previewing(s, which) { return rows_height(box_lines(if comment { s.box } else { s.summary }), least) }
+    if !previewing(s, which) { return box_tall(s, which) }
+    let least = least_rows(s, which)
     let rows = preview_rows(s, which)
     std.num.clamp(rows_tall(rows), least.to_f32() * CARD_ROW, box_most().to_f32() * CARD_ROW) + SPACE_8 * 2.0
 }
