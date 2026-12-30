@@ -50,7 +50,10 @@ class Server(ThreadingHTTPServer):
 
 
 def motion():
-    asked = subprocess.run(["defaults", "read", "com.apple.universalaccess", "reduceMotion"], capture_output=True, text=True)
+    try:
+        asked = subprocess.run(["defaults", "read", "com.apple.universalaccess", "reduceMotion"], capture_output=True, text=True)
+    except FileNotFoundError:
+        return "full"
     return "still" if asked.stdout.strip() == "1" else "full"
 
 

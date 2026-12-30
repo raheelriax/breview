@@ -30,4 +30,5 @@ Run both, on a Mac:
   It starts with `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` or `revert`. Commits inside the
   branch can have any message.
 - Fill in the template, and say what you did not test.
-- It can be merged with green checks and one approval.
+- It can be merged with green checks and one approval. The checks run the same tests on Linux. The tests of pictures need a
+  Mac, so there they only run after the merge.
