@@ -1,0 +1,104 @@
+namespace breview
+
+const AUTO_UPDATE: str = "auto_update"
+const MAKER: str = "https://github.com/raheelriax"
+
+fn news_link(mut v: ui.View<Msg>, s: State) {
+    let t = s.theme
+    v.row("news", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL }, gap: SPACE_4, align: .Center, style: v.style(row_look(t)), pad: ui.Insets { left: SPACE_4, right: SPACE_4 } }) { mut v =>
+        v.on_click(Msg.OpenLink { url: "$RELEASE${s.version.next}" })
+        v.text("l", "What’s new", v.style(words(.Body, t.accent)))
+        icon(mut v, "i", ICON_OPEN, GLYPH_BADGE, t.accent)
+    }
+}
+
+// The one thing to do about the version, which is the same on the About page and in the popup.
+fn version_button(mut v: ui.View<Msg>, s: State) {
+    let t = s.theme
+    let x = s.version
+    if x.state == "available" { if !x.source { button(mut v, t, "do", "Update", Msg.InstallUpdate) }; return }
+    if x.state == "ready" { button(mut v, t, "do", "Restart now", Msg.Restart); return }
+    if x.state == "failed" { button(mut v, t, "do", "Try again", Msg.InstallUpdate); return }
+    if x.state == "installing" { return }
+    if x.state == "offline" || x.state == "unanswered" { button(mut v, t, "do", "Check again", Msg.CheckUpdate); return }
+    if x.state == "current" { button(mut v, t, "do", "Check for updates", Msg.CheckUpdate) } else { idle_button(mut v, t, "do", "Check for updates", .Hug, .Body) }
+}
+
+fn draw_app(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    v.row("app", ui.Box { gap: SPACE_16, align: .Center, pad: ui.Insets { top: SPACE_24 } }) { mut v =>
+        if image_of(s, "app:logo") is .Some(p) { v.image("logo", ui.Size { w: LOGO, h: LOGO }, p) } else { v.row("logo", ui.Box { w: .Fixed { pt: LOGO }, h: .Fixed { pt: LOGO } }) { _v => } }
+        v.col("words", ui.Box { w: .Fill }) { mut v =>
+            v.text("n", "BReview", v.style(words(.Title, t.text)))
+            v.text_box("a", "Review GitHub pull requests with an agent beside you.", .Fill, .Hug, v.style(words(.Body, t.muted)))
+        }
+    }
+}
+
+fn draw_version(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let x = version_told(s)
+    v.row("version", ui.Box { min_h: SETTING, gap: SPACE_24, align: .Center, pad: ui.Insets { top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+        v.col("words", ui.Box { w: .Fill }) { mut v =>
+            v.text("l", "Version ${s.version.now}", v.style(words(.BodyStrong, t.text)))
+            v.row("s", ui.Box { gap: SPACE_6 - GLYPH_ROOM / 2.0 }) { mut v =>
+                v.row("i", ui.Box { w: .Hug, h: .Fixed { pt: LINE }, align: .Center }) { mut v => agent_icon(mut v, s, "i", x.sign, GLYPH, x.ink, updating(s)) }
+                v.text_box("t", x.text, .Fill, .Hug, v.style(words(.Small, if x.strong { t.text } else { t.muted })))
+            }
+        }
+        v.row("side", ui.Box { w: .Hug, gap: SPACE_8, align: .Center }) { mut v =>
+            if s.version.state == "available" || s.version.state == "ready" { news_link(mut v, s) }
+            version_button(mut v, s)
+        }
+    }
+}
+
+fn draw_auto(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let at: Option<u64> = .None
+    for i in 0..s.items.len() { if s.items[i].key == AUTO_UPDATE { at = .Some(i) } }
+    let i = at ?? { return }
+    v.row("auto", ui.Box { min_h: SETTING, gap: SPACE_24, align: .Center, pad: ui.Insets { top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+        v.col("words", ui.Box { w: .Fill }) { mut v =>
+            v.text("l", s.items[i].label, v.style(words(.BodyStrong, t.text)))
+            v.text_box("a", if s.version.source { "Not available, because this copy was built from source." } else { s.items[i].about.clone() }, .Fill, .Hug, v.style(words(.Small, t.muted)))
+        }
+        if !s.version.source { draw_switch(s, mut v, i); return }
+        v.row("switch", ui.Box { w: .Fixed { pt: SWITCH_WIDTH }, h: .Fixed { pt: SWITCH }, align: .Center, style: v.style(ui.Style.plain().with_border(EDGE, rgb(t.border_subtle)).with_radius(RADIUS_PILL)), pad: ui.Insets { left: SPACE_2 } }) { mut v =>
+            v.row("knob", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB }, style: v.style(fill(t.muted).with_radius(KNOB / 2.0)) }) { _v => }
+        }
+    }
+}
+
+fn draw_maker(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let dim = v.style(words(.Small, t.muted))
+    v.row("maker", ui.Box { h: .Fixed { pt: MAKER_LINE }, gap: SPACE_4, align: .Center, justify: .Center }) { mut v =>
+        v.text("m", "Made with", dim)
+        v.text("d", "🩸", dim)
+        v.text("b", "by", dim)
+        v.row("who", ui.Box { w: .Hug, h: .Fixed { pt: LINE_BODY }, align: .Center, style: v.style(row_look(t).with_radius(RADIUS_SMALL)) }) { mut v =>
+            v.on_click(Msg.OpenLink { url: MAKER })
+            v.text("l", "raheelriax", v.style(words(.Small, t.accent)))
+        }
+    }
+}
+
+fn draw_about(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let edge = page_edge(s.width - SIDEBAR)
+    let rule = v.style(fill(t.border_subtle))
+    v.scroll("about", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: SPACE_32, bottom: SPACE_20 } }) { mut v =>
+        v.col("page", ui.Box { min_h: s.height - SPACE_32 - SPACE_20 }) { mut v =>
+            v.text("t", "About", v.style(words(.PageTitle, t.text)))
+            draw_app(s, mut v)
+            v.row("updates", ui.Box { pad: ui.Insets { top: SPACE_24 + SPACE_4, bottom: SPACE_4 } }) { mut v => v.text("t", "Updates", v.style(words(.Section, t.text))) }
+            draw_version(s, mut v)
+            v.row("r1", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
+            draw_auto(s, mut v)
+            v.row("r2", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
+            v.row("room", ui.Box { h: .Fill, min_h: SPACE_24 }) { _v => }
+            draw_maker(s, mut v)
+        }
+    }
+}

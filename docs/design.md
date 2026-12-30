@@ -167,6 +167,20 @@ its thread, and a follow-up carries the whole thread.
 - Sharing can only be turned on per repository, because it publishes to other people.
 - Notes made while saving is off are marked, and removed when the app next starts. They are never shared.
 
+## Updates
+
+- `service/config/updates.py` compares the running version with the latest GitHub release, and has Homebrew install it. The app does not
+  replace its own files, because Homebrew would then record the wrong version.
+- The old version stays on disk, so the open window and its reviews keep working. Homebrew removes it in a later cleanup.
+- An install goes on when the app quits. What Homebrew said is in `~/.cache/breview/update.log`.
+- The app never restarts by itself. To restart, it quits with exit code 75, and `run.sh` starts the version Homebrew linked last.
+- Before that, the app hands its tabs, scroll positions and unsaved text to the service (`app/tabs/keep.blood`), and quits only once they are
+  stored. The next start gets them once. Text whose lines are gone goes to the chat box.
+- A review or an answer that is running stops at a restart, so the app asks first. The review shows as stopped, and the question goes back in
+  its box.
+- The cross on the sign hides one version. An install that failed by itself shows only on the About page.
+- A copy built from source only learns that there is a new version.
+
 ## Pull request status
 
 - Checks, conflicts, the review decision and labels come from one GraphQL query (`service/github/status.py`). The agent is told the same.

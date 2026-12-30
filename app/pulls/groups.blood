@@ -86,6 +86,7 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
         for i in 0..s.prs.len() {
             if "${s.prs[i].repo}#${s.prs[i].number}" == s.start { s.start = ""; open_pr(mut s, i); break }
         }
+        reopen(mut s)
     }
 }
 

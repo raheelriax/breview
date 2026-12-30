@@ -68,6 +68,7 @@ fn end_status(mut s: State) {
 
 fn grow_older(mut s: State) {
     if s.list_age is .Some(n) { s.list_age = .Some(n + AGE_EVERY) }
+    if s.version.checked is .Some(n) { s.version.checked = .Some(n + AGE_EVERY) }
     for x in mut s.standings { x.age += AGE_EVERY; x.tried += AGE_EVERY }
     if s.number == 0 { return }
     if standing_at(s, s.repo, s.number) is .Some(i) {
