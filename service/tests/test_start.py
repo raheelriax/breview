@@ -1,6 +1,14 @@
 """What the service leaves on disk when it starts."""
-import os, subprocess, sys, tempfile, time
+import os, socket, subprocess, sys, tempfile, time
 from pathlib import Path
+
+from api import server
+
+real, looked = socket.getfqdn, []
+socket.getfqdn = lambda name="": looked.append(name) or name
+with server.Server(("127.0.0.1", 0), server.Handler) as opened:
+    assert opened.server_port > 0 and not looked, "starting must not wait for DNS"
+socket.getfqdn = real
 
 with tempfile.TemporaryDirectory() as folder:
     home, port = Path(folder), Path(folder) / "port"
