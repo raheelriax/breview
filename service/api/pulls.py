@@ -6,7 +6,7 @@ from datetime import datetime
 from api import home
 from config import settings
 from github import diff
-from hosts import get
+from hosts import get, grouped
 from notes import share
 
 BATCH = 400
@@ -61,11 +61,9 @@ class Pulls:
         return json.loads(self.store.pref("filters", json.dumps([f"repo:{name}" for name in self.repos if name not in hidden] if hidden else [])))
 
     def refresh_mine(self):
-        if not self.repos:
-            return
-        # All repos share one host for now; once a second host exists this needs to group repos by host.
-        for review in get(next(iter(self.repos.values()))).my_reviews(list(self.repos.values())):
-            self.store.keep_review(review["pr"]["repo"], review["pr"]["number"], review["decision"], review["head"])
+        for host, group in grouped(list(self.repos.values())):
+            for review in host.my_reviews(group):
+                self.store.keep_review(review["pr"]["repo"], review["pr"]["number"], review["decision"], review["head"])
 
     def emit_prs(self, emit):
         repos, now, facts = self.repos, datetime.now().astimezone(), self.store.facts()
@@ -79,7 +77,7 @@ class Pulls:
             fresh, talk = pool.submit(host.one_pr, repo, number), pool.submit(host.threads, repo, number)
             clone = pool.submit(host.bare_clone, repo, self.cache)
             pr, (threads, total), clone = fresh.result(), talk.result(), clone.result()
-        files, viewed = diff.parse_patch(*host.patch(clone, pr)), self.store.viewed(repo["name"], number)
+        files, viewed = diff.parse_patch(*host.patch(clone, repo, pr)), self.store.viewed(repo["name"], number)
         files += diff.outside(files, threads)
         self.store.save(pr)
         self.store.open_session(pr)

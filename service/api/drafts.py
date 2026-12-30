@@ -61,14 +61,17 @@ class Drafts:
             now = host.one_pr(repo, number)
             if not head or {now["head"], localgit.tree(clone, number)[0]} != {head}:
                 raise ValueError("New commits were pushed. Open the pull request again, check your draft, then submit")
-            if verdict != "comment" and now["author"] == host.viewer():
+            if verdict != "comment" and now["author"] == host.viewer(repo):
                 raise ValueError("GitHub only allows comments on your own pull request")
             files = diff.parse_patch(*localgit.stored_patch(clone, number), limit=None)
-            host.submit(repo, number, posting.build(files, drafts, summary or "", verdict, head))
-            self.store.close_drafts(name, number, [d["id"] for d in drafts], "posted")
-            if summary is not None:
+            result = host.submit(repo, number, posting.build(files, drafts, summary or "", verdict, head))
+            posted = [d["id"] for d in drafts if result["comments"].get(d["id"]) == "posted"]
+            self.store.close_drafts(name, number, posted, "posted")
+            if result["verdict"] == "failed":
+                raise RuntimeError(result["error"] or "The host refused the review")
+            if summary is not None and result["body"] in ("posted", "skipped"):
                 self.store.set_summary(name, number, "", "comment")
-        count = len(drafts)
+        count = len(posted)
         return f"Posted {count} comment{'' if count == 1 else 's'} to GitHub" if count else "Posted your review to GitHub"
 
     def after_review(self, repo, number, tree, head, complete, since, report="") -> str:

@@ -16,8 +16,10 @@ app = service.Service(Store(Path(tempfile.mkdtemp()) / "s.sqlite"), Path(tempfil
 class PretendHost:
     bare_clone = staticmethod(lambda *_: None)
     one_pr = staticmethod(lambda *_: {"head": "h1", "author": "me"})
-    viewer = staticmethod(lambda: "me")
-    submit = staticmethod(lambda _repo, _number, body: sent.append(body))
+    viewer = staticmethod(lambda _repo=None: "me")
+    submit = staticmethod(lambda _repo, _number, review: sent.append(review) or {
+        "url": "url", "comments": {c["draft_id"]: "posted" for c in review["comments"]} | {i: "posted" for i in review.get("folded", [])},
+        "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None})
 
 
 class PretendGit:

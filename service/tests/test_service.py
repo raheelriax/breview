@@ -18,9 +18,11 @@ app = service.Service(Store(Path(tempfile.mkdtemp()) / "s.sqlite"), Path(tempfil
 fake = app.repos["o/r"]
 remote = {"head": "h1", "author": "me"}
 github.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
-github.one_pr, github.viewer = lambda *_: remote, lambda: "me"
+github.one_pr, github.viewer = lambda *_: remote, lambda _repo=None: "me"
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
-github.submit = lambda _repo, _number, body: sent.append(body) or "url"
+github.submit = lambda _repo, _number, review: sent.append(review) or {
+    "url": "url", "comments": {c["draft_id"]: "posted" for c in review["comments"]} | {i: "posted" for i in review.get("folded", [])},
+    "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None}
 app.store.add_note("o/r", 1, note)
 finish = lambda mode, complete=True, since=0: (fake.update(after_review=mode), app.after_review(fake, 1, {"a.ts": "1"}, "h1", complete, since))[1]
 bodies = lambda: [x["body"] for x in app.store.drafts("o/r", 1)]
@@ -40,12 +42,12 @@ remote["head"] = "h2"; refused(lambda: app.submit({**submit, "verdict": "comment
 refused(lambda: app.submit({**submit, "verdict": "comment", "head": "h0"}, events.append), "New commits")
 assert not sent and len(bodies()) == 2
 app.submit({**submit, "verdict": "comment"}, events.append)
-assert [(c["line"], c["body"]) for c in sent[0]["comments"]] == [(1, "mine"), (3, "Possible bug: second")] and sent[0]["event"] == "COMMENT"
+assert [(c["last"], c["body"]) for c in sent[0]["comments"]] == [(1, "mine"), (3, "Possible bug: second")] and sent[0]["verdict"] == "comment"
 assert bodies() == [] and events[-1]["text"] == "Posted 2 comments to GitHub"
 app.store.add_note("o/r", 1, {**note, "text": "third"})
 finish("post", complete=False); assert len(sent) == 1 and app.store.summary("o/r", 1)[1] == "comment"
 assert "earlier review" in finish("post", since=time.time() + 9) and len(sent) == 1
-finish("post"); assert len(sent) == 2 and sent[1]["body"].startswith("Automated review") and sent[1]["event"] == "COMMENT"
+finish("post"); assert len(sent) == 2 and sent[1]["body"].startswith("Automated review") and sent[1]["verdict"] == "comment"
 finish("post"); assert len(sent) == 2
 app.store.add_note("o/r", 1, {**note, "text": "early"}); finish("draft")
 reused = app.store.drafts("o/r", 1)[0]["origin"]

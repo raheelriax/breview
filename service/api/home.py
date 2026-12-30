@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from functools import cache
 
 from github import diff
-from hosts import get
+from hosts import grouped
 
 DECIDED = {"APPROVED": ("approved", "you approved"), "CHANGES_REQUESTED": ("changes", "you requested changes"), "COMMENTED": ("commented", "you commented")}
 KEPT = 54
@@ -118,19 +118,31 @@ def starts(now: datetime, weekday: int | None = None) -> dict:
 
 
 def from_github(repos: list[dict]):
-    """First what is open, which is quick, then everything."""
+    """First what is open, which is quick, then everything. With a single host its failure still reaches the
+    caller as before (shown as offline); with several, one host's failure no longer blanks the others' results."""
     if not repos:
         yield {"waiting": [], "reviewed": [], "whole": True}
         return
-    # All repos share one host for now; once a second host exists this needs to group repos by host and merge results.
-    host = get(repos[0])
-    me = host.viewer()
     since = min(starts(datetime.now().astimezone()).values())
-    with ThreadPoolExecutor(3) as pool:
-        asking = pool.submit(host.waiting_for, repos)
-        live, closed = (pool.submit(host.reviewed_by, repos, me, since, on) for on in (True, False))
-        waiting = sorted(asking.result(), key=lambda w: w["asked_at"])
+    groups = grouped(repos)
+
+    def safe(future) -> list:
+        try:
+            return future.result()
+        except (RuntimeError, OSError, subprocess.SubprocessError, ValueError):
+            if len(groups) == 1:
+                raise
+            return []
+
+    with ThreadPoolExecutor(3 * len(groups)) as pool:
+        jobs = []
+        for host, group in groups:
+            me = host.viewer(group[0])
+            asking = pool.submit(host.waiting_for, group)
+            live, closed = (pool.submit(host.reviewed_by, group, me, since, on) for on in (True, False))
+            jobs.append((asking, live, closed))
+        waiting = sorted((w for asking, _, _ in jobs for w in safe(asking)), key=lambda w: w["asked_at"])
         for whole in (False, True):
-            found = live.result() + (closed.result() if whole else [])
+            found = [r for _, live, closed in jobs for r in safe(live) + (safe(closed) if whole else [])]
             reviewed = sorted(found, key=lambda r: r["times"][-1], reverse=True)
             yield {"waiting": waiting, "reviewed": reviewed, "whole": whole}

@@ -11,6 +11,13 @@ def run(*args, timeout=120, env=None, send=None, cwd=None) -> str:
     return done.stdout.decode(errors="replace")
 
 
+def clone_dir(repo: dict, clone: Path) -> Path:
+    """Where to run git for this repo: its own checkout if one is configured, else the service's bare clone.
+    `repo.get("path")` covers both a missing key and an explicit `None` - no caller does `Path(repo.get("path", clone))` again."""
+    local = repo.get("path")
+    return Path(local).expanduser() if local else clone
+
+
 def commits_between(clone: Path, old: str, new: str) -> int:
     """0 when it cannot be told, such as after a force-push."""
     if old == new:

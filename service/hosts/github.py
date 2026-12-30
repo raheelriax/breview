@@ -1,11 +1,11 @@
 """GitHub access through the signed-in `gh` CLI, and the service's own bare clones."""
 import json, re, subprocess
 from datetime import datetime
-from functools import cache
 from pathlib import Path
 
 import localgit
 from github import diff
+from github.posting import EVENTS
 
 FIELDS = "number,title,author,headRefName,headRefOid,baseRefName,state,isDraft,updatedAt,createdAt,reviewDecision,body,url,additions,deletions"
 THREADS = """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
@@ -89,7 +89,7 @@ def my_review(pr: dict, by_name: dict) -> dict | None:
 
 def waiting_for(repos: list[dict]) -> list[dict]:
     by_name = {r["name"].lower(): r for r in repos}
-    return [asked(p, by_name, viewer()) for p in search(repos, "is:open draft:false review-requested:@me", ASKED)]
+    return [asked(p, by_name, viewer(repos[0])) for p in search(repos, "is:open draft:false review-requested:@me", ASKED)]
 
 
 def reviewed_by(repos: list[dict], me: str, since: float, live: bool) -> list[dict]:
@@ -104,7 +104,7 @@ def my_reviews(repos: list[dict]) -> list[dict]:
     if not repos:
         return []
     by_name = {r["name"].lower(): r for r in repos}
-    found = search(repos, "is:open reviewed-by:@me -author:@me", MINE, viewer())
+    found = search(repos, "is:open reviewed-by:@me -author:@me", MINE, viewer(repos[0]))
     return [r for p in found if (r := my_review(p, by_name))]
 
 
@@ -146,16 +146,28 @@ def fetch(clone: Path, *refs: str):
     localgit.run("git", "-C", clone, "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential", "fetch", "-q", "--no-tags", "origin", *refs, timeout=300)
 
 
-def patch(clone: Path, pr: dict) -> tuple[str, str]:
+def git_auth(repo: dict) -> list[tuple[str, str]]:
+    """Ordered `-c key=value` pairs: reset any configured credential helper, then set gh's own."""
+    return [("credential.helper", ""), ("credential.helper", "!gh auth git-credential")]
+
+
+def patch(clone: Path, repo: dict, pr: dict) -> tuple[str, str]:
     head, base = f"refs/review/{pr['number']}/head", f"refs/review/{pr['number']}/base"
-    localgit.run("git", "-C", clone, "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential", "fetch", "-q", "--no-tags",
+    config = [a for k, v in git_auth(repo) for a in ("-c", f"{k}={v}")]
+    localgit.run("git", "-C", clone, *config, "fetch", "-q", "--no-tags",
                  "origin", f"+refs/pull/{pr['number']}/head:{head}", f"+refs/heads/{pr['base']}:{base}", timeout=300)
     return localgit.stored_patch(clone, pr["number"])
 
 
-@cache
-def viewer() -> str:
-    return localgit.run("gh", "api", "user", "--jq", ".login").strip()
+_viewer_cache: dict[str, str] = {}
+
+
+def viewer(repo: dict | None = None) -> str:
+    """Cached on the repo's key, never on the dict itself - a dict can't be a cache key."""
+    key = repo["name"] if repo else ""
+    if key not in _viewer_cache:
+        _viewer_cache[key] = localgit.run("gh", "api", "user", "--jq", ".login").strip()
+    return _viewer_cache[key]
 
 
 def lookup(name: str) -> tuple[str, str]:
@@ -168,15 +180,27 @@ def identify(folder: Path) -> tuple[str, str]:
     return found["nameWithOwner"], found["visibility"]
 
 
-def submit(repo: dict, number: int, review: dict) -> str:
-    """Posts one review and returns its address. Never retried, because a lost reply may still have been posted."""
-    done = subprocess.run(["gh", "api", f"repos/{repo['name']}/pulls/{number}/reviews", "--method", "POST", "--input", "-"],
-                          input=json.dumps(review).encode(), capture_output=True, timeout=60)
+def submit(repo: dict, number: int, review: dict) -> dict:
+    """Posts one review in a single call - comments, body and verdict all succeed or fail together on GitHub.
+    `ids` is every draft_id the caller passed in (anchored or folded into the body text); each gets the same outcome."""
+    ids = [c["draft_id"] for c in review["comments"]] + list(review.get("folded", []))
+    payload = {"commit_id": review["head"], "event": EVENTS[review["verdict"]], "body": review["body"] or "",
+               "comments": [{"path": c["path"], "body": c["body"], "side": "LEFT" if c["side"] == "old" else "RIGHT",
+                             **({"start_line": c["first"], "start_side": "LEFT" if c["side"] == "old" else "RIGHT"} if c["first"] < c["last"] else {}),
+                             "line": c["last"]} for c in review["comments"]]}
+    try:
+        done = subprocess.run(["gh", "api", f"repos/{repo['name']}/pulls/{number}/reviews", "--method", "POST", "--input", "-"],
+                              input=json.dumps(payload).encode(), capture_output=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return {"url": None, "comments": {i: "unknown" for i in ids}, "body": "unknown", "verdict": "unknown",
+                "error": "Timed out waiting for GitHub; it may still have received the review"}
     try:
         reply = json.loads(done.stdout or b"{}")
     except json.JSONDecodeError:
         reply = {}
     if done.returncode:
         reasons = [e if isinstance(e, str) else e.get("message", "") for e in reply.get("errors", [])]
-        raise RuntimeError("GitHub refused the review: " + ("; ".join(filter(None, reasons)) or reply.get("message") or done.stderr.decode()[-200:].strip()))
-    return reply.get("html_url", "")
+        error = "GitHub refused the review: " + ("; ".join(filter(None, reasons)) or reply.get("message") or done.stderr.decode()[-200:].strip())
+        return {"url": None, "comments": {i: "failed" for i in ids}, "body": "failed", "verdict": "failed", "error": error}
+    return {"url": reply.get("html_url", ""), "comments": {i: "posted" for i in ids},
+            "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None}

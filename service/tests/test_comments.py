@@ -35,8 +35,10 @@ class PretendHost:
     bare_clone = staticmethod(lambda repo, cache: folder)
     overview = staticmethod(lambda repo, number: {"title": "x"})
     one_pr = staticmethod(lambda repo, number: {"head": "h1", "author": "bo"})
-    viewer = staticmethod(lambda: "ana")
-    submit = staticmethod(lambda repo, number, review: sent.append(review))
+    viewer = staticmethod(lambda repo=None: "ana")
+    submit = staticmethod(lambda repo, number, review: sent.append(review) or {
+        "url": "url", "comments": {c["draft_id"]: "posted" for c in review["comments"]} | {i: "posted" for i in review.get("folded", [])},
+        "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None})
 
 
 class PretendGit:
@@ -71,7 +73,7 @@ act("edit", "d1", "Better words.")
 assert cards()[1] == [("d1", "open", "Better words.")]
 refused(lambda: act("post", "d1", head="old"), "New commits")
 act("post", "d1")
-assert len(sent) == 1 and sent[0]["event"] == "COMMENT" and [c["body"] for c in sent[0]["comments"]] == ["Better words."]
+assert len(sent) == 1 and sent[0]["verdict"] == "comment" and [c["body"] for c in sent[0]["comments"]] == ["Better words."]
 assert cards()[1] == [("d1", "posted", "Better words.")] and tuple(store.summary("acme/orders", 7)) == ("My own summary", "approve"), "the draft summary is kept"
 refused(lambda: act("post", "d1"), "already posted")
 ask()
