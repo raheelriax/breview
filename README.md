@@ -165,14 +165,33 @@ Anyone who can read the repository can read these notes. That is why a public on
 
 Everything else, from keys and settings to sharing notes, is in the [guide](docs/guide.md).
 
-### Remove
+### Uninstall
 
-    brew uninstall breview
-    rm -r ~/Applications/BReview.app
+Quit BReview, then choose what happens to your data:
 
-Built from source? Delete the folder and the link instead of the first line. Your settings stay in `~/.config/breview`, and
-saved answers and unsent drafts in `~/.cache/breview`. The downloaded Python packages are in
-`~/Library/Application Support/breview`.
+| Command | What it does |
+|---|---|
+| `breview uninstall` | Removes the app and everything it downloaded. Keeps your settings, saved answers, chats and unsent comments for when you come back. |
+| `breview uninstall --all` | Removes everything, including comments you have not submitted. |
+
+Both list what they delete and ask before they start. With Homebrew, they also remove the package. Built from source? Delete the
+folder and the link yourself afterwards.
+
+Reviews you posted and notes you shared with your team stay on GitHub. `gh`, Python and your agent are not touched.
+
+<details>
+<summary>Where BReview keeps its files</summary>
+
+| Folder or file | What is in it | Kept without `--all` |
+|---|---|---|
+| `~/Applications/BReview.app` | The app that Spotlight opens | |
+| `~/Library/Application Support/breview` | Downloaded Python packages | |
+| `~/Library/Logs/breview.log` | The log of the last start | |
+| `~/.cache/breview` | Copies of repositories, which can be downloaded again | |
+| `~/.cache/breview` | Saved answers, chats, unsent comments and pictures | Yes |
+| `~/.config/breview` | Settings | Yes |
+
+</details>
 
 ## Develop
 

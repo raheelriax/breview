@@ -14,7 +14,7 @@ mkdir "$out/$name"
 "$out/source/build.sh" "$out/$name/BReview.app/Contents"
 codesign --force --sign - "$out/$name/BReview.app"
 rm -rf "$out/source/service/tests"
-cp -R "$out/source/"{service,assets,run.sh,install.sh,LICENSE} "$out/$name/"
+cp -R "$out/source/"{service,assets,run.sh,install.sh,uninstall.sh,LICENSE} "$out/$name/"
 cp "$HOME/.blood/toolchains/v$(sed -n 's/.*toolchain: "\(.*\)".*/\1/p' "$out/source/app/package.blood")/THIRD-PARTY-NOTICES.md" "$out/$name/"
 if grep -rqa "$HOME" "$out/$name"; then echo "The archive would contain the path of your home folder" >&2; exit 1; fi
 tar --no-xattrs --uid 0 --gid 0 --uname root --gname wheel -czf "$out/$name-arm64.tar.gz" -C "$out" "$name"
