@@ -46,8 +46,12 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
     let count: u64 = 0
     let listed: f32 = 0.0
     for a in s.answers { if a.kind == "draft" { count += 1; listed += draft_height(a) + SPACE_12 } }
-    let warned = !s.notice.is_empty() && !s.sending
-    let warning = if warned { wrapped(s.notice, PANEL_TEXT).to_f32() * LINE_BODY + SPACE_8 * 2.0 } else { 0.0 }
+    let warnings: Vec<str> = []
+    if !s.notice.is_empty() && !s.sending { warnings.push(s.notice.clone()) }
+    if !approve_warning(s).is_empty() { warnings.push(approve_warning(s)) }
+    let warned = !warnings.is_empty()
+    let warning = if warned { SPACE_8 * 2.0 + SPACE_4 * (warnings.len() - 1).to_f32() } else { 0.0 }
+    for w in warnings { warning += wrapped(w, PANEL_TEXT - SPACE_24).to_f32() * LINE_BODY }
     let base = SPACE_16 * 2.0 + CONTROL_SMALL + TOOLBAR + mid_height(s, .Summary) + VERDICTS + LINE_BODY + CONTROL + PANEL_GAPS + warning + (if warned { SPACE_12 } else { 0.0 })
     let room = std.num.max(std.num.min(listed, s.height - PANEL_ROOM - base), 0.0)
     v.col("panel", ui.Box { w: .Fixed { pt: std.num.min(s.width - SPACE_16 * 2.0, PANEL_WIDTH) }, h: .Hug, gap: SPACE_12, style: card, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_16, bottom: SPACE_16 } }) { mut v =>
@@ -70,9 +74,13 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
             }
         }
         if warned {
-            v.row("told", ui.Box { h: .Fixed { pt: warning }, gap: SPACE_8, style: told, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
-                icon(mut v, "i", ICON_WARNING, GLYPH, t.pending)
-                v.text_box("l", s.notice, .Fill, .Fill, body)
+            v.col("told", ui.Box { h: .Fixed { pt: warning }, gap: SPACE_4, style: told, pad: ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+                for i in 0..warnings.len() {
+                    v.row("$i", ui.Box { h: .Fixed { pt: wrapped(warnings[i], PANEL_TEXT - SPACE_24).to_f32() * LINE_BODY }, gap: SPACE_8 }) { mut v =>
+                        icon(mut v, "i", ICON_WARNING, GLYPH, t.pending)
+                        v.text_box("l", warnings[i], .Fill, .Fill, body)
+                    }
+                }
             }
         }
         v.row("foot", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_8, align: .Center, justify: .End }) { mut v =>

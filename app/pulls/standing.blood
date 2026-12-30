@@ -1,0 +1,137 @@
+namespace breview
+
+const AGE_EVERY: u64 = 10
+const LOOK_AGAIN: u64 = 30
+const LOOK_IDLE: u64 = 120
+const TRIES: u64 = 6
+const LOST: str = "The review service did not answer, so the result is not known."
+
+// The status of one pull request on GitHub. Ages are in seconds, counted while the app runs.
+pub struct Standing { repo: str, number: u64, told: Option<StandingEvent> = .None, error: str = "", loading: bool = false, age: u64 = 0, tried: u64 = 0, tries: u64 = 0 }
+
+fn standing_at(s: State, repo: str, number: u64) -> Option<u64> {
+    for i in 0..s.standings.len() { if s.standings[i].repo == repo && s.standings[i].number == number { return .Some(i) } }
+    .None
+}
+
+fn ask_status(mut s: State) {
+    if s.number == 0 { return }
+    for x in mut s.standings { x.loading = false }
+    let at = standing_at(s, s.repo, s.number) ?? s.standings.len()
+    if at == s.standings.len() { s.standings.push(Standing { repo: s.repo.clone(), number: s.number }) }
+    s.standings[at].loading = true
+    s.standings[at].tried = 0
+    s.want_status = true
+}
+
+fn take_standing(mut s: State, move e: StandingEvent) {
+    if pr_at(s, e.repo, e.number) is .Some(i) {
+        s.prs[i].checks = e.seen.checks.clone()
+        s.prs[i].checks_text = e.seen.checks_text.clone()
+        s.prs[i].conflict = e.seen.conflict
+    }
+    if standing_at(s, e.repo, e.number) is .Some(i) {
+        s.standings[i].tries = if e.merge == "unknown" { s.standings[i].tries + 1 } else { 0 }
+        s.standings[i].error = ""
+        s.standings[i].loading = false
+        s.standings[i].age = 0
+        s.standings[i].told = .Some(move e)
+    }
+}
+
+fn status_event(mut s: State, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"standing\"") {
+        let e = std.json.decode<StandingEvent>(line)?
+        if s.over_checks && !s.status_asked && s.menu == Menu.Checks { s.status_late = .Some(move e); return }
+        s.status_asked = false
+        take_standing(mut s, move e)
+        return
+    }
+    if line.starts_with("{\"type\": \"status_failed\"") {
+        let e = std.json.decode<StatusFailed>(line)?
+        if standing_at(s, e.repo, e.number) is .Some(i) { s.standings[i].error = e.text.clone(); s.standings[i].loading = false }
+    }
+}
+
+// Rows of the open popup do not move under the pointer, so news waits until it leaves.
+fn take_late(mut s: State) { if std.mem.take(mut s.status_late) is .Some(e) { take_standing(mut s, e.clone()) } }
+
+fn leave_checks(mut s: State) {
+    s.over_checks = false
+    take_late(mut s)
+}
+
+fn end_status(mut s: State) {
+    if !(s.status_late is .None) { return }
+    for x in mut s.standings { if x.loading { x.loading = false; x.error = LOST } }
+}
+
+fn grow_older(mut s: State) {
+    if s.list_age is .Some(n) { s.list_age = .Some(n + AGE_EVERY) }
+    for x in mut s.standings { x.age += AGE_EVERY; x.tried += AGE_EVERY }
+    if s.number == 0 { return }
+    if standing_at(s, s.repo, s.number) is .Some(i) {
+        let x = s.standings[i]
+        if x.loading { return }
+        if x.told is .Some(e) {
+            let soon = e.merge == "unknown" && x.tries < TRIES && x.error.is_empty()
+            if soon || (e.state == "running" && x.tried >= LOOK_AGAIN) || x.tried >= LOOK_IDLE { ask_status(mut s) }
+        } else if x.tried >= LOOK_IDLE { ask_status(mut s) }
+    }
+}
+
+fn ago(seconds: u64) -> str {
+    if seconds < AGE_EVERY { return "just now" }
+    if seconds < 60 { return "$seconds s ago" }
+    if seconds < 3600 { return "${seconds / 60} min ago" }
+    "${seconds / 3600} h ago"
+}
+
+// When the status was loaded, and whether that needs attention.
+fn updated_text(x: Standing, short: bool) -> (str, bool) {
+    if x.loading { return (if x.told is .None { "Loading…" } else { "Refreshing…" }, false) }
+    if x.told is .None { return ("Not updated yet", false) }
+    if !x.error.is_empty() { return ("Could not refresh · from ${ago(x.age)}", true) }
+    (if short { ago(x.age) } else { "Updated ${ago(x.age)}" }, false)
+}
+
+fn checks_mark(t: Theme, state: str) -> (str, u32) {
+    if state == "failed" { return (ICON_CHECKS_FAILED, t.danger) }
+    if state == "running" { return (ICON_CHECKS_RUNNING, t.pending) }
+    if state == "skipped" { return (ICON_SKIPPED, t.muted) }
+    if state == "passed" { (ICON_CHECK, t.success) } else { ("", t.muted) }
+}
+
+// Icon, words, colour of the icon and whether it needs attention.
+fn merge_mark(t: Theme, e: StandingEvent) -> (str, str, u32, bool) {
+    if e.merge == "conflicts" { return (ICON_CONFLICT, "Conflicts with ${e.base}", t.danger, true) }
+    if e.merge == "behind" { return (ICON_DOWN, "Behind ${e.base}", t.muted, false) }
+    if e.merge == "clean" { return (ICON_PR_MERGED, "No conflicts", t.muted, false) }
+    if e.merge == "unknown" { (ICON_STEP_OPTIONAL, "Checking for conflicts…", t.muted, false) } else { ("", "", t.muted, false) }
+}
+
+fn review_mark(t: Theme, e: StandingEvent) -> (str, str, u32, bool) {
+    if e.review == "approved" { return (ICON_DONE, "Approved", t.success, true) }
+    if e.review == "changes_requested" { return (ICON_WARNING, "Changes requested", t.danger, true) }
+    if e.review == "review_required" { (ICON_PERSON, "Review required", t.muted, false) } else { ("", "", t.muted, false) }
+}
+
+// What to say before approving. Nothing when all is well, still running or not known.
+fn approve_warning(s: State) -> str {
+    if s.verdict != "approve" { return "" }
+    if standing_at(s, s.repo, s.number) is .Some(i) {
+        if s.standings[i].told is .Some(e) {
+            let failed = e.state == "failed"
+            if failed && e.merge == "conflicts" { return "${e.text}, and this branch has conflicts with ${e.base}. You can still approve." }
+            if failed { return "${e.text}. You can still approve." }
+            if e.merge == "conflicts" { return "This branch has conflicts with ${e.base}. You can still approve." }
+        }
+    }
+    ""
+}
+
+fn checks_of(e: StandingEvent, kind: str) -> Vec<Check> {
+    let out: Vec<Check> = []
+    for c in e.checks { if c.kind == kind || (kind == "passed" && c.kind == "skipped") { out.push(c.clone()) } }
+    out
+}

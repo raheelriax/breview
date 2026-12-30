@@ -73,7 +73,10 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
                         v.on_click(Msg.OpenPr { pr: pr })
                         icon(mut v, "s", shape, GLYPH_LARGE, tone)
                         v.col("b", ui.Box { h: .Fill }) { mut v =>
-                            marked(mut v, t, "t", p.title, wanted, if on { open } else if p.session != "seen" { title } else { seen }, LINE_BODY, if !on && p.session != "seen" { Type.BodyStrong } else { Type.Body })
+                            v.row("l", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_2, align: .Center }) { mut v =>
+                                marked(mut v, t, "t", p.title, wanted, if on { open } else if p.session != "seen" { title } else { seen }, LINE_BODY, if !on && p.session != "seen" { Type.BodyStrong } else { Type.Body })
+                                draw_row_signs(mut v, t, p, pr)
+                            }
                             v.row("m", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>
                                 marked(mut v, t, "n", "${if mixed { "${short_name(p.repo)} " } else { "" }}#${p.number} · ${p.author}", wanted, sub, LINE, .Caption)
                                 if closing { return }

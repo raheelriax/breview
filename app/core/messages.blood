@@ -141,4 +141,9 @@ pub enum Msg {
     ChooseAgent { name: str }
     CopyStep { step: u64 }
     OpenStep { step: u64 }
+    Age
+    CheckStatus { asked: bool }
+    OpenLink { url: str }
+    FoldChecks { kind: str }
+    OverChecks { on: bool }
 }

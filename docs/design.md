@@ -134,6 +134,21 @@ its thread, and a follow-up carries the whole thread.
   the file header, marked outdated.
 - Annotations from other pull requests in the same repository show when the file matches and the code is still there.
 
+## Reviews
+
+- Without rules from the reviewer, a review is ours: the diff is split into parts, and each part gets an agent that describes the files
+  and adds a few notes.
+- With rules (a command, a skill or any prompt), the rules lead. One agent gets the whole pull request and follows them in their own
+  order. The app knows no repository's rules: `agents/whole.py` only says what the agent can read and where its findings go.
+- Rule files are read from the default branch, so a pull request cannot change the rules it is reviewed by. The service copies them, the
+  history of the changed files and the diffs that are too long for the prompt into `~/.cache/breview/material`.
+- Rules often start with `git` or `gh` commands. There is no shell: running a command could run the pull request's code. `github/lookups.py`
+  holds the few questions allowed instead: history, blame and one commit, only within the pull request's own history. Its state and check
+  results are in the prompt. Codex and OpenCode cannot get such tools, so they find the blame of the replaced lines in a file.
+- Rules often say to post, run or start something. The agent has no tool for that. Findings become notes with the rules' own word for how
+  serious they are, and the report goes to the chat. What happens next is only up to the "After a review" setting.
+- The report fills in the summary of a draft. It is never posted automatically, because nobody has read it.
+
 ## Look
 
 - The layout, colours and wording follow GitHub's pull request page. All colours come from one `Theme` value, so a new theme is a
@@ -151,6 +166,16 @@ its thread, and a follow-up carries the whole thread.
 - A repository's own value wins over the one for all repositories, which wins over the default.
 - Sharing can only be turned on per repository, because it publishes to other people.
 - Notes made while saving is off are marked, and removed when the app next starts. They are never shared.
+
+## Pull request status
+
+- Checks, conflicts, the review decision and labels come from one GraphQL query (`service/github/status.py`). The agent is told the same.
+- GitHub also lists runs that a newer run replaced. Only the latest run of each check counts.
+- The list asks once per repository. The open pull request asks again every 2 minutes, every 30 seconds while checks run, and after a few
+  seconds while GitHub is still working out conflicts.
+- A failed refresh keeps the last known status and says how old it is.
+- Rows of the open checks do not move under the pointer: news waits until it leaves.
+- Failed checks and conflicts warn before an approval and never block it.
 
 ## Submitting reviews
 

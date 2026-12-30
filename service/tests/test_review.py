@@ -46,7 +46,7 @@ assert review.guides([str(Path(__file__).parent)], browse=False)[1] == ()
 
 skill = Path(tempfile.mkdtemp()).resolve() / "mine"; skill.mkdir(); (skill / "SKILL.md").write_text("Rule 7"); (skill / "more.md").write_text("x")
 system, folders = review.guides([str(skill)])
-assert "Rule 7" in system and folders == (skill,) and review.guides([]) == (review.SYSTEM, ()) and review.guides([str(skill / "more.md")])[1] == ()
+assert "Rule 7" in system and folders == (skill,) and review.guides([]) == ("", ()) and review.guides([str(skill / "more.md")])[1] == ()
 assert access.allowed(root, "Read", {"file_path": str(skill / "more.md")}, folders) and not access.allowed(root, "Read", {"file_path": str(skill / "more.md")})
 assert not access.allowed(root, "Read", {"file_path": str(skill / "../x")}, folders) and not access.allowed(root, "Read", {"file_path": "~/x"}, folders)
 for bad in ("~", "/", "/nowhere"):

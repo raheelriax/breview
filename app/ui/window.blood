@@ -8,7 +8,7 @@ fn draw_side(s: State, mut v: ui.View<Msg>, over: bool) {
         v.row("top", ui.Box { h: .Fixed { pt: LIST_BAR }, gap: SPACE_4, align: .Center, pad: ui.Insets { left: CONTROLS_ROOM } }) { mut v =>
             v.text_box("status", if s.list_status.ends_with("pull requests") { "" } else { s.list_status.clone() }, .Fill, .Fixed { pt: LINE }, dim)
             icon_button(mut v, t, "hide", ICON_SIDE, "Hide the list", Msg.ToggleList)
-            icon_button(mut v, t, "refresh", ICON_REFRESH, "Refresh", Msg.Refresh)
+            icon_button(mut v, t, "refresh", ICON_REFRESH, if s.list_age is .Some(n) { "Refresh · updated ${ago(n)}" } else { "Refresh" }, Msg.Refresh)
             icon_button(mut v, t, "settings", ICON_SETTINGS, "Settings", Msg.Settings)
         }
         draw_search(s, mut v)
@@ -48,6 +48,8 @@ fn draw_main(s: State, mut v: ui.View<Msg>) {
         }
         if s.number == 0 { draw_home(s, mut v); return }
         draw_header(s, mut v)
+        draw_status(s, mut v)
+        v.row("under", ui.Box { h: .Fixed { pt: SPACE_6 } }) { _v => }
         v.row("split", ui.Box { h: .Fill }) { mut v =>
             let tree = v.spring("tree", tree_width(s), column_motion())
             if tree > EDGE {
@@ -108,6 +110,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         if s.menu == Menu.Grouping { draw_group_menu(s, mut v) }
         if s.menu == Menu.Chat { draw_chat_menu(s, mut v) }
         if s.menu == Menu.View { draw_view_menu(s, mut v) }
+        if s.menu == Menu.Checks { draw_checks(s, mut v) }
+        if s.menu == Menu.Labels { draw_labels_menu(s, mut v) }
         if s.menu == Menu.Named { draw_name_menu(s, mut v) }
         if asking_now(s) { draw_ask_first(s, mut v) }
     }

@@ -94,7 +94,7 @@ fn draw_name_menu(s: State, mut v: ui.View<Msg>) {
     let names: Vec<str> = []
     for p in s.prs { if !p.custom.is_empty() && !names.contains(p.custom) && names.len() < MENU_NAMES { names.push(p.custom.clone()) } }
     let now = if pr_at(s, s.repo, s.number) is .Some(i) { s.prs[i].custom.clone() } else { "" }
-    v.row("menu", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: HEADER_TOOLS - MENU_WIDTH, top: HEADER - SPACE_12 } }) { mut v =>
+    v.row("menu", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: HEADER_TOOLS - MENU_WIDTH, top: HEADER_UNDER } }) { mut v =>
         v.col("box", ui.Box { w: .Fixed { pt: MENU_WIDTH }, style: box, gap: SPACE_2, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
             v.on_click(Msg.Stay)
             v.text_field("name", "Name a group", s.name, ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL }, style: field }) { move change => Msg.Naming(move change) }

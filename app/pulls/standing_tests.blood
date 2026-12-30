@@ -1,0 +1,101 @@
+namespace breview
+
+priv fn check_named(title: str, kind: str, required: bool) -> Check { Check { title: title.clone(), kind: kind.clone(), note: if kind == "failed" { "Failed after 3 min" } else { "Passed in 52 s" }, required: required, url: "https://github.com/x/y" } }
+
+priv fn told_status(state: str, text: str, merge: str) -> StandingEvent {
+    StandingEvent { r#type: "standing", repo: "fe", number: 1, state: state.clone(), text: text.clone(), merge: merge.clone(), base: "main", url: "https://github.com/x/y/pull/1", review: "approved",
+        labels: [Label { name: "bug", color: 0 }, Label { name: "payments", color: 0 }, Label { name: "needs-docs", color: 0 }, Label { name: "size/M", color: 0 }],
+        checks: [check_named("build", "failed", true), check_named("lint", "passed", false), check_named("e2e", "skipped", false)],
+        seen: Seen { checks: state.clone(), checks_text: text.clone(), conflict: merge == "conflicts" } }
+}
+
+priv fn with_status(state: str, text: str, merge: str) -> State {
+    let s = reviewed()
+    s.width = 1560.0
+    s.height = 960.0
+    ask_status(mut s)
+    take_standing(mut s, told_status(state, text, merge))
+    s
+}
+
+test "the status reaches the header and the list, and a failed refresh keeps it" {
+    let s = with_status("failed", "2 of 14 checks failed", "conflicts")
+    let i = pr_at(s, "fe", 1) ?? 99
+    assert s.prs[i].checks == "failed" && s.prs[i].conflict && !s.standings[0].loading
+    for _n in 0..4 { grow_older(mut s) }
+    assert updated_text(s.standings[0], false).0 == "Updated 40 s ago" && updated_text(s.standings[0], true).0 == "40 s ago"
+    ask_status(mut s)
+    status_event(mut s, "{\"type\": \"status_failed\", \"repo\": \"fe\", \"number\": 1, \"text\": \"no network\"}")?
+    assert updated_text(s.standings[0], false).0 == "Could not refresh · from 40 s ago" && checks_label(s.standings[0]).0 == "2 of 14 checks failed"
+}
+
+test "ages are told in words" {
+    assert ago(0) == "just now" && ago(20) == "20 s ago" && ago(130) == "2 min ago" && ago(7300) == "2 h ago"
+}
+
+test "approving warns about failed checks and conflicts, and only then" {
+    let s = with_status("failed", "2 of 14 checks failed", "conflicts")
+    assert approve_warning(s) == ""
+    s.verdict = "approve"
+    assert approve_warning(s) == "2 of 14 checks failed, and this branch has conflicts with main. You can still approve."
+    for (state, merge, told) in [("failed", "clean", "2 of 14 checks failed. You can still approve."), ("passed", "conflicts", "This branch has conflicts with main. You can still approve."), ("running", "clean", ""), ("", "unknown", "")] {
+        take_standing(mut s, told_status(state, "2 of 14 checks failed", merge))
+        assert approve_warning(s) == told
+    }
+}
+
+test "the status is asked again sooner while checks run or conflicts are not known" {
+    let s = with_status("passed", "14 checks passed", "clean")
+    s.want_status = false
+    for _n in 0..11 { grow_older(mut s) }
+    assert !s.want_status
+    grow_older(mut s)
+    assert s.want_status
+    take_standing(mut s, told_status("running", "3 of 14 checks running", "clean"))
+    s.want_status = false
+    for _n in 0..3 { grow_older(mut s) }
+    assert s.want_status
+    take_standing(mut s, told_status("passed", "14 checks passed", "unknown"))
+    s.want_status = false
+    grow_older(mut s)
+    assert s.want_status
+}
+
+test "news waits while the pointer is over the open checks" {
+    let s = with_status("running", "3 of 14 checks running", "clean")
+    press(mut s, Msg.OpenMenu { menu: .Checks })
+    press(mut s, Msg.OverChecks { on: true })
+    let news = std.json.encode(told_status("passed", "14 checks passed", "clean")).replace("\"type\":\"standing\"", "\"type\": \"standing\"")
+    status_event(mut s, news)?
+    assert checks_label(s.standings[0]).0 == "3 of 14 checks running"
+    press(mut s, Msg.OverChecks { on: false })
+    assert checks_label(s.standings[0]).0 == "14 checks passed"
+}
+
+test "the checks open from the header, fold, and close with Escape and by a click outside" {
+    let s = with_status("failed", "1 of 3 checks failed", "conflicts")
+    let w = ui.Scene.open<Msg>(2048, 1560.0, 960.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let (x, y) = (side_width(s) + line_left(s) + SPACE_10, TABS + STATUS_AT + STATUS_LINE / 2.0)
+    w.input_with(mut s, .Down { x: x, y: y }, draw, routed)
+    w.input_with(mut s, .Up { x: x, y: y }, draw, routed)
+    assert s.menu == Menu.Checks && s.folded_checks.contains("passed") && !s.folded_checks.contains("failed")
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Key { key: .Escape, mods: ui.Mods {} }, draw, routed)
+    assert s.menu == Menu.Closed
+    press(mut s, Msg.OpenMenu { menu: .Checks })
+    w.invalidate()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Down { x: s.width - 20.0, y: s.height - 20.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: s.width - 20.0, y: s.height - 20.0 }, draw, routed)
+    assert s.menu == Menu.Closed
+}
+
+test "a check opens on GitHub" {
+    let s = with_status("failed", "1 of 3 checks failed", "clean")
+    press(mut s, Msg.OpenLink { url: "https://github.com/x/y" })
+    let sent = std.json.decode<StatusRequest>(s.outbox[s.outbox.len() - 1].body)?
+    assert sent.action == "open" && sent.url == "https://github.com/x/y"
+}
