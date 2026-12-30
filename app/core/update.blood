@@ -32,7 +32,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"ready\"") { s.ready = std.json.decode<ReadyEvent>(line)?.ready; return }
     if line.starts_with("{\"type\": \"done\"") { return }
     let e = std.json.decode<TextEvent>(line)?
-    if e.r#type == "posted" { s.panel = false }
+    if e.r#type == "posted" { s.panel = false; ask_status(mut s) }
     s.notice = move e.text
 }
 
@@ -332,6 +332,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.OpenMenu { menu } => {
             s.menu = if s.menu == menu { .Closed } else { menu }
             if s.menu == Menu.Filter { open_filters(mut s) }
+            if s.menu == Menu.Checks { s.folded_checks = ["passed"] } else { leave_checks(mut s) }
             if s.menu == Menu.Named { cmds.focus(ui.key("root").child("menu").child("box").child("name")) }
         },
         Msg.Stay => {},
@@ -378,7 +379,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Beat => s.beat = !s.beat,
         Msg.Slow => s.slow = true,
         Msg.Calm => s.confirm = false,
-        Msg.CloseMenus => { s.menu = .Closed; s.drawer = false; s.picking = "" },
+        Msg.CloseMenus => { s.menu = .Closed; leave_checks(mut s); s.drawer = false; s.picking = "" },
         Msg.ToggleList => {
             s.menu = .Closed
             if narrow(s) { s.drawer = !s.drawer } else { s.hide_list = !s.hide_list; keep_prefs(mut s); relay(mut s) }
@@ -413,7 +414,12 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.SortBy { by } => { if s.sort != by { s.sort = by; s.flip = false; regroup(mut s) } },
         Msg.Order { flip } => { s.flip = flip; regroup(mut s) },
         Msg.PickName { name } => { s.name.set(name); save_name(mut s) },
-        Msg.Refresh => { s.want_list = true; s.want_home = true; s.list_status = "Refreshing" },
+        Msg.Refresh => { s.want_list = true; s.want_home = true; s.list_status = "Refreshing"; ask_status(mut s) },
+        Msg.Age => grow_older(mut s),
+        Msg.CheckStatus { asked } => { s.status_asked = asked; ask_status(mut s) },
+        Msg.OpenLink { url } => s.outbox.push(Post { path: "/status", body: std.json.encode(StatusRequest { action: "open", repo: s.repo.clone(), number: s.number, url: url }) }),
+        Msg.FoldChecks { kind } => { if s.folded_checks.contains(kind) { s.folded_checks = without(s.folded_checks, kind) } else { s.folded_checks.push(kind.clone()) } },
+        Msg.OverChecks { on } => { s.over_checks = on; if !on { take_late(mut s) } },
     }
 }
 

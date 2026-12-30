@@ -167,6 +167,16 @@ its thread, and a follow-up carries the whole thread.
 - Sharing can only be turned on per repository, because it publishes to other people.
 - Notes made while saving is off are marked, and removed when the app next starts. They are never shared.
 
+## Pull request status
+
+- Checks, conflicts, the review decision and labels come from one GraphQL query (`service/github/status.py`). The agent is told the same.
+- GitHub also lists runs that a newer run replaced. Only the latest run of each check counts.
+- The list asks once per repository. The open pull request asks again every 2 minutes, every 30 seconds while checks run, and after a few
+  seconds while GitHub is still working out conflicts.
+- A failed refresh keeps the last known status and says how old it is.
+- Rows of the open checks do not move under the pointer: news waits until it leaves.
+- Failed checks and conflicts warn before an approval and never block it.
+
 ## Submitting reviews
 
 - Drafts live in the local store. The service builds one GitHub review from them, so everything is posted together or not at all.

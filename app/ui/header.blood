@@ -59,7 +59,7 @@ fn draw_header(s: State, mut v: ui.View<Msg>) {
     let told = v.style(words(.Small, ink))
     let room = std.num.max(main_width(s) - HEADER_TOOLS - NUMBER_ROOM - ICON_WIDTH - edge * 2.0 - SPACE_12, LIST_MIN)
     let wide = std.num.min(v.measure_text(s.title, font_of(.Title)) + SPACE_2, room)
-    v.row("header", ui.Box { h: .Fixed { pt: HEADER_BAR }, gap: if narrow(s) { SPACE_8 } else { SPACE_12 }, align: .Center, pad: ui.Insets { left: edge, right: edge } }) { mut v =>
+    v.row("header", ui.Box { h: .Fixed { pt: STATUS_AT }, gap: if narrow(s) { SPACE_8 } else { SPACE_12 }, align: .Center, pad: ui.Insets { left: edge, right: edge, top: HEADER_BAR - STATUS_AT } }) { mut v =>
         icon_button(mut v, t, "tree", ICON_TREE, if s.hide_tree { "Show the files" } else { "Hide the files" }, Msg.ToggleTree)
         v.col("about", ui.Box { w: .Fill, h: .Hug }) { mut v =>
             v.row("title", ui.Box { h: .Fixed { pt: LINE_TITLE }, gap: SPACE_6, align: .Center }) { mut v =>

@@ -117,6 +117,9 @@ fn open_pr(mut s: State, i: u64) {
     see(mut s)
     if move held is .Some(page) { if page.loaded && !fresh { resume(mut s, move page) } }
     chats(mut s, "show", 0)
+    s.menu = .Closed
+    leave_checks(mut s)
+    ask_status(mut s)
 }
 
 fn close_tab(mut s: State, at: u64) {

@@ -160,7 +160,7 @@ fn draw_view_menu(s: State, mut v: ui.View<Msg>) {
     let right = edge + ICON_WIDTH + gap
     for label in after { right += v.measure_text(label, font_of(.BodyStrong)) + SPACE_12 * 2.0 + gap }
     right += v.measure_text(if reviewing(s) { "Stop review" } else { review_label(s) }, font_of(.Body)) + SPACE_12 * 2.0 + GLYPH + GLYPH_ROOM + SPACE_6 + gap
-    v.row("menu", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: std.num.max(right + VIEW_BUTTON - MENU_WIDTH, SPACE_8), top: HEADER - SPACE_12 } }) { mut v =>
+    v.row("menu", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: std.num.max(right + VIEW_BUTTON - MENU_WIDTH, SPACE_8), top: HEADER_UNDER } }) { mut v =>
         v.col("box", ui.Box { w: .Fixed { pt: MENU_WIDTH }, style: box, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
             v.on_click(Msg.Stay)
             menu_head(mut v, t, "h", "Diff view")

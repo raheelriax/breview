@@ -87,6 +87,7 @@ The shop in these pictures is made up. The agent's review and answer on its "Ret
   The agent then follows them step by step over the whole pull request. Whatever they say, nothing is posted until you submit, unless you
   turn that on.
 - **Remembers.** Answers are saved with the code and reused until that code changes.
+- **Shows if it can be merged.** Failed checks, conflicts, the review decision and labels are in the list and above the diff.
 - **One column or two.** Read the diff unified or side by side.
 - **Reviews several at once.** Start one, read another, and a green tick tells you when the first is done.
 - **Private questions stay private.** What you ask the agent is never posted unless you add the answer to your review.

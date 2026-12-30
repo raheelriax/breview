@@ -77,6 +77,7 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
         if s.over && !s.prs.is_empty() && s.start.is_empty() { s.late = line.clone(); s.list_status = "${s.prs.len()} pull requests"; return }
         let e = std.json.decode<PrsEvent>(line)?
         s.prs = move e.prs
+        s.list_age = .Some(0)
         s.list_status = "${s.prs.len()} pull requests"
         rebuild_nav(mut s)
         let split = s.split

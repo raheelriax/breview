@@ -1,9 +1,9 @@
 """A review led by the reviewer's own rules: what the agent gets, and what is kept of its work."""
-import asyncio, json, os, subprocess, tempfile
+import asyncio, os, subprocess, tempfile
 from pathlib import Path
 
 from agents import cli, review, whole
-from github import client, lookups, material
+from github import lookups, material
 from tests.helpers import good, lines, sized
 
 box = Path(tempfile.mkdtemp()).resolve()
@@ -50,11 +50,6 @@ for bad in (lambda: ask.commit(sha("private")), lambda: ask.commit("private"), l
         pass
 rows = [{"k": "del", "o": 1, "n": 0, "t": "one"}]
 assert "one" in lookups.blames(clone, 1, [{"path": "code.py", "from": "", "rows": rows}, {"path": "gone.py", "from": "", "rows": rows}])
-real_run, client.run = client.run, lambda *_, **__: json.dumps({"state": "OPEN", "isDraft": False, "mergeable": "CONFLICTING", "reviewDecision": "", "labels": [{"name": "ui"}], "statusCheckRollup": [
-    {"workflowName": "CI", "name": "unit", "conclusion": "FAILURE"}, {"workflowName": "CI", "name": "lint", "conclusion": "SUCCESS"}, {"context": "sonar", "state": "PENDING"}]})
-live = lookups.state({"name": "o/r"}, 1); client.run = real_run
-assert live["checks not passed"] == {"CI / unit": "failure", "sonar": "pending"} and live["checks passed"] == 1 and live["mergeable"] == "conflicting"
-
 git("symbolic-ref", "HEAD", "refs/heads/change", at=clone)
 assert (material.gather(clone, 1, [], {}, box / "again") / "rules/rules.md").read_text() == "Merged rule", "the clone's own HEAD is not the default branch"
 git("remote", "set-url", "origin", str(box / "gone"), at=clone)

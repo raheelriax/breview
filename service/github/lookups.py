@@ -1,24 +1,18 @@
 """The few read-only questions about git and GitHub that a review may ask. Each is a fixed command; the agent only fills in checked values."""
-import json, re, subprocess
+import re, subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from github import client
+from github import client, status
 
 MOST, COMMIT = 30_000, re.compile(r"[0-9a-f]{7,40}")
-GOOD = ("SUCCESS", "NEUTRAL", "SKIPPED")
 
 
 def state(repo: dict, number: int) -> dict:
     """Whether it can be merged, what reviewers decided and how its checks went, as of now."""
-    pr = json.loads(client.run("gh", "pr", "view", number, "-R", repo["name"], "--json", "state,isDraft,mergeable,reviewDecision,labels,statusCheckRollup"))
-    results = {}
-    for check in pr["statusCheckRollup"] or []:
-        name = " / ".join(part for part in (check.get("workflowName"), check.get("name") or check.get("context")) if part)
-        results[name] = (check.get("conclusion") or check.get("state") or check.get("status") or "unknown").upper()
-    return {"state": "draft" if pr["isDraft"] else pr["state"].lower(), "mergeable": pr["mergeable"].lower(), "review": (pr["reviewDecision"] or "none").lower(),
-            "labels": [label["name"] for label in pr["labels"]], "checks passed": sum(r in GOOD for r in results.values()),
-            "checks not passed": dict([(n[:100], r.lower()) for n, r in results.items() if r not in GOOD][:40])}
+    found, _ = status.one(repo, number)
+    return {"state": found["phase"], "merge": found["merge"] or "not open", "review": found["review"] or "none", "labels": [label["name"] for label in found["labels"]],
+            "checks": found["text"], "checks not passed": {c["title"][:100]: c["note"] for c in found["checks"] if c["kind"] in ("failed", "running")}}
 
 
 class Lookups:
