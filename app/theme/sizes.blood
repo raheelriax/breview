@@ -133,6 +133,7 @@ const PICTURE_PIXELS: u64 = 64
 const MARK_SHARE: f32 = 0.62
 const PICKER: f32 = 260.0
 const MARK_CELL: f32 = 36.0
+const SWATCH: f32 = 28.0
 const MARKS_ACROSS: u64 = 6
 const MARK_ROWS: u64 = 2
 const PICTURE_ROW: f32 = 62.0

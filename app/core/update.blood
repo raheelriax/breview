@@ -11,6 +11,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
         s.scopes = move e.repos
         s.items = move e.items
         for i in mut s.items { if i.key == THEME_SETTING { i.options = theme_choices(); s.theme = theme_named(i.value) } }
+        for i in mut s.items { if i.key == TINT_SETTING { i.options = tint_choices(); s.theme = tinted(s.theme, i.value) } }
         s.typed = []
         for i in s.items { let f = ui.TextField {}; f.set(i.value); s.typed.push(move f) }
         s.notice = ""

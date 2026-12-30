@@ -55,5 +55,10 @@ assert round(contrast("000000", "ffffff")) == 21
 found = {path.stem: dict(re.findall(r"(\w+): 0x([0-9a-f]{6})", path.read_text())) for path in THEME.glob("*.blood") if "-> Theme {\n    Theme {" in path.read_text()}
 listed = set(re.findall(r"colours: (\w+)\(\)", (THEME / "themes.blood").read_text()))
 assert found and set(found) == listed, "every theme file is listed in themes.blood"
+kinds = {name: re.search(r"window: \.(\w+)", (THEME / f"{name}.blood").read_text())[1].lower() for name in found}
+painted = re.findall(r'(\w+): Paint \{ agent: 0x([0-9a-f]{6}), soft: 0x([0-9a-f]{6}), control: 0x([0-9a-f]{6})', (THEME / "tints.blood").read_text())
+assert len(painted) >= 2 and len(painted) == (THEME / "tints.blood").read_text().count("Paint { agent: 0x")
+for name, kind in kinds.items():
+    found |= {f"{name} with {a}": {**found[name], "agent": a, "agent_soft": b, "agent_control": c} for k, a, b, c in painted if k == kind}
 faint = [f"{name}: {ink} on {back} is {contrast(c[ink], c[back]):.2f}" for name, c in found.items() for inks, backs in PAIRS for ink in inks for back in backs if contrast(c[ink], c[back]) < 4.5]
 assert not faint, "too faint to read:\n" + "\n".join(faint)

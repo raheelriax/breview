@@ -110,7 +110,7 @@ fn draw_setting(s: State, mut v: ui.View<Msg>, i: u64) {
             v.text_box("a", x.about, .Fill, .Hug, dim)
         }
         v.row("control", ui.Box { w: .Hug, align: .Center }) { mut v =>
-            if x.options.is_empty() { draw_typed(s, mut v, i) } else if x.options[0].value == "on" { draw_switch(s, mut v, i) } else { draw_choices(s, mut v, i) }
+            if x.key == TINT_SETTING { draw_tints(s, mut v, i) } else if x.options.is_empty() { draw_typed(s, mut v, i) } else if x.options[0].value == "on" { draw_switch(s, mut v, i) } else { draw_choices(s, mut v, i) }
         }
     }
     v.row("r$i", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
@@ -135,7 +135,7 @@ fn draw_settings(s: State, mut v: ui.View<Msg>) {
             v.text("scope", if s.scope.is_empty() { "Used by every repository that does not set its own value." } else { "These values replace the ones in All repositories." }, dim)
             if !s.notice.is_empty() { v.text_box("notice", s.notice, .Fill, .Hug, warn) }
             for i in 0..s.items.len() {
-                if s.items[i].key == "theme" { continue }
+                if s.items[i].section == "Appearance" { continue }
                 if i == 0 || s.items[i - 1].section != s.items[i].section {
                     v.row("s$i", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", s.items[i].section, head) }
                 }

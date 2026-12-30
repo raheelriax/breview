@@ -40,6 +40,8 @@ for where, bad in (("a/b", "dark"), ("", "../x"), ("", "")):
     except ValueError:
         pass
 assert whole["defaults"]["theme"] == "light"
+settings.change(whole, "", "agent_color", "teal")
+assert [i["value"] for i in settings.listing(whole, None) if i["section"] == "Appearance"] == ["light", "teal"]
 
 with tempfile.TemporaryDirectory() as folder:
     ours = Path(folder) / ".claude"
