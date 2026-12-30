@@ -54,18 +54,19 @@ class Drafts:
         count = len(drafts)
         return f"Posted {count} comment{'' if count == 1 else 's'} to GitHub" if count else "Posted your review to GitHub"
 
-    def after_review(self, repo, number, tree, head, complete, since) -> str:
+    def after_review(self, repo, number, tree, head, complete, since, report="") -> str:
         """Drafts the findings. Posts them only when the repository asks for it and nothing of the reviewer's own is in the draft."""
         name, mode = repo["name"], repo["after_review"]
         if mode == "notes":
             return ""
         findings = [a for a in self.store.annotations(name, number, tree, head, set()) if a["kind"] in ("bug", "concern") and not a["outdated"] and not a["author"]]
         for a in findings:
-            label = "Possible bug: " if a["kind"] == "bug" else "Worth checking: "
+            label = "" if report else "Possible bug: " if a["kind"] == "bug" else "Worth checking: "
             self.store.add_draft(name, number, {**{k: a[k] for k in ("path", "side", "first", "last", "code")}, "body": label + a["answer"], "origin": a["id"]})
         drafts, (summary, verdict) = self.store.drafts(name, number), self.store.summary(name, number)
-        if drafts and not summary:
-            summary = posting.overview(findings)
+        report = report if mode == "draft" else ""
+        if drafts and (not summary or report and summary in [c["answer"] for c in self.store.chat(name, number)]):
+            summary = report or posting.overview(findings)
             self.store.set_summary(name, number, summary, verdict)
         own_work = any(not d["origin"] for d in drafts) or verdict != "comment" or summary != posting.overview(findings)
         if not drafts:

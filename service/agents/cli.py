@@ -98,10 +98,14 @@ async def run(brain: tuple, root: Path, prompt: str, emit, system: str, folders:
     return said.strip()
 
 
+def reply_in(text: str) -> dict:
+    return json.loads(text[text.index("{"):text.rindex("}") + 1])
+
+
 def notes_in(text: str, check) -> list[dict]:
     """The valid notes in a reply. check raises ValueError or TypeError for a bad one, which is left out."""
     try:
-        reply = json.loads(text[text.index("{"):text.rindex("}") + 1])
+        reply = reply_in(text)
         given = [{**f, "kind": "about"} for f in reply.get("files", [])] + list(reply.get("notes", []))
     except (ValueError, TypeError, AttributeError):
         raise RuntimeError("The agent did not return its review in the expected form. Try a larger model") from None

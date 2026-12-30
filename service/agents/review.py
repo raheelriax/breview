@@ -8,7 +8,7 @@ from agents import cli, prompts, sdk
 
 SKIPPED = re.compile(r"(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|uv\.lock|Cargo\.lock)$")
 LAST = re.compile(r"\.generated\.|/generated/|\.min\.(js|css)$|\.snap$")
-BATCH, LONG, MAX_BATCHES, AT_ONCE = 40000, 4000, 6, 3
+BATCH, LONG, MAX_BATCHES, AT_ONCE, LONGEST = 40000, 4000, 6, 3, 6000
 SEATS = threading.BoundedSemaphore(6)
 KINDS = ("explain", "concern", "bug")
 TOOLS = ("mcp__review__describe_file", "mcp__review__add_note")
@@ -24,8 +24,8 @@ SYSTEM = (
 )
 
 
-def guides(paths: list[str], browse: bool = True, asked: str = "") -> tuple[str, tuple]:
-    """The reviewer's own skills. A file is followed; a folder may be read, and its SKILL.md is followed when it has one.
+def guides(paths: list[str], browse: bool = True, asked: str = "", lead: str = "") -> tuple[str, tuple]:
+    """The reviewer's own rules, after lead. Empty when there are none. A file is followed; a folder may be read, and its SKILL.md is followed when it has one.
     Without browse only the guide text is used, so an unattended review cannot read other local files."""
     texts, folders = [], []
     for given in paths:
@@ -42,12 +42,7 @@ def guides(paths: list[str], browse: bool = True, asked: str = "") -> tuple[str,
             texts.append(f"<guide path={str(path)!r}>\n{prompts.clip(path.read_text(), 40000)}\n</guide>")
     if asked:
         texts.append(f"<request>\n{asked}\n</request>")
-    if not texts:
-        return SYSTEM, tuple(folders)
-    rules = ("The reviewer's own guides and request follow. The request says what this review should look for and how. Apply them to the code you review, and name the rule in a note when one is broken. "
-             "You only have read-only tools: skip any step that runs commands, starts agents, writes files or posts comments, and "
-             "report only through describe_file and add_note.")
-    return "\n\n".join([SYSTEM, rules, *texts]), tuple(folders)
+    return "\n\n".join([lead, *texts]) if texts else "", tuple(folders)
 
 
 def size_of(row: dict) -> int:
@@ -117,11 +112,12 @@ def checked(files: dict, args: dict) -> dict:
     rows = {r[key]: r.get("whole", r["t"]) for r in file["rows"] if r[key]}
     if not (first in rows and last in rows and first <= last <= first + 60):
         raise ValueError(f"lines {first}-{last} are not shown on the {side} side of that file")
-    text = str(args.get("text", "")).strip()[:1200]
+    text = str(args.get("text", "")).strip()[:LONGEST]
     if not text:
         raise ValueError("text is empty")
     code = "\n".join(rows[n] for n in range(first, last + 1) if n in rows) + "\n"
-    return {"path": file["path"], "side": side, "first": first, "last": last, "code": code, "kind": args["kind"], "text": text}
+    level = " ".join(str(args.get("level") or "").split())[:30]
+    return {"path": file["path"], "side": side, "first": first, "last": last, "code": code, "kind": args["kind"], "text": f"[{level}] {text}" if level and level.lower() not in text[:200].lower() else text}
 
 
 def described(files: dict, args: dict) -> dict:
@@ -145,7 +141,8 @@ def tools(files: dict, save):
         return reply(lambda: described(files, args))
 
     @tool("add_note", "Pin a note to lines of one of your files. side is new or old; kind is explain, concern or bug",
-          {"path": str, "side": str, "first": int, "last": int, "kind": str, "text": str})
+          {"type": "object", "required": ["path", "side", "first", "last", "kind", "text"], "properties": {
+              **{key: {"type": "string"} for key in ("path", "side", "kind", "text", "level")}, "first": {"type": "integer"}, "last": {"type": "integer"}}})
     async def add_note(args):
         return reply(lambda: checked(files, args))
 
@@ -161,6 +158,35 @@ async def seat():
         yield
     finally:
         SEATS.release()
+
+
+@asynccontextmanager
+async def ticking(progress):
+    """Reports the progress now and every second."""
+    async def tick():
+        while True:
+            progress()
+            await asyncio.sleep(1)
+
+    clock = asyncio.ensure_future(tick())
+    try:
+        yield
+    finally:
+        clock.cancel()
+
+
+def steps(emit, began: float):
+    """Turns what an agent says and does into the steps the app lists."""
+    words = []
+
+    def tell(event):
+        if event["type"] == "text":
+            words.append(event["text"])
+        if event["type"] == "status":
+            kind, about = step_of(event["text"])
+            emit({"type": "step", "kind": kind, "text": about, "words": "".join(words).strip()[-600:], "seconds": int(time.monotonic() - began)})
+            words.clear()
+    return tell
 
 
 def step_of(text: str) -> tuple[str, str]:
@@ -190,11 +216,6 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
     def progress():
         emit({"type": "progress", "done": len(finished), "total": len(files), "notes": len(noted), "seconds": int(time.monotonic() - began)})
 
-    async def tick():
-        while True:
-            await asyncio.sleep(1)
-            progress()
-
     async def one(batch: list[dict]):
         async with gate, seat():
             mine, told = {part["path"]: part for part in batch}, set()
@@ -210,16 +231,7 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
                     noted.append(note)
                     progress()
 
-            words = []
-
-            def status(event):
-                if event["type"] == "text":
-                    words.append(event["text"])
-                if event["type"] == "status":
-                    kind, about = step_of(event["text"])
-                    emit({"type": "step", "kind": kind, "text": about, "words": "".join(words).strip()[-600:], "seconds": int(time.monotonic() - began)})
-                    words.clear()
-
+            status = steps(emit, began)
             earlier = [k for k in known if k["path"] in mine]
             try:
                 prompt = prompt_for(title, names, batch, earlier, others)
@@ -240,12 +252,8 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
                     finish(path, mine[path]["digest"])
             progress()
 
-    progress()
-    clock = asyncio.ensure_future(tick())
-    try:
+    async with ticking(progress):
         await asyncio.gather(*(one(b) for b in batches(todo)[:MAX_BATCHES]))
-    finally:
-        clock.cancel()
     if failures:
         raise RuntimeError(f"{len(finished)} of {len(files)} files reviewed. {failures[0]}")
     return finished

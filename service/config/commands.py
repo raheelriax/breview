@@ -19,17 +19,17 @@ def merged(folder: str, path: str) -> str | None:
     return subprocess.run([*git, "cat-file", "blob", listed.stdout.split()[2]], capture_output=True, check=True, timeout=30).stdout.decode(errors="replace")
 
 
-def find(name: str, folder: str | None) -> tuple[str, str]:
-    """Where the command is and what it says: repository, home, or missing."""
+def find(name: str, folder: str | None) -> tuple[str, str, str]:
+    """Where the command is, what it says and its path: repository, home, or missing."""
     places = (f".claude/commands/{name}.md", f".claude/skills/{name}/SKILL.md")
     for path in places if folder else ():
         text = merged(folder, path)
         if text is not None:
-            return "repository", text
+            return "repository", text, path
     for path in places:
         if (Path.home() / path).is_file():
-            return "home", (Path.home() / path).read_text()
-    return "missing", ""
+            return "home", (Path.home() / path).read_text(), str(Path.home() / path)
+    return "missing", "", ""
 
 
 def check(prompt: str, folder: str | None) -> tuple[str, str]:
@@ -43,6 +43,12 @@ def check(prompt: str, folder: str | None) -> tuple[str, str]:
         return asked[1], ""
 
 
+def source(prompt: str, folder: str | None) -> str:
+    """The path of the command a prompt starts with, empty when there is none."""
+    asked = COMMAND.fullmatch(prompt.strip())
+    return find(asked[1], folder)[2] if asked else ""
+
+
 def fill(text: str, values: dict) -> str:
     return VALUE.sub(lambda found: str(values.get(found[1], found[0])), text)
 
@@ -51,7 +57,7 @@ def expand(prompt: str, folder: str | None, values: dict = {}) -> str:
     """The prompt as the agent gets it. The text after a command fills its $ARGUMENTS, or follows it. An unknown command stays as typed.
     The command is found before the values are filled in, so that a pull request's title cannot name one."""
     asked = COMMAND.fullmatch(prompt.strip())
-    where, text = find(asked[1], folder) if asked else ("missing", "")
+    where, text, _ = find(asked[1], folder) if asked else ("missing", "", "")
     if where == "missing":
         return fill(prompt.strip(), values)
     body, rest = HEAD.sub("", text).strip(), fill((asked[2] or "").strip(), values)

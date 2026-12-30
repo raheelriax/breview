@@ -83,8 +83,9 @@ The shop in these pictures is made up. The agent's review and answer on its "Ret
 
 - **Uses the agent you already have.** Claude, Codex, OpenCode, or a local model with Ollama. Sign in with your Claude or
   ChatGPT plan; no API key needed.
-- **Follows your team's rules.** Give each repository its own review prompt, such as `/review-pr focus on security`, and your
-  own skill files.
+- **Follows your team's rules.** Give each repository its own review command, prompt or skill files, such as `/review-pr focus on security`.
+  The agent then follows them step by step over the whole pull request. Whatever they say, nothing is posted until you submit, unless you
+  turn that on.
 - **Remembers.** Answers are saved with the code and reused until that code changes.
 - **One column or two.** Read the diff unified or side by side.
 - **Reviews several at once.** Start one, read another, and a green tick tells you when the first is done.
