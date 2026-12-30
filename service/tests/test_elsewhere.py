@@ -21,9 +21,9 @@ for text, wanted, unknown in (("Does it match acme/api#45?", [("acme/api", 45)],
     assert service.named(service.repos["acme/web"], text) == (wanted, unknown), (text, service.named(service.repos["acme/web"], text))
 
 parts, servers, names = service.elsewhere(service.repos["acme/web"], "What is this?", said.append)
-assert "acme/api#45 by bo: New orders" in parts[0] and parts[0].count("</other-repositories>") == 1 and "Mine" not in parts[0] and not read
-assert "Hush" not in parts[0], "another agent was chosen for that repository"
-assert names == (elsewhere.TOOL,) and "elsewhere" in servers
+assert "acme/api" in parts[0] and "New orders" not in parts[0] and not read, "titles are only sent when the agent asks"
+assert "secret" not in parts[0], "another agent was chosen for that repository"
+assert names == elsewhere.TOOLS and "elsewhere" in servers
 
 parts, servers, names = service.elsewhere(service.repos["acme/secret"], "Compare with acme/api#45 and evil/x#1", said.append)
 assert "diff of acme/api#45" in parts[0] and "evil/x#1" in parts[1] and (servers, names) == ({}, ()) and said[-1]["text"] == "Reading acme/api#45"

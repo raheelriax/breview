@@ -1,4 +1,4 @@
-"""The repository's other pull requests, for the agent: a list, and a file per pull request with its description and diff."""
+"""The repository's other pull requests, as files the agent searches when it needs them: an index, and one per pull request."""
 import hashlib, json, subprocess, threading, time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -7,7 +7,8 @@ from pathlib import Path
 from github import client
 
 FIELDS = "number,title,author,state,isDraft,headRefName,headRefOid,baseRefName,body,files,mergeCommit,updatedAt"
-OPEN, MERGED, KEPT, LONGEST, READ = 100, 30, 300, 200_000, 60_000
+OPEN, MERGED, KEPT, LONGEST, READ, MOST = 100, 30, 300, 200_000, 30_000, 8
+INDEX = "index.md"
 LOCKS, LISTED = defaultdict(threading.Lock), {}
 
 
@@ -52,8 +53,8 @@ def write(clone: Path, folder: Path, pr: dict):
     if path.exists() and path.open(encoding="utf-8").readline().strip() == mark:
         return
     part = path.with_suffix(".part")
-    part.write_text(f"{mark}\n# #{pr['number']} {pr['title']}\n{state_of(pr)}, by {pr['author']['login']}, {pr['headRefName']} into {pr['baseRefName']}, "
-                    f"last change {pr['updatedAt']}\n\n## Description\n{(pr['body'] or '')[:12000]}\n\n## Diff\n{diff_of(clone, pr)}\n", encoding="utf-8")
+    part.write_text(client.shown(f"{mark}\n# #{pr['number']} {pr['title']}\n{state_of(pr)}, by {pr['author']['login']}, {pr['headRefName']} into {pr['baseRefName']}, "
+                    f"last change {pr['updatedAt']}\n\n## Description\n{(pr['body'] or '')[:12000]}\n\n## Diff\n{diff_of(clone, pr)}\n"), encoding="utf-8")
     part.replace(path)
 
 
@@ -67,25 +68,29 @@ def refresh(repo: dict, clone: Path, folder: Path) -> list[dict]:
         folder.mkdir(parents=True, exist_ok=True)
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(lambda pr: write(clone, folder, pr), prs))
-        for old in {p.name for p in folder.glob("*.md")} - {file_of(p["number"]) for p in prs}:
+        (folder / INDEX).write_text("".join(f"{line(p)} | {', '.join(f['path'] for f in p['files'] or [])}\n" for p in prs), encoding="utf-8")
+        for old in {p.name for p in folder.glob("*.md")} - {INDEX} - {file_of(p["number"]) for p in prs}:
             (folder / old).unlink()
         LISTED[repo["name"]] = time.monotonic(), prs
         return prs
 
 
-def lines(prs: list[dict], number: int, changed: set) -> list[str]:
-    """Those that change the same files come first."""
+def line(pr: dict) -> str:
+    return f"#{pr['number']} {state_of(pr)}, by {pr['author']['login']}: {client.shown(' '.join(pr['title'].split()))}"
+
+
+def related(prs: list[dict], number: int, changed: set) -> list[str]:
+    """The pull requests that change the same files, those with the most in common first."""
     found = []
     for pr in prs:
-        if pr["number"] != number:
-            same = sorted(changed & {f["path"] for f in pr["files"] or []})
-            shared = f" | also changes {', '.join(same[:8])}{f' and {len(same) - 8} more' if len(same) > 8 else ''}" if same else ""
-            found.append((-len(same), pr["state"] != "OPEN", f"#{pr['number']} {state_of(pr)}, by {pr['author']['login']}: {pr['title']}{shared}"))
-    return [line for *_, line in sorted(found, key=lambda f: f[:2])]
+        same = sorted(changed & {f["path"] for f in pr["files"] or []})
+        if same and pr["number"] != number:
+            found.append((-len(same), pr["state"] != "OPEN", f"{line(pr)} | {', '.join(same[:3])}{f' and {len(same) - 3} more' if len(same) > 3 else ''}"))
+    return [text for *_, text in sorted(found, key=lambda f: f[:2])][:MOST]
 
 
 def gather(repo: dict, clone: Path, number: int, cache: Path) -> tuple[list[str], tuple]:
-    """The other pull requests, one line each, and the folder with their files. Without a connection, those loaded last. No folder when there are none."""
+    """The pull requests that change the same files, and the folder with all of them. Without a connection, those loaded last. No folder when there are none."""
     folder = cache.resolve() / "others" / repo["name"]
     try:
         prs = refresh(repo, clone, folder)
@@ -93,7 +98,7 @@ def gather(repo: dict, clone: Path, number: int, cache: Path) -> tuple[list[str]
         if repo["name"] not in LISTED:
             return [], ()
         prs = LISTED[repo["name"]][1]
-    return lines(prs, number, client.changed(clone, number)), (folder,)
+    return related(prs, number, client.changed(clone, number)), (folder,)
 
 
 def read_one(repo: dict, number: int) -> str:
@@ -107,5 +112,5 @@ def read_one(repo: dict, number: int) -> str:
         except RuntimeError as error:
             text = f"Not available: {error}"
     text = text if len(text) <= READ else text[:READ] + "\n[cut here, more not shown]"
-    return (f"{repo['name']}#{number} {pr['title']}\n{state_of(pr)}, by {pr['author']['login']}, {pr['headRefName']} into {pr['baseRefName']}\n\n"
+    return client.shown(f"{repo['name']}#{number} {pr['title']}\n{state_of(pr)}, by {pr['author']['login']}, {pr['headRefName']} into {pr['baseRefName']}\n\n"
             f"Description:\n{(pr['body'] or '')[:12000]}\n\nDiff:\n{text}")

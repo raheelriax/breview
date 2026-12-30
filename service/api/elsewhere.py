@@ -6,7 +6,7 @@ from config import settings
 from github import others
 
 NAMED = re.compile(r"(?<![\w./-])(?:https://github\.com/)?((?:[A-Za-z0-9-]+/)?[A-Za-z0-9._-]+)(?:#|/pull/)(\d{1,9})\b")
-TOOL, MOST = "mcp__elsewhere__read_pull_request", 3
+TOOLS, MOST = ("mcp__elsewhere__list_pull_requests", "mcp__elsewhere__read_pull_request"), 3
 
 
 class Elsewhere:
@@ -37,23 +37,31 @@ class Elsewhere:
                 unknown.append(f"{name}#{number} ({error})")
         brain = settings.brain(repo)
         offered = {n for n, r in self.repos.items() if n != repo["name"] and settings.brain(r) == brain}
-        titles = [f"{p['repo']}#{p['number']} by {p['author']}: {p['title']}" for p in self.store.prs() if p["repo"] in offered and p["state"] == "open"]
         reads = brain[0] not in cli.NAMES
-        parts = prompts.elsewhere_for(titles[:80], texts, unknown, reads)
-        return (parts, *(tools(offered, read) if titles and reads else ({}, ())))
+        parts = prompts.elsewhere_for(sorted(offered), texts, unknown, reads)
+        return (parts, *(self.tools(offered, read) if offered and reads else ({}, ())))
 
+    def tools(self, offered: set, read) -> tuple[dict, tuple]:
+        from claude_agent_sdk import create_sdk_mcp_server, tool
 
-def tools(offered: set, read) -> tuple[dict, tuple]:
-    from claude_agent_sdk import create_sdk_mcp_server, tool
+        def titles(name):
+            return "\n".join(f"#{p['number']} by {p['author']}: {p['title']}" for p in self.store.prs() if p["repo"] == name and p["state"] == "open") or "None are open"
 
-    @tool("read_pull_request", "Read the description and diff of a pull request in another repository of the reviewer", {"repository": str, "number": int})
-    async def read_pull_request(args):
-        try:
-            if args["repository"] not in offered:
-                raise ValueError("repository must be one from the list, written exactly as given")
-            text, wrong = await asyncio.to_thread(read, args["repository"], int(args["number"])), False
-        except (RuntimeError, OSError, ValueError, TypeError) as error:
-            text, wrong = str(error), True
-        return {"content": [{"type": "text", "text": text}], "is_error": wrong}
+        async def answer(args, work):
+            try:
+                if args["repository"] not in offered:
+                    raise ValueError("repository must be one from the list, written exactly as given")
+                text, wrong = await asyncio.to_thread(work), False
+            except (RuntimeError, OSError, ValueError, TypeError) as error:
+                text, wrong = str(error), True
+            return {"content": [{"type": "text", "text": text}], "is_error": wrong}
 
-    return {"elsewhere": create_sdk_mcp_server("elsewhere", tools=[read_pull_request])}, (TOOL,)
+        @tool("list_pull_requests", "The titles of the open pull requests in another repository of the reviewer", {"repository": str})
+        async def list_pull_requests(args):
+            return await answer(args, lambda: titles(args["repository"]))
+
+        @tool("read_pull_request", "The description and diff of a pull request in another repository of the reviewer", {"repository": str, "number": int})
+        async def read_pull_request(args):
+            return await answer(args, lambda: read(args["repository"], int(args["number"])))
+
+        return {"elsewhere": create_sdk_mcp_server("elsewhere", tools=[list_pull_requests, read_pull_request])}, TOOLS

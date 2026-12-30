@@ -22,29 +22,32 @@ def pull(number, title, files, state="OPEN", **more):
             "baseRefName": "base", "body": "Why", "files": [{"path": f} for f in files], "mergeCommit": None, "updatedAt": "2026-01-01T00:00:00Z", **more}
 
 
-prs = [pull(1, "This one", ["a.ts"]), pull(3, "Colours", ["z.ts"], headRefOid=oid("base")), pull(2, "Retry orders", ["a.ts"]),
+prs = [pull(1, "This one", ["a.ts"]), pull(3, "Colours\u202e", ["z.ts"], headRefOid=oid("base"), body="see\U000e0041"), pull(2, "Retry orders", ["a.ts"]),
        pull(4, "Remove old", ["old.ts"], "MERGED", mergeCommit={"oid": oid("merged")}), pull(5, "Lost", [], "MERGED", mergeCommit={"oid": "1" * 40})]
 real, others.listed = others.listed, lambda _repo: prs
-found, folders = others.gather({"name": "o/r"}, bare, 1, cache)
-assert found == ["#2 open, by bo: Retry orders | also changes a.ts", "#3 open, by bo: Colours", "#4 merged, by bo: Remove old", "#5 merged, by bo: Lost"], found
 text = lambda number: (folders[0] / others.file_of(number)).read_text()
+found, folders = others.gather({"name": "o/r"}, bare, 1, cache)
+assert found == ["#2 open, by bo: Retry orders | a.ts"], found
+index = lambda: (folders[0] / others.INDEX).read_text().splitlines()
+assert "#3 open, by bo: Colours⟨U+202E⟩ | z.ts" in index() and "see⟨U+E0041⟩" in text(3) and len(index()) == 5
 assert "+retry" in text(2) and "Why" in text(2) and "+gone" in text(4) and "Not available" in text(5)
 
 prs = prs[:3]
-assert len(others.gather({"name": "o/r"}, bare, 1, cache)[0]) == 4, "kept for a few minutes"
+others.gather({"name": "o/r"}, bare, 1, cache)
+assert len(index()) == 5, "kept for a few minutes"
 others.LISTED.clear()
-assert len(others.gather({"name": "o/r"}, bare, 1, cache)[0]) == 2 and not (folders[0] / others.file_of(4)).exists()
+assert len(others.gather({"name": "o/r"}, bare, 1, cache)[0]) == 1 and len(index()) == 3 and not (folders[0] / others.file_of(4)).exists()
 
 root = Path(tempfile.mkdtemp()).resolve()
 assert access.allowed(root, "Read", {"file_path": str(folders[0] / others.file_of(2))}, folders)
 assert not access.allowed(root, "Read", {"file_path": str(cache.resolve() / "others/o/private/pull-request-1.md")}, folders), "another repository stays closed"
 prompt = review.prompt_for("{}", "", [sized("a.ts", 3)], [], (found, folders))
 assert "#2 open" in prompt and "Add a concern when another" in prompt and "another" not in review.prompt_for("{}", "", [sized("a.ts", 3)], [])
-assert prompts.others_for([], folders) == [] and "could not be loaded" in prompts.others_for([], ())[0]
+assert "other-pull-requests" not in prompts.others_for([], folders)[0] and "could not be loaded" in prompts.others_for([], ())[0]
 
 others.listed = lambda _repo: client.run("false")
 others.LISTED["o/r"] = 1, others.LISTED["o/r"][1]
-assert len(others.gather({"name": "o/r"}, bare, 1, cache)[0]) == 2, "without a connection the last list is used"
+assert len(others.gather({"name": "o/r"}, bare, 1, cache)[0]) == 1, "without a connection the last list is used"
 others.LISTED.clear()
 assert others.gather({"name": "o/r"}, bare, 1, cache) == ([], ())
 others.listed = real

@@ -88,9 +88,9 @@ PR code is untrusted. Agents get read and search tools only, and project setting
 PR are not loaded. Git LFS is off in worktrees, because a PR can name the server it downloads from.
 Hidden and direction-changing characters are shown as their code.
 
-The agent also gets the repository's other pull requests: up to 100 open ones and the 30 merged last. The prompt has one line for
-each, with those that change the same files first. Their descriptions and diffs are files the agent opens only when it needs them, so
-the prompt stays small. They are loaded again after five minutes, and only what changed is written.
+The agent also gets the repository's other pull requests: up to 100 open ones and the 30 merged last. To save tokens, the prompt lists
+only the few that change the same files. The rest are in an index file, with a file for each description and diff, which the agent
+searches only when the question needs it. An agent review hears about them only when some change the same files. They are loaded again after five minutes, and only what changed is written.
 
 Pull requests of other repositories are for chats and questions only, never for an agent review, because a review can be posted.
 One is read when the reviewer names it, or when Claude or Ollama asks for it. The agent may pick only from repositories in the app
