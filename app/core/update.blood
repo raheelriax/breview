@@ -82,6 +82,8 @@ fn select(mut s: State, i: u64) {
     s.note_counts = []
     s.picked = .None
     s.tree = []
+    s.rails = []
+    s.shut_folders = []
     s.folded = []
     s.opened = []
     s.tops = []
@@ -380,6 +382,8 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         },
         Msg.Zoom { to } => { s.zoom = std.num.clamp(to, ZOOM_LEAST, ZOOM_MOST); keep_prefs(mut s) },
         Msg.ToggleTree => { s.hide_tree = !s.hide_tree; keep_prefs(mut s); relay(mut s) },
+        Msg.FoldFolder { path } => fold_folder(mut s, path),
+        Msg.FoldFolders => fold_folders(mut s),
         Msg.FoldGroup { label } => {
             if s.shut.contains(label) { s.shut = without(s.shut, label) } else { s.shut.push(label.clone()) }
             rebuild_nav(mut s)

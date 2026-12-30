@@ -5,7 +5,7 @@ test "changed files form a tree with single folders joined" {
     let tree: Vec<Leaf> = []
     build_tree(files, 0, 4, 0, 0, mut tree)
     let out = ""
-    for l in tree { match l { Leaf.Folder { name, depth } => out.push("$depth:$name "), Leaf.Item { file, depth } => out.push("$depth#$file ") } }
+    for l in tree { match l { Leaf.Folder { name, depth, .. } => out.push("$depth:$name "), Leaf.Item { file, depth } => out.push("$depth#$file ") } }
     assert out == "0#0 0:src 1:a/b 2#1 2#2 1:c 2#3 "
 }
 
@@ -40,4 +40,71 @@ test "arrow keys choose a file, and going to a hidden one ends the search" {
     assert !s.only.is_empty()
     show(mut s, 4, 4)
     assert s.only.is_empty() && s.file_search.value.is_empty()
+}
+
+priv fn nested() -> State {
+    let s = reviewed()
+    s.files = [changed_file("src/a/x.ts", 0), changed_file("src/a/y.ts", 0), changed_file("src/b/z.ts", 0), changed_file("top.ts", 0)]
+    s.folded = [false, false, false, false]
+    grow_tree(mut s)
+    s
+}
+
+priv fn shape(s: State) -> str {
+    let out = ""
+    for i in 0..s.tree.len() {
+        for on in s.rails[i] { out.push(if on { "|" } else { "." }) }
+        match s.tree[i] { Leaf.Folder { path, .. } => out.push("$path/ "), Leaf.Item { file, .. } => out.push("$file ") }
+    }
+    out
+}
+
+test "lines run from each folder down to its last child" {
+    assert shape(nested()) == "src/ |src/a/ ||0 |.1 .src/b/ ..2 3 "
+}
+
+test "a folder folds and unfolds, and a fold inside it is kept" {
+    let s = nested()
+    press(mut s, Msg.FoldFolder { path: "src/a" })
+    assert shape(s) == "src/ |src/a/ .src/b/ ..2 3 "
+    press(mut s, Msg.FoldFolder { path: "src" })
+    assert shape(s) == "src/ 3 "
+    press(mut s, Msg.FoldFolder { path: "src" })
+    assert shape(s) == "src/ |src/a/ .src/b/ ..2 3 "
+}
+
+test "all folders fold at once, and a search looks inside them" {
+    let s = nested()
+    press(mut s, Msg.FoldFolders)
+    assert shape(s) == "src/ 3 " && s.shut_folders.len() == 3
+    s.file_search.set("z.ts")
+    searched_files(mut s)
+    assert shape(s) == "src/b/ .2 "
+    press(mut s, Msg.ClearFiles)
+    assert shape(s) == "src/ 3 "
+    press(mut s, Msg.FoldFolders)
+    assert s.tree.len() == 7 && s.shut_folders.is_empty()
+}
+
+test "each tab keeps its folded folders" {
+    let s = nested()
+    press(mut s, Msg.FoldFolder { path: "src" })
+    s.head = "h"
+    s.loading = false
+    press(mut s, Msg.OpenPr { pr: 1 })
+    assert s.shut_folders.is_empty()
+    press(mut s, Msg.OpenPr { pr: 0 })
+    assert shape(s) == "src/ 3 "
+}
+
+test "a click on a folder in the window folds it" {
+    let s = nested()
+    let w = ui.Scene.open<Msg>(2048, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let y = HEADER + TREE_SEARCH + TREE_HEAD + FILE_ROW * 1.5
+    w.input_with(mut s, .Down { x: 400.0, y: y }, draw, routed)
+    w.input_with(mut s, .Up { x: 400.0, y: y }, draw, routed)
+    assert shape(s) == "src/ |src/a/ .src/b/ ..2 3 "
 }

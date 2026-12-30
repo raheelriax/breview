@@ -23,6 +23,8 @@ pub enum Msg {
     ToggleList
     ToggleTree
     FoldGroup { label: str }
+    FoldFolder { path: str }
+    FoldFolders
     Search(ui.FieldChange)
     ClearSearch
     LeaveSearch

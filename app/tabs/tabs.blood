@@ -3,7 +3,7 @@ namespace breview
 // Everything on screen for one pull request, kept while another one is shown.
 pub struct Page {
     repo: str, number: u64, title: str, head: str, loaded: bool
-    files: Vec<File>, lines: Vec<Line>, answers: Vec<Answer>, tree: Vec<Leaf>, folded: Vec<bool>, opened: Vec<u64>
+    files: Vec<File>, lines: Vec<Line>, answers: Vec<Answer>, tree: Vec<Leaf>, rails: Vec<Vec<bool>>, shut_folders: Vec<str>, folded: Vec<bool>, opened: Vec<u64>
     slots: Vec<Slot>, slot_of: Vec<u64>, spots: Vec<Spot>, noted: Vec<bool>, note_counts: Vec<u64>, tops: Vec<i64>
     files_list: ui.VList, diff_list: ui.VList, shift: u64, picked: Option<(u64, u64)>, live_line: u64
     box: Composer, tab: Tab, editing: str, summary: Composer, saved_summary: str, verdict: str, notes_on: bool, name: ui.TextField, file_search: ui.TextField, only: Vec<bool>
@@ -28,6 +28,7 @@ fn park(mut s: State) {
     s.parked.push(Page {
         repo: s.repo.clone(), number: s.number, title: s.title.clone(), head: s.head.clone(), loaded: !s.loading,
         files: std.mem.take(mut s.files), lines: std.mem.take(mut s.lines), answers: std.mem.take(mut s.answers), tree: std.mem.take(mut s.tree),
+        rails: std.mem.take(mut s.rails), shut_folders: std.mem.take(mut s.shut_folders),
         folded: std.mem.take(mut s.folded), opened: std.mem.take(mut s.opened), slots: std.mem.take(mut s.slots), slot_of: std.mem.take(mut s.slot_of),
         spots: std.mem.take(mut s.spots), noted: std.mem.take(mut s.noted), note_counts: std.mem.take(mut s.note_counts), tops: std.mem.take(mut s.tops),
         files_list: std.mem.replace(mut s.files_list, empty_list(FILE_ROW)), diff_list: std.mem.replace(mut s.diff_list, empty_list(DIFF_ROW)),
@@ -55,6 +56,8 @@ fn resume(mut s: State, move p: Page) {
     s.lines = move p.lines
     s.answers = move p.answers
     s.tree = move p.tree
+    s.rails = move p.rails
+    s.shut_folders = move p.shut_folders
     s.folded = move p.folded
     s.opened = move p.opened
     s.slots = move p.slots
