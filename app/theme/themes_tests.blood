@@ -8,3 +8,33 @@ test "choosing a theme in Settings recolours the app at once, and an unknown one
     change_event(mut s, "{\"type\": \"settings\", \"repo\": \"a/b\", \"repos\": [], \"items\": []}")?
     assert s.theme.canvas == light().canvas
 }
+
+test "the agent's colour follows the theme, and an unknown one keeps the theme's own" {
+    for x in tints() {
+        assert tinted(dark(), x.key).agent == x.dark.agent && tinted(light(), x.key).agent_soft == x.light.soft
+    }
+    assert tinted(dark(), tints()[0].key).agent == dark().agent && tinted(light(), tints()[0].key).agent_control == light().agent_control
+    assert tinted(light(), "gone").agent == light().agent
+}
+
+test "clicking a colour in Appearance sends it, and it is used at once" {
+    let s = reviewed()
+    s.loading = false
+    s.settings = true
+    press(mut s, Msg.Appearance)
+    let head = "{\"type\": \"settings\", \"repo\": \"\", \"repos\": [], \"items\": [{\"key\": \"theme\", \"section\": \"Appearance\", \"label\": \"Theme\", \"about\": \"\", \"value\": \"light\", \"own\": true, \"options\": []}, {\"key\": \"agent_color\", \"section\": \"Appearance\", \"label\": \"Agent colour\", \"about\": \"\", \"own\": true, \"options\": [], \"value\": "
+    change_event(mut s, "$head\"violet\"}]}")?
+    s.changes = []
+    let w = ui.Scene.open<Msg>(4096, 1433.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let at = w.rect_of(frame("options").child("looks").child("i1").child("control").child("tints").child("teal")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert at.w == SWATCH
+    w.input_with(mut s, .Down { x: at.x + 9.0, y: at.y + 9.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: at.x + 9.0, y: at.y + 9.0 }, draw, routed)
+    let sent = std.json.decode<SettingsRequest>(s.changes[0].body)?
+    assert sent.key == "agent_color" && sent.value == "teal"
+    change_event(mut s, "$head\"teal\"}]}")?
+    assert s.theme.agent == tinted(light(), "teal").agent && s.theme.canvas == light().canvas
+}

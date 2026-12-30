@@ -117,6 +117,27 @@ fn draw_picture_row(s: State, mut v: ui.View<Msg>, who: str, label: str, about: 
     v.row("r$who", ui.Box { h: .Fixed { pt: EDGE }, style: v.style(fill(t.border_subtle)) }) { _v => }
 }
 
+fn draw_tints(s: State, mut v: ui.View<Msg>, i: u64) {
+    let t = s.theme
+    v.row("tints", ui.Box { w: .Hug, gap: SPACE_2, align: .Center }) { mut v =>
+        for o in s.items[i].options {
+            let on = s.items[i].value == o.value
+            if on { v.text("name", o.label, v.style(words(.Body, t.text).with_pad_xy(SPACE_8, 0.0))) }
+        }
+        for o in s.items[i].options {
+            let on = s.items[i].value == o.value
+            let base = (if on { fill(t.selected).with_border(EDGE, rgb(t.accent)) } else { ui.Style.plain() }).with_radius(RADIUS)
+            let cell = v.style(moving(base.with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.row_pressed)), hover_motion()))
+            let dot = v.style(fill(tinted(t, o.value).agent).with_radius(RADIUS_PILL))
+            v.row(o.value, ui.Box { w: .Fixed { pt: SWATCH }, h: .Fixed { pt: SWATCH }, align: .Center, justify: .Center, style: cell }) { mut v =>
+                v.on_click(Msg.Set { item: i, value: o.value.clone() })
+                v.describe_label(o.label)
+                v.row("dot", ui.Box { w: .Fixed { pt: SPACE_16 }, h: .Fixed { pt: SPACE_16 }, style: dot }) { _v => }
+            }
+        }
+    }
+}
+
 fn draw_sample(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let sides = ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_10, bottom: SPACE_10 }
@@ -158,12 +179,8 @@ fn draw_appearance(s: State, mut v: ui.View<Msg>) {
         if !s.picking.is_empty() { v.on_click(Msg.CloseMenus) }
         v.text("t", "Appearance", v.style(words(.PageTitle, t.text)))
         v.text("about", "How BReview looks on this Mac.", v.style(words(.Body, t.muted)))
-        for i in 0..s.items.len() {
-            if s.items[i].key == "theme" {
-                v.row("s$i", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", "Colours", head) }
-                draw_setting(s, mut v, i)
-            }
-        }
+        v.row("c", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", "Colours", head) }
+        for i in 0..s.items.len() { if s.items[i].section == "Appearance" { draw_setting(s, mut v, i) } }
         v.row("s", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", "Pictures", head) }
         draw_picture_row(s, mut v, "me", "My picture", "Shown beside your comments in BReview only. GitHub keeps your GitHub picture.")
         draw_picture_row(s, mut v, "agent", "Agent picture", "Shown beside everything the agent writes. Only you see your choice.")

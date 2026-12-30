@@ -51,9 +51,9 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             }
             if auth.is_empty() {
                 let lines = std.sys.Fs.read_text(std.os.args()[0])?.lines()
-                if lines.len() < 4 { r.set_idle_wait_ms(8); continue }
+                if lines.len() < 5 { r.set_idle_wait_ms(8); continue }
                 port = std.num.parse_u64(lines[0])?.to_u16()
-                s.theme = theme_named(lines[2])
+                s.theme = tinted(theme_named(lines[2]), lines[4])
                 s.still = lines[3] == "still"
                 auth = move lines
                 r.invalidate(Win.Main)

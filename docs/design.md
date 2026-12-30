@@ -63,6 +63,7 @@ Views never contain a colour, size, font, icon name or animation timing. They us
 | `theme.blood` | The list of colours, named by what they are used for |
 | `dark.blood`, `light.blood` | One theme each |
 | `themes.blood` | The themes to choose from in Settings |
+| `tints.blood` | The agent's colours to choose from, each with a dark and a light version |
 | `type.blood`, `sizes.blood`, `icons.blood` | Text styles, spacing and sizes, and icon names, shared by all themes |
 
 To add a theme, copy `dark.blood`, rename its function, change the colours and add one line to `themes.blood`. It then appears

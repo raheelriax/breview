@@ -106,14 +106,14 @@ Cmd+Minus zoom, Cmd+0 goes back. With Reduce Motion on in macOS when BReview sta
 
 People show their GitHub picture, the agent shows a rounded square. **Settings → Appearance** changes both: twelve built-in
 icons, initials, or an image of your own (PNG, JPEG or HEIC up to 10 MB). A chosen agent icon replaces the sparkle
-everywhere. The theme is on the same page. Pictures are kept on this Mac, and only you see your choice.
+everywhere. The theme and the agent's colour are on the same page. Pictures are kept on this Mac, and only you see your choice.
 
 ## Settings
 
 Everything is optional. "Settings" at the top left has a page for all repositories and one for each repository, whose own values
 win. "Use default" removes a repository's own value. The file is `~/.config/breview/config.json`.
 
-- Appearance: dark or light theme, your picture and the agent's.
+- Appearance: dark or light theme, the agent's colour, your picture and the agent's.
 - Notes: save them or not, show them in the diff, include ones from other pull requests, share them with your team.
 - Agent: what happens after a review, review prompt, skills to follow, model, reuse saved answers, index the code.
 - Reviewing: ask before posting, fold viewed files, ticket pattern.
