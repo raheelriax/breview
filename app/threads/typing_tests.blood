@@ -1,0 +1,150 @@
+namespace breview
+
+priv fn write_at(mut s: State, notes: u64) -> ui.Scene<Msg> {
+    s.answers = []
+    for i in 0..notes { s.answers.push(Answer { answer: "first\n\nsecond\n\nthird", ..known("n$i", "concern", 5, 5, "new\n") }) }
+    press(mut s, Msg.Pick { row: 4, extend: false })
+    let w = ui.Scene.open<Msg>(4096, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w
+}
+
+priv fn long_diff() -> State {
+    let s = reviewed()
+    for n in 1..200 { add_row(mut s, Row { k: "ctx", o: 9 + n, n: 9 + n, t: "line $n" }) }
+    s
+}
+
+priv fn click_box(mut s: State, mut w: ui.Scene<Msg>) {
+    w.invalidate()
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let at = w.rect_of(field_id(4)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    click(mut s, mut w, at.x + 5.0, at.y + 5.0)
+}
+
+priv fn click(mut s: State, mut w: ui.Scene<Msg>, x: f32, y: f32) {
+    w.input_with(mut s, .Down { x: x, y: y }, draw, routed)
+    w.input_with(mut s, .Up { x: x, y: y }, draw, routed)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+}
+
+priv fn typed(mut c: Composer, text: str) { box_change(mut c, ui.FieldChange { operation: .Type, selection: c.line.selection, text: text.clone() }) }
+
+priv fn enter(mut s: State, mut w: ui.Scene<Msg>) {
+    w.input_with(mut s, .Key { key: .Enter, mods: ui.Mods {} }, draw, routed)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+}
+
+test "Enter does not move the page when the code line is above the window" {
+    let s = long_diff()
+    let w = write_at(mut s, 1)
+    let _ = s.diff_list.scroll_to(s.tops[s.slot_of[4]] + ui.engine.units(DIFF_ROW * 2.0))
+    let before = s.diff_list.offset()
+    click_box(mut s, mut w)
+    assert w.focused() == field_id(4)
+    for _k in 0..4 { enter(mut s, mut w) }
+    assert box_lines(s.box) == 5
+    assert s.diff_list.offset() == before
+    assert w.focused() == field_id(4)
+}
+
+test "Enter keeps the text box on screen and focused under a conversation taller than the window" {
+    let s = long_diff()
+    let w = write_at(mut s, 30)
+    let i = thread_slot(s, 4) ?? 0
+    assert slot_units(s, i) > s.diff_list.view
+    let _ = s.diff_list.scroll_to(s.tops[i] + slot_units(s, i) - s.diff_list.view)
+    let before = s.diff_list.offset()
+    click_box(mut s, mut w)
+    assert w.focused() == field_id(4)
+    for _k in 0..4 { enter(mut s, mut w) }
+    assert w.focused() == field_id(4)
+    assert s.diff_list.offset() - before <= ui.engine.units(CARD_ROW * 4.0)
+}
+
+
+test "a click anywhere in the text box keeps the focus in it" {
+    let s = long_diff()
+    let w = write_at(mut s, 1)
+    write_text(mut s.box, "one\ntwo\nthree")
+    settle(mut s)
+    click_box(mut s, mut w)
+    let at = w.rect_of(field_id(4)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    click(mut s, mut w, at.x + 2.0, at.y - CARD_ROW * 1.5)
+    assert w.focused() == field_id(4) && s.box.line.value == "one" && s.box.line.selection.caret == 0
+    click(mut s, mut w, at.x + 200.0, at.y + CARD_ROW + 4.0)
+    assert w.focused() == field_id(4) && s.box.line.value == "three" && s.box.line.selection.caret == 5
+}
+
+test "the empty row under a short text puts the caret in the text" {
+    let s = long_diff()
+    let w = write_at(mut s, 1)
+    click_box(mut s, mut w)
+    let at = w.rect_of(field_id(4)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    click(mut s, mut w, at.x + 40.0, at.y + CARD_ROW * 1.5)
+    assert w.focused() == field_id(4)
+}
+
+test "Reply shows the text box when the conversation is taller than the window" {
+    let s = long_diff()
+    let w = write_at(mut s, 30)
+    press(mut s, Msg.Leave)
+    press(mut s, Msg.Reply { line: 4, to: .Write })
+    assert typing_seen(s)
+}
+
+test "an answer that grows above the text box leaves the line being typed on screen" {
+    let s = long_diff()
+    let w = write_at(mut s, 2)
+    write_text(mut s.box, "half a thought")
+    for i in 0..30 { s.answers.push(Answer { answer: "more", ..known("m$i", "concern", 5, 5, "new\n") }) }
+    weave(mut s)
+    assert typing_seen(s)
+}
+
+test "typing in the middle of a full line wraps it and keeps the caret at the same letter" {
+    let c = Composer { room: 60.0, cell: 10.0 }
+    typed(mut c, "aaa bb")
+    assert box_lines(c) == 1
+    put_caret(mut c.line, 1)
+    typed(mut c, "x")
+    assert value_of(c) == "axaa bb" && box_lines(c) == 2
+    assert c.line.value == "axaa" && c.line.selection.caret == 2
+    box_key(mut c, .Right)
+    assert c.line.value == "axaa" || c.line.value == "bb"
+}
+
+test "taking letters out pulls the next words back up, and the text stays the same" {
+    let c = Composer { room: 60.0, cell: 10.0 }
+    typed(mut c, "aaaa bb cc")
+    assert box_lines(c) == 2 && value_of(c) == "aaaa bb cc"
+    box_key(mut c, .Up)
+    c.line.select(1, 4)
+    box_change(mut c, ui.FieldChange { operation: .Backspace, selection: c.line.selection })
+    assert value_of(c) == "a bb cc" && c.line.value == "a bb" && c.line.selection.caret == 1
+}
+
+test "Left and Right cross from one line to the next" {
+    let c = Composer {}
+    write_text(mut c, "one\ntwo")
+    put_caret(mut c.line, 0)
+    box_key(mut c, .Left)
+    assert c.line.value == "one" && c.line.selection.caret == 3
+    box_key(mut c, .Right)
+    assert c.line.value == "two" && c.line.selection.caret == 0
+}
+
+test "a letter typed on the last line of the diff does not scroll it" {
+    let s = reviewed()
+    s.answers = []
+    press(mut s, Msg.Pick { row: 8, extend: false })
+    let _ = s.diff_list.scroll_to(0)
+    let before = s.diff_list.offset()
+    press(mut s, Msg.Edit { which: .Comment, change: ui.FieldChange { operation: .Type, selection: s.box.line.selection, text: "a" } })
+    assert s.diff_list.offset() == before
+}
