@@ -16,7 +16,10 @@ plutil -replace LSUIElement -bool true "$target/Contents/Info.plist"
   printf 'export PATH=%q\nhere=%q\napp=%q\n' "$PATH" "$here" "$app"
   cat <<'LAUNCHER'
 log="$HOME/Library/Logs/breview.log"
-if pgrep -f "^$(realpath "$app")/Contents/MacOS/breview " >/dev/null; then exec open "$app"; fi
+any=$(realpath "$app")
+case "$any" in */Cellar/breview/*) any="${any%/Cellar/*}/Cellar/breview/[^/]*/libexec/BReview.app" ;; esac
+opened=$(pgrep -f "^$any/Contents/MacOS/breview " | head -n 1)
+if [ -n "$opened" ]; then opened=$(ps -o comm= -p "$opened"); exec open "${opened%/Contents/*}"; fi
 cd "$HOME"
 if ! "$here/run.sh" >"$log" 2>&1; then
   osascript -e 'on run argv' -e 'display alert "BReview could not start" message (item 1 of argv) as critical' -e 'end run' "$(tail -n 5 "$log")"

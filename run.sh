@@ -42,4 +42,10 @@ trap 'kill $service $app 2>/dev/null; rm -f "$port"' EXIT
 "$python" "$here/service/main.py" "$port" "$PWD" "${1:-}" & service=$!
 "$bundle/MacOS/breview" "$port" "$theme" "$@" & app=$!
 until [ -s "$port" ] || ! kill -0 "$app" 2>/dev/null; do kill -0 "$service" 2>/dev/null || exit 1; sleep 0.1; done
-wait "$app"
+status=0
+wait "$app" || status=$?
+[ "$status" = 75 ] || exit "$status"
+kill "$service" 2>/dev/null || true
+rm -f "$port"
+case "$here" in */Cellar/breview/*/libexec) here="${here%/Cellar/*}/opt/breview/libexec" ;; esac
+exec "$here/run.sh" "$@"

@@ -68,7 +68,7 @@ fn settle_question(mut s: State) {
         Question.Quit => running_jobs(s).is_empty() && !s.busy && !s.chat_busy,
         _ => false,
     }
-    if over { s.question = .None }
+    if over { s.question = .None; s.restart = false }
 }
 
 fn agree(mut s: State, mut cmds: ui.Cmds<Msg>) {
@@ -91,7 +91,7 @@ fn agree(mut s: State, mut cmds: ui.Cmds<Msg>) {
 
 // What may still happen while a question waits. Everything else is held back, as the window behind is covered.
 fn passes(msg: Msg) -> bool {
-    match msg { Msg.Sure => true, Msg.Keep => true, Msg.Quit => true, Msg.OverList { .. } => true, Msg.Resized { .. } => true, Msg.Beat => true, Msg.Dots => true, Msg.Type => true, Msg.Age => true, Msg.Slow => true, Msg.Calm => true, Msg.LoadHome => true, Msg.FilterDiff => true, Msg.CheckPrompt => true, Msg.Zoom { .. } => true, _ => false }
+    match msg { Msg.Sure => true, Msg.Keep => true, Msg.Quit => true, Msg.OverList { .. } => true, Msg.Resized { .. } => true, Msg.Beat => true, Msg.Dots => true, Msg.Type => true, Msg.Age => true, Msg.Slow => true, Msg.Calm => true, Msg.LoadHome => true, Msg.UpdateDue => true, Msg.FilterDiff => true, Msg.CheckPrompt => true, Msg.Zoom { .. } => true, _ => false }
 }
 
 fn draw_ask_first(s: State, mut v: ui.View<Msg>) {

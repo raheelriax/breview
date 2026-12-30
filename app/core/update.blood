@@ -15,6 +15,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
         s.typed = []
         for i in s.items { let f = ui.TextField {}; f.set(i.value); s.typed.push(move f) }
         s.notice = ""
+        update_if_allowed(mut s)
         if s.settings && s.items.any({ i => i.key == "prompt" }) { clear_prompt(mut s, PROMPT_WIDE); ask_prompt(mut s, .None) }
         return
     }
@@ -146,8 +147,13 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             update(mut s, Msg.Quit, mut cmds)
         },
         Msg.Quit => if running_jobs(s).is_empty() && !s.busy && !s.chat_busy { cmds.quit() } else { pose(mut s, .Quit, mut cmds) },
+        Msg.CheckUpdate => { s.version.state = "checking"; ask_update(mut s, "check") },
+        Msg.UpdateDue => ask_update(mut s, "check"),
+        Msg.InstallUpdate => { s.version.state = "installing"; ask_update(mut s, "install") },
+        Msg.UpdateNotes => s.outbox.push(Post { path: "/update", body: std.json.encode(UpdateRequest { action: "notes", version: s.version.latest.clone() }) }),
+        Msg.Restart => { s.restart = true; update(mut s, Msg.Quit, mut cmds) },
         Msg.Sure => agree(mut s, mut cmds),
-        Msg.Keep => { let back = s.question == Question.Discard; s.question = .None; if back { focus_box(s, mut cmds) } else { cmds.focus(ui.Id.none()) } },
+        Msg.Keep => { let back = s.question == Question.Discard; s.question = .None; s.restart = false; if back { focus_box(s, mut cmds) } else { cmds.focus(ui.Id.none()) } },
         Msg.GoHome => { if s.number > 0 { park(mut s); show_home(mut s); rebuild_nav(mut s) }; s.settings = false; s.guiding = false; s.dressing = false },
         Msg.ShowSplit { on } => {
             s.menu = .Closed

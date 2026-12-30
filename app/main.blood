@@ -8,6 +8,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         let s = new_state()
         if std.os.args().len() > 1 { s.theme = theme_named(std.os.args()[1]) }
         guide(mut s, "start", "", 0)
+        ask_update(mut s, "check")
         pictures(mut s, "start", "", "", [])
         if std.os.args().len() > 2 { s.start = std.os.args()[2].clone() }
         let list_conn: Option<std.os.Fd> = .None
@@ -26,6 +27,8 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         defer { runs.drain_with { move run => let (_job, fd) = move run; std.sys.Net.close_quiet(move fd) } }
         let status_conn: Option<std.os.Fd> = .None
         defer { if move status_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+        let update_conn: Option<std.os.Fd> = .None
+        defer { if move update_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
         let change_conn: Option<std.os.Fd> = .None
         defer { if move change_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
         let r = ui.app.Runner.open<Win, Msg>()
@@ -41,6 +44,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             if s.loading && !s.slow { sh.every("slow", std.time.millis(SLOW_AFTER), Msg.Slow) }
             if s.number == 0 { sh.every("home", std.time.seconds(HOME_EVERY), Msg.LoadHome) }
             if s.number > 0 || !(s.list_age is .None) { sh.every("age", std.time.seconds(AGE_EVERY.to_i64()), Msg.Age) }
+            sh.every("update", std.time.seconds(UPDATE_EVERY), Msg.UpdateDue)
             if s.filter_due { sh.every("filter", std.time.millis(FILTER_AFTER), Msg.FilterDiff) }
             if s.prompt_dirty { sh.every("check", std.time.millis(CHECK_AFTER), Msg.CheckPrompt) }
             if !s.unseen.is_empty() && s.number > 0 { sh.every("look", std.time.seconds(1), Msg.Look) }
@@ -82,6 +86,12 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 let body = std.json.encode(StatusRequest { action: "load", repo: s.repo.clone(), number: s.number, url: "" })
                 let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/status", body)?) } catch { std.sys.IoError { .. } => { end_status(mut s); .None } }
                 if std.mem.replace(mut status_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+            }
+            if update_conn is .None && !s.want_update.is_empty() {
+                let body = std.mem.replace(mut s.want_update, "")
+                s.version_in.clear()
+                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/update", body)?) } catch { std.sys.IoError { .. } => { s.version.state = "offline"; .None } }
+                if std.mem.replace(mut update_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
             }
             if s.want_leave {
                 s.want_leave = false
@@ -167,6 +177,11 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 for l in move take_lines(mut s.status_in) { changed = true; status_event(mut s, l) catch { std.json.Bad { .. } => {} } }
                 if !alive { end_status(mut s); changed = true; if std.mem.take(mut status_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
             }
+            if update_conn is .Some(fd) {
+                let alive = receive(fd, mut s.version_in)
+                for l in move take_lines(mut s.version_in) { changed = true; version_event(mut s, l) catch { std.json.Bad { .. } => { s.version.state = "offline" } } }
+                if !alive { changed = true; if std.mem.take(mut update_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+            }
             if ask_conn is .Some(fd) {
                 let alive = receive(fd, mut s.asking)
                 for l in move take_lines(mut s.asking) { changed = true; ask_event(mut s, l) catch { std.json.Bad { .. } => { s.live.status = "Unreadable reply from the service"; s.failed = true } } }
@@ -214,8 +229,8 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 if !alive { if s.changes.is_empty() { s.sending = false }; changed = true; if std.mem.take(mut change_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
             }
             if changed { r.invalidate(Win.Main) }
-            r.set_idle_wait_ms(if list_conn is .None && home_conn is .None && status_conn is .None && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
+            r.set_idle_wait_ms(if list_conn is .None && home_conn is .None && status_conn is .None && update_conn is .None && s.want_update.is_empty() && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
         }
-        0
+        if s.restart { RESTART } else { 0 }
     }
 }

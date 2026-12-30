@@ -41,6 +41,7 @@ ALL = (
     setting("confirm_submit", "Reviewing", "Ask before posting a review", "Submit review needs a second click.", True),
     setting("fold_viewed", "Reviewing", "Fold viewed files", "Marking a file as Viewed also folds it.", True),
     setting("ticket", "Reviewing", "Ticket pattern", "A regular expression that finds ticket IDs, used to group by ticket.", r"[A-Z][A-Z0-9]+-\d+", ()),
+    setting("auto_update", "Updates", "Update BReview automatically", "Installs new versions in the background. You get them the next time BReview opens.", True, app_only=True),
 )
 BY_KEY = {s["key"]: s for s in ALL}
 NAME = re.compile(r"[a-z][a-z0-9-]*")

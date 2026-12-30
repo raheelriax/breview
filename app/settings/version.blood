@@ -1,0 +1,18 @@
+namespace breview
+
+// The launcher, run.sh, starts the app again when it quits with this code.
+const RESTART: u8 = 75
+
+fn ask_update(mut s: State, action: str) {
+    s.want_update = std.json.encode(UpdateRequest { action: action.clone(), version: s.version.latest.clone() })
+}
+
+fn version_event(mut s: State, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"update\"") { s.version = std.json.decode<UpdateEvent>(line)?; return }
+    if line.starts_with("{\"type\": \"error\"") { s.version.text = std.json.decode<TextEvent>(line)?.text; s.version.state = "failed" }
+}
+
+// A version found while updates were off is installed once they are turned on.
+fn update_if_allowed(mut s: State) {
+    if s.version.state == "available" && s.items.any({ i => i.key == "auto_update" && i.value == "on" }) { ask_update(mut s, "check") }
+}

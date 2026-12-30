@@ -13,6 +13,7 @@ from api.pulls import Pulls
 from api.questions import Questions
 from api.reviews import Reviews
 from api.standing import Standing
+from api.updates import Updates
 from config import settings
 from github import client, diff
 from notes.store import Store, taken
@@ -20,12 +21,12 @@ from notes.store import Store, taken
 ASKED = re.compile(rf"({settings.REPO.pattern})#\d+")
 
 
-class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Elsewhere, Home, Pictures, Standing):
+class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Elsewhere, Home, Pictures, Standing, Updates):
     def __init__(self, store: Store, cache: Path, config: Path = settings.CONFIG, folder: str = "", asked: str = ""):
         self.store, self.cache, self.config, self.folder = store, cache, config, folder
         self.workspaces, self.posting = workspace.Workspaces(cache), threading.Lock()
         self.reviewed_on_github, self.standings = None, {}
-        self.changing, self.visiting = threading.Lock(), []
+        self.changing, self.updating, self.visiting = threading.Lock(), threading.Lock(), []
         if named := ASKED.fullmatch(asked):
             self.visiting.append({"name": named[1]})
         self.load()

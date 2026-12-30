@@ -1,0 +1,54 @@
+namespace breview
+
+priv fn version_told(mut s: State, state: str) {
+    version_event(mut s, "{\"type\": \"update\", \"state\": \"$state\", \"version\": \"0.3.0\", \"latest\": \"0.4.0\", \"text\": \"\", \"checked\": \"21:04\"}") catch { _ => assert false }
+}
+
+test "checking, installing and reading about a version each ask the service" {
+    let s = new_state()
+    press(mut s, Msg.CheckUpdate)
+    assert s.version.state == "checking" && std.json.decode<UpdateRequest>(s.want_update)?.action == "check"
+    version_told(mut s, "available")
+    assert s.version.state == "available" && s.version.latest == "0.4.0" && s.version.checked == "21:04"
+    press(mut s, Msg.InstallUpdate)
+    assert s.version.state == "installing" && std.json.decode<UpdateRequest>(s.want_update)?.action == "install"
+    press(mut s, Msg.UpdateNotes)
+    let sent = std.json.decode<UpdateRequest>(s.outbox[0].body)?
+    assert s.outbox[0].path == "/update" && sent.action == "notes" && sent.version == "0.4.0"
+    version_event(mut s, "{\"type\": \"error\", \"text\": \"broken\"}")?
+    assert s.version.state == "failed" && s.version.text == "broken"
+}
+
+test "the hourly check does not disturb what is shown" {
+    let s = new_state()
+    version_told(mut s, "ready")
+    press(mut s, Msg.UpdateDue)
+    assert s.version.state == "ready" && !s.want_update.is_empty()
+}
+
+test "turning updates on installs the version that was found before" {
+    let s = new_state()
+    let sent = "{\"type\": \"settings\", \"repo\": \"\", \"repos\": [], \"items\": [{\"key\": \"auto_update\", \"section\": \"Updates\", \"label\": \"U\", \"about\": \"x\", \"value\": \"on\", \"own\": true, \"options\": []}]}"
+    change_event(mut s, sent)?
+    assert s.want_update.is_empty()
+    version_told(mut s, "available")
+    change_event(mut s, sent)?
+    assert std.json.decode<UpdateRequest>(s.want_update)?.action == "check"
+}
+
+test "a restart asks first while an agent works, and is forgotten when refused" {
+    let s = reviewed()
+    s.busy = true
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.Restart, mut cmds)
+    assert s.restart && s.question == Question.Quit
+    press(mut s, Msg.Keep)
+    assert !s.restart && !asking_now(s)
+    update(mut s, Msg.Restart, mut cmds)
+    s.busy = false
+    settle_question(mut s)
+    assert !s.restart && !asking_now(s)
+    let before = cmds.len()
+    update(mut s, Msg.Restart, mut cmds)
+    assert s.restart && cmds.len() == before + 1
+}
