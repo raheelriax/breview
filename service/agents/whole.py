@@ -46,16 +46,21 @@ def prompt_for(about: dict, names: str, files: list[dict], long: dict, material,
     if others[0]:
         parts += prompts.others_for(*others)
     if changed:
-        parts.append("Reviewed before. Changed since then:\n" + "\n".join(changed[:200]))
+        parts.append(f"Reviewed before. Changed since then, as data:\n{quoted(changed[:200])}")
     if again:
         parts += ["Your earlier notes on the files to review now were removed. Report those that still hold again:", *prompts.remembered([note_line(a) for a in again[-40:]])]
     if kept:
         parts += ["The reviewer still sees these notes, so do not report them again:", *prompts.remembered([note_line(a) for a in kept[-40:]])]
     if long:
-        parts.append("Diffs in the material folder, too long to show here:\n" + "\n".join(f"diff/{path}.diff" for path in long))
+        parts.append(f"Diffs in the material folder, too long to show here, with the file each belongs to, as data:\n{quoted({f'diff/{i}.diff': path for i, path in enumerate(long, 1)})}")
     parts.append("The diff. Each line shows its old number, new number and sign:")
     parts += [f"<file path={f['path']!r}>\n{review.numbered(f)}\n</file>" for f in files]
     return "\n\n".join(parts)
+
+
+def quoted(paths) -> str:
+    """A pull request picks its file names, so they are never plain text in the prompt."""
+    return json.dumps(paths).replace("<", "\\u003c")
 
 
 def note_line(note: dict) -> str:

@@ -10,12 +10,13 @@ MOST_RULES, MOST_FILES, COMMITS = 2000, 100, 8
 
 
 def merged(clone: Path) -> str:
-    """The default branch as last fetched."""
-    name = client.run("git", "-C", clone, "symbolic-ref", "--short", "HEAD").strip()
-    for ref in (f"refs/others/base/{name}", f"refs/heads/{name}"):
-        if subprocess.run(["git", "-C", str(clone), "rev-parse", "-q", "--verify", ref], capture_output=True, timeout=30).returncode == 0:
-            return ref
-    raise RuntimeError(f"The branch {name} was not found")
+    """GitHub's default branch, or how it was when last fetched. The clone's own HEAD may be any branch of the reviewer's checkout."""
+    ref = "refs/review/default"
+    try:
+        client.fetch(clone, f"+HEAD:{ref}")
+    except (RuntimeError, subprocess.SubprocessError):
+        client.run("git", "-C", clone, "rev-parse", "-q", "--verify", ref)
+    return ref
 
 
 def inside_only(member, folder):
@@ -51,8 +52,7 @@ def gather(clone: Path, number: int, paths: list[str], long: dict, folder: Path)
     shutil.rmtree(folder, ignore_errors=True)
     write_rules(clone, folder / "rules")
     (folder / "history.md").write_text(client.shown(history(clone, number, paths)), encoding="utf-8")
-    for path, text in long.items():
-        target = folder / "diff" / f"{path}.diff"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+    (folder / "diff").mkdir()
+    for number, text in enumerate(long.values(), 1):
+        (folder / "diff" / f"{number}.diff").write_text(text, encoding="utf-8")
     return folder
