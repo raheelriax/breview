@@ -21,7 +21,7 @@ fn draw_talk(s: State, mut v: ui.View<Msg>, slot: u64, at: u64) {
                     }
                 } else {
                     let rows = talk_rows(s, talk_text(s, at))
-                    v.col("rows", ui.Box { h: .Fill }) { mut v => for k in 0..rows.len() { md_row(mut v, t, "r$k", rows[k], live) } }
+                    md_rows(s, mut v, "chat${c.id}", rows, live)
                 }
                 v.row("acts", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_4, align: .Center }) { mut v =>
                     if live {

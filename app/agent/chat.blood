@@ -104,7 +104,7 @@ fn go_to_place(mut s: State, text: str) {
 }
 
 fn talk_rows(s: State, text: str) -> Vec<MdRow> {
-    let rows = markdown(text, CHAT_TEXT)
+    let rows = with_copy(markdown(text, CHAT_TEXT), text)
     for r in mut rows { if !r.block { for p in mut r.spans { if p.ink == Ink.Code && !(place_in(s, p.t) is .None) { p.ink = .File } } } }
     rows
 }

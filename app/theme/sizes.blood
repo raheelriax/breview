@@ -212,3 +212,4 @@ const SKELETON_BARS: u64 = 12
 const MENU_NAMES: u64 = 10
 const PREVIEW: u64 = 6
 const MAX_ROWS: u64 = 400000
+const SELECTED_ALPHA: f32 = 0.35

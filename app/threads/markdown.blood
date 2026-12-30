@@ -4,7 +4,7 @@ namespace breview
 pub struct Span { t: str, ink: Ink }
 @derive(Copy, Eq) pub enum Tone { Plain, Head, Del, Add }
 @derive(Copy, Eq) pub enum Cap { Open, Top, Bottom }
-pub struct MdRow { spans: Vec<Span>, block: bool, quote: bool = false, tall: f32 = CARD_ROW, cap: Cap = .Open, tone: Tone = .Plain, under: str = "" }
+pub struct MdRow { spans: Vec<Span>, block: bool, quote: bool = false, tall: f32 = CARD_ROW, cap: Cap = .Open, tone: Tone = .Plain, under: str = "", more: bool = false, copy: str = "" }
 
 // Splits one line of Markdown into styled pieces. Unmatched markers stay as text.
 fn inline(text: str, strong: bool) -> Vec<Span> {
@@ -132,7 +132,7 @@ fn markdown(text: str, room: f32, replaced: str = "", at: str = "") -> Vec<MdRow
             while true {
                 let hide = skip
                 let left = columns
-                out.push(MdRow { spans: [Span { t: visible(Piece { text: l.clone(), ink: 0 }, mut hide, mut left), ink: .Plain }], block: true })
+                out.push(MdRow { spans: [Span { t: visible(Piece { text: l.clone(), ink: 0 }, mut hide, mut left), ink: .Plain }], block: true, more: skip > 0 })
                 skip += columns
                 if skip >= whole { break }
             }
@@ -166,7 +166,7 @@ fn markdown(text: str, room: f32, replaced: str = "", at: str = "") -> Vec<MdRow
             for w in 0..words.len() {
                 let piece = if w + 1 < words.len() { "${words[w]} " } else { words[w].clone() }
                 if used + ink_width(words[w], s.ink) > room && used > start && !(w == 0 && closes(words[w])) {
-                    out.push(std.mem.replace(mut row, MdRow { spans: [], block: false, under: lead.clone() }))
+                    out.push(std.mem.replace(mut row, MdRow { spans: [], block: false, under: lead.clone(), more: true }))
                     used = start + (if s.ink == Ink.Code { SPACE_4 * 2.0 } else { 0.0 })
                 }
                 while ink_width(piece, s.ink) > room - start {
@@ -175,7 +175,7 @@ fn markdown(text: str, room: f32, replaced: str = "", at: str = "") -> Vec<MdRow
                     let part = piece[0..end].clone()
                     add_span(mut row, part, s.ink)
                     piece = piece[end..piece.len()].clone()
-                    out.push(std.mem.replace(mut row, MdRow { spans: [], block: false, under: lead.clone() }))
+                    out.push(std.mem.replace(mut row, MdRow { spans: [], block: false, under: lead.clone(), more: true }))
                     used = start
                 }
                 if !piece.is_empty() { add_span(mut row, piece, s.ink); used += ink_width(piece, s.ink) }
