@@ -1,11 +1,12 @@
 #!/bin/bash
 # Usage: breview [OWNER/REPO#NUMBER], or "breview init" inside a repository to share its notes
-# "breview install" adds BReview to the Applications folder, so Spotlight can open it
+# "breview install" adds BReview to the Applications folder, so Spotlight can open it. "breview uninstall" removes it again
 # Shows the repositories added in Settings, plus the one in the current folder
 set -euo pipefail
 here=$(cd "$(dirname "$(realpath "$0")")" && pwd)
 export PATH="$HOME/.blood/bin:$PATH"
 if [ "${1:-}" = version ]; then exec plutil -extract CFBundleShortVersionString raw "$here/assets/Info.plist"; fi
+if [ "${1:-}" = uninstall ]; then shift; exec "$here/uninstall.sh" "$@"; fi
 if [ -d "$here/app" ]; then
   venv="$here/service/.venv"
   bundle="$here/build.noindex/BReview.app/Contents"
