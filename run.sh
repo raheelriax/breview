@@ -30,10 +30,15 @@ if [ ! -x "$python" ] || ! cmp -s "$here/service/requirements.txt" "$venv/instal
 fi
 if [ "${1:-}" = install ]; then exec "$here/install.sh"; fi
 if [ "${1:-}" = init ]; then shift; exec "$python" "$here/service/main.py" init "$PWD" "$@"; fi
+if [ -d "$here/app" ] && { [ ! -x "$bundle/MacOS/breview" ] || [ -n "$(find "$here/app" "$here/assets" -newer "$bundle/MacOS/breview" -print -quit)" ]; }; then
+  [ -t 1 ] || osascript -e 'display notification "Building the new version. It opens in a few seconds." with title "BReview"' || true
+  "$here/build.sh" "$bundle"
+fi
+theme=$(plutil -extract defaults.theme raw "$HOME/.config/breview/config.json" 2>/dev/null) || theme=
 port=$(mktemp)
-service=
-trap '[ -z "$service" ] || kill "$service"; rm "$port"' EXIT
-[ ! -d "$here/app" ] || "$here/build.sh" "$bundle"
+service= app=
+trap 'kill $service $app 2>/dev/null; rm -f "$port"' EXIT
 "$python" "$here/service/main.py" "$port" "$PWD" "${1:-}" & service=$!
-until [ -s "$port" ]; do kill -0 "$service"; sleep 0.1; done
-"$bundle/MacOS/breview" "$port" "$@"
+"$bundle/MacOS/breview" "$port" "$theme" "$@" & app=$!
+until [ -s "$port" ] || ! kill -0 "$app" 2>/dev/null; do kill -0 "$service" 2>/dev/null || exit 1; sleep 0.1; done
+wait "$app"

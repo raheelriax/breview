@@ -91,7 +91,7 @@ You need [Blood](https://blood-lang.org), Python 3.11 or newer, and `~/.local/bi
     ln -s "$PWD/breview/run.sh" ~/.local/bin/breview
     breview install
 
-`breview` builds the app each time it starts, so after a `git pull` you only open it again. If you move the folder, make the
+BReview builds itself again when its code changed, so after a `git pull` you only open it again. If you move the folder, make the
 link again and run `breview install`.
 
 ### First start
