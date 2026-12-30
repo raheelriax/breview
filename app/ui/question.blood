@@ -75,8 +75,8 @@ fn agree(mut s: State, mut cmds: ui.Cmds<Msg>) {
     match move std.mem.replace(mut s.question, Question.None) {
         Question.CloseTab { repo, number } => {
             if job_of(s, repo, number) is .Some(j) { if s.jobs[j].running { halt(mut s, j) } }
-            if answering(s, repo, number) { s.busy = false; s.want_stop = true }
-            if chatting(s, repo, number) { s.chat_busy = false; s.stop_chat = true }
+            if answering(s, repo, number) { stop_ask(mut s) }
+            if chatting(s, repo, number) { s.chat_typing = Typing {}; s.chat_busy = false; s.stop_chat = true }
             for i in 0..s.marks.len() { if s.marks[i].repo == repo && s.marks[i].number == number { close_tab(mut s, i); break } }
             rebuild_nav(mut s)
         },
@@ -84,14 +84,14 @@ fn agree(mut s: State, mut cmds: ui.Cmds<Msg>) {
         Question.RemoveRepo { repo } => setting(mut s, "remove", repo, "", ""),
         Question.DropPrompt { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "reset", at, key, "") },
         Question.Discard => { s.box = Composer {}; close_dock(mut s); cmds.focus(ui.Id.none()) },
-        Question.ClearChat => { if chatting(s, s.repo, s.number) { s.chat_busy = false; s.stop_chat = true }; s.talks = []; lay_agent(mut s); chats(mut s, "clear", 0) },
+        Question.ClearChat => { if chatting(s, s.repo, s.number) { s.chat_typing = Typing {}; s.chat_busy = false; s.stop_chat = true }; s.talks = []; lay_agent(mut s); chats(mut s, "clear", 0) },
         Question.None => {},
     }
 }
 
 // What may still happen while a question waits. Everything else is held back, as the window behind is covered.
 fn passes(msg: Msg) -> bool {
-    match msg { Msg.Sure => true, Msg.Keep => true, Msg.Quit => true, Msg.OverList { .. } => true, Msg.Resized { .. } => true, Msg.Beat => true, Msg.Slow => true, Msg.Calm => true, Msg.LoadHome => true, Msg.FilterDiff => true, Msg.CheckPrompt => true, Msg.Zoom { .. } => true, _ => false }
+    match msg { Msg.Sure => true, Msg.Keep => true, Msg.Quit => true, Msg.OverList { .. } => true, Msg.Resized { .. } => true, Msg.Beat => true, Msg.Dots => true, Msg.Type => true, Msg.Age => true, Msg.Slow => true, Msg.Calm => true, Msg.LoadHome => true, Msg.FilterDiff => true, Msg.CheckPrompt => true, Msg.Zoom { .. } => true, _ => false }
 }
 
 fn draw_ask_first(s: State, mut v: ui.View<Msg>) {

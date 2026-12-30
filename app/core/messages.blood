@@ -142,6 +142,8 @@ pub enum Msg {
     CopyStep { step: u64 }
     OpenStep { step: u64 }
     Age
+    Type
+    Dots
     CheckStatus { asked: bool }
     OpenLink { url: str }
     FoldChecks { kind: str }

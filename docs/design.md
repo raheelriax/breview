@@ -224,6 +224,8 @@ fallback if cross-repo tracing becomes important.
 - Worktrees are checked out with symlinks as plain text, because OpenCode follows them.
 - OpenCode fails when two copies start together, so it runs one at a time.
 - Codex and OpenCode return a review as JSON. Every note goes through the same checks as Claude's.
+- Answers are typed out by the app. Agents often send text in one piece: Claude's Sonnet and Opus after every tool they use, Codex and
+  OpenCode always. With reduced motion the text appears as it arrives.
 
 ## Next
 

@@ -84,7 +84,7 @@ fn draw_header(s: State, mut v: ui.View<Msg>) {
                     v.row("agent", ui.Box { w: .Hug, h: .Fixed { pt: LINE_BODY }, gap: SPACE_4, align: .Center, style: v.style(look), pad: ui.Insets { left: SPACE_4, right: SPACE_4 } }) { mut v =>
                         v.on_click(Msg.ToggleAgent)
                         agent_icon(mut v, s, "i", sign, GLYPH_MARK, ink, reviewing(s))
-                        v.text_box("s", status, .Fixed { pt: std.num.min(v.measure_text(status, font_of(.Small)) + SPACE_2, left) }, .Fixed { pt: LINE_BODY }, told)
+                        v.text_box("s", if reviewing(s) { dotted(s, status) } else { status.clone() }, .Fixed { pt: std.num.min(v.measure_text(if reviewing(s) { "$status..." } else { status.clone() }, font_of(.Small)) + SPACE_2, left) }, .Fixed { pt: LINE_BODY }, told)
                         icon(mut v, "c", ICON_FOLD_SHUT, GLYPH_TINY, ink)
                     }
                 }

@@ -305,7 +305,7 @@ fn draw_question(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
                 if live {
                     v.row("now", ui.Box { h: .Fixed { pt: CARD_ROW }, gap: SPACE_4, align: .Center }) { mut v =>
                         if s.failed { icon(mut v, "i", ICON_WARNING, GLYPH, t.danger) }
-                        v.text_box("l", e.when, .Fill, .Fixed { pt: LINE_BODY }, state)
+                        v.text_box("l", if s.failed { e.when.clone() } else { dotted(s, e.when) }, .Fill, .Fixed { pt: LINE_BODY }, state)
                     }
                 }
             }

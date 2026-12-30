@@ -22,6 +22,7 @@ fn chat_ask(mut s: State, question: str, again: u64) {
     s.chat_number = s.number
     s.chat_busy = true
     s.chat_text = ""
+    s.chat_typing = Typing {}
     s.chat_status = "Starting"
     s.chat_error = ""
     s.want_chat = std.json.encode(ChatRequest { repo: s.repo.clone(), number: s.number, question: question.clone(), again: again })
@@ -38,6 +39,8 @@ fn chat_ask(mut s: State, question: str, again: u64) {
 
 fn chat_stop(mut s: State) {
     if !s.chat_busy { return }
+    if s.chat_typing.over { finish_chat(mut s); return }
+    s.chat_typing = Typing {}
     s.chat_busy = false
     s.stop_chat = true
     s.chat_error = "You stopped this answer. Your question is kept."
@@ -50,22 +53,28 @@ fn chats(mut s: State, action: str, id: u64) { s.changes.push(Post { path: "/cha
 fn take_talks(mut s: State, line: str) fails { std.json.Bad } {
     let e = std.json.decode<ChatEvent>(line)?
     if e.repo != s.repo || e.number != s.number { return }
+    s.chat_typing.late = ""
     s.talks = move e.talks
     lay_agent(mut s)
 }
 
 fn chat_event(mut s: State, line: str) fails { std.json.Bad } {
-    if line.starts_with("{\"type\": \"chat\"") { return take_talks(mut s, line)? }
+    if line.starts_with("{\"type\": \"chat\"") {
+        if !s.chat_typing.wait.is_empty() { s.chat_typing.late = line.clone(); return }
+        return take_talks(mut s, line)?
+    }
     if line.starts_with("{\"type\": \"done\"") { return }
     let e = std.json.decode<TextEvent>(line)?
+    if e.r#type == "clear" { s.chat_text = ""; s.chat_typing.wait = ""; lay_agent(mut s); return }
     let end = at_end(s)
-    if e.r#type == "error" { s.chat_error = "${e.text} Your question is kept." } else if e.r#type == "text" { s.chat_text.push(e.text) } else { s.chat_status = move e.text }
+    if e.r#type == "error" { s.chat_typing = Typing {}; s.chat_error = "${e.text} Your question is kept." } else if e.r#type == "text" { if s.still { s.chat_text.push(e.text) } else { s.chat_typing.wait.push(e.text) }; s.chat_status = "Writing" } else { s.chat_status = move e.text }
     lay_agent(mut s)
     if end { let _ = s.agent_list.scroll_to(s.agent_tall) }
 }
 
 fn end_chat(mut s: State) {
     if !s.chat_busy { return }
+    if !s.chat_typing.wait.is_empty() { s.chat_typing.over = true; return }
     s.chat_busy = false
     lay_agent(mut s)
     settle_question(mut s)

@@ -36,6 +36,8 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         while r.next(mut s, { s, mut sh =>
             sh.window_with(Win.Main, "BReview", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: WINDOW_WIDTH, h: WINDOW_HEIGHT }, close: .Ask }, theme: s.theme.window, motion: if s.still { .Reduced } else { .Full } })
             if working(s) && !s.still { sh.every("beat", std.time.millis(PULSE_EVERY), Msg.Beat) }
+            if working(s) && !s.still { sh.every("dots", std.time.millis(DOTS_EVERY), Msg.Dots) }
+            if typing(s) { sh.every("type", std.time.millis(TYPE_EVERY), Msg.Type) }
             if s.loading && !s.slow { sh.every("slow", std.time.millis(SLOW_AFTER), Msg.Slow) }
             if s.number == 0 { sh.every("home", std.time.seconds(HOME_EVERY), Msg.LoadHome) }
             if s.number > 0 || !(s.list_age is .None) { sh.every("age", std.time.seconds(AGE_EVERY.to_i64()), Msg.Age) }
@@ -168,7 +170,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             if ask_conn is .Some(fd) {
                 let alive = receive(fd, mut s.asking)
                 for l in move take_lines(mut s.asking) { changed = true; ask_event(mut s, l) catch { std.json.Bad { .. } => { s.live.status = "Unreadable reply from the service"; s.failed = true } } }
-                if !alive { s.busy = false; settle_question(mut s); changed = true; if std.mem.take(mut ask_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+                if !alive { end_ask(mut s); changed = true; if std.mem.take(mut ask_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
             }
             if chat_conn is .Some(fd) {
                 let alive = receive(fd, mut s.chat_in)
