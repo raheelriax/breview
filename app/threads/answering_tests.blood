@@ -1,0 +1,67 @@
+namespace breview
+
+priv const LONG: str = "Refunds are tried three times 🎉, and each wait is longer than the one before."
+
+priv fn text_line(text: str) -> str { "{\"type\": \"text\", \"text\": ${std.json.encode(text.clone())}}" }
+
+test "a chat answer that arrives at once is typed out, and the saved one waits for it" {
+    let s = reviewed()
+    press(mut s, Msg.AskChat { question: "Why?", again: 0 })
+    chat_event(mut s, text_line(LONG))?
+    chat_event(mut s, talk_line(s, [one_talk(1, "Saved")]))?
+    end_chat(mut s)
+    assert talk_text(s, 0) == "" && s.chat_busy && typing(s)
+    press(mut s, Msg.Type)
+    let first = talk_text(s, 0)
+    assert !first.is_empty() && first.len() < LONG.len() && LONG.starts_with(first)
+    let turns: u64 = 0
+    while typing(s) && turns < 200 { assert LONG.starts_with(talk_text(s, 0)); press(mut s, Msg.Type); turns += 1 }
+    assert talk_text(s, 0) == "Saved" && !s.chat_busy && turns > 10
+}
+
+test "stopping while an arrived answer is typed shows all of it" {
+    let s = reviewed()
+    press(mut s, Msg.AskChat { question: "Why?", again: 0 })
+    chat_event(mut s, text_line(LONG))?
+    chat_event(mut s, talk_line(s, [one_talk(1, LONG)]))?
+    end_chat(mut s)
+    press(mut s, Msg.StopChat)
+    assert talk_text(s, 0) == LONG && !s.chat_busy && !typing(s) && s.chat_error == "" && !s.stop_chat
+}
+
+test "an answer on a line is typed out, and newer answers replace what waits" {
+    for newer in [false, true] {
+        let s = reviewed()
+        pick(mut s, 4, false)
+        ask(mut s, "why?", false)
+        ask_event(mut s, text_line(LONG))?
+        let one: Vec<Answer> = [known("a1", "answer", 5, 5, "new\n")]
+        let listed = std.json.encode(one)
+        let saved = "{\"type\": \"answers\", \"repo\": \"fe\", \"number\": 1, \"answers\": $listed, \"summary\": \"\", \"verdict\": \"comment\"}"
+        ask_event(mut s, saved)?
+        end_ask(mut s)
+        press(mut s, Msg.Type)
+        assert s.busy && s.answers.is_empty() && LONG.starts_with(s.live.text) && !s.live.text.is_empty()
+        if newer { take_answers(mut s, saved)? } else { for _n in 0..200 { press(mut s, Msg.Type) } }
+        assert !s.busy && !typing(s) && s.answers.len() == 1
+    }
+}
+
+test "text from before a file was read is taken back" {
+    let s = reviewed()
+    press(mut s, Msg.AskChat { question: "Why?", again: 0 })
+    chat_event(mut s, text_line("I will look at the file."))?
+    press(mut s, Msg.Type)
+    chat_event(mut s, "{\"type\": \"clear\", \"text\": \"\"}")?
+    assert talk_text(s, 0) == "" && !typing(s) && s.chat_busy
+}
+
+test "running words get moving dots, or fixed ones when motion is off" {
+    let s = reviewed()
+    assert dotted(s, "Thinking") == "Thinking"
+    press(mut s, Msg.Dots)
+    press(mut s, Msg.Dots)
+    assert dotted(s, "Thinking") == "Thinking.." && dotted(s, "") == ""
+    s.still = true
+    assert dotted(s, "Thinking") == "Thinking…"
+}

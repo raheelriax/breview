@@ -25,7 +25,7 @@ fn draw_talk(s: State, mut v: ui.View<Msg>, slot: u64, at: u64) {
                 }
                 v.row("acts", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_4, align: .Center }) { mut v =>
                     if live {
-                        v.text_box("status", s.chat_status, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Small, t.agent)))
+                        v.text_box("status", dotted(s, s.chat_status), .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Small, t.agent)))
                         labelled(mut v, "halt", ICON_STOP, "Stop answer", true, t.muted, plain_look(t, t.muted), Msg.StopChat)
                     } else if !wrong.is_empty() {
                         labelled(mut v, "again", ICON_REFRESH, "Try again", true, t.muted, plain_look(t, t.muted), Msg.AskChat { question: c.question.clone(), again: c.id })

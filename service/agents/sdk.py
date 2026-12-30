@@ -75,8 +75,9 @@ async def run_agent(root: Path, indexed: bool, prompt: str, emit, system: str, t
                     emit({"type": "text", "text": delta["text"]})
             elif isinstance(message, AssistantMessage):
                 for block in message.content:
-                    if isinstance(block, ToolUseBlock):
+                    if isinstance(block, ToolUseBlock) and parts:
                         parts.clear()
+                        emit({"type": "clear", "text": ""})
                     if not isinstance(block, ToolUseBlock) or block.name in extra_tools:
                         continue
                     emit({"type": "status", "text": describe(block.name, block.input, root)})

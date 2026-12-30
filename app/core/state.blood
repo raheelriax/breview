@@ -110,6 +110,9 @@ pub struct State {
     chat_repo: str = ""
     chat_number: u64 = 0
     chat_text: str = ""
+    chat_typing: Typing = Typing {}
+    live_typing: Typing = Typing {}
+    dots: u64 = 0
     chat_status: str = ""
     chat_error: str = ""
     chat_copied: u64 = 0

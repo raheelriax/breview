@@ -46,6 +46,7 @@ test "clicking, shift-clicking, typing and Cmd+Enter ask about the range" {
 
 test "an answer streams in and then becomes a saved one" {
     let s = reviewed()
+    s.still = true
     pick(mut s, 4, false)
     ask(mut s, "why?", false)
     ask_event(mut s, "{\"type\": \"status\", \"text\": \"Read a\"}")?
