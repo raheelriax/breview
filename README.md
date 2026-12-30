@@ -104,9 +104,16 @@ You need a Mac with Apple Silicon and macOS 15 or newer.
     brew install raheelriax/tap/breview
     breview install
 
-The second line adds BReview to your Applications folder: press Cmd+Space and type BReview.
+Homebrew only adds the `breview` command. `breview install` makes it an app you can open like any other:
 
-To update, run `brew upgrade breview`.
+- It puts BReview in the Applications folder of your home folder, `~/Applications`. Press Cmd+Space and type BReview.
+- The first time, it downloads the Python packages the agent needs. They get a folder of their own, so your other Python
+  projects are not touched.
+- It remembers where `gh` and your agent are installed, because apps opened from Spotlight do not know your terminal's `PATH`.
+
+It needs no password. You can also skip it and start BReview by typing `breview` in a terminal.
+
+To update, run `brew upgrade breview`. You do not have to run `breview install` again.
 
 ### Build from source
 
@@ -125,12 +132,36 @@ link again and run `breview install`.
 Open BReview from Spotlight, or run `breview`. It opens a guide for connecting GitHub and your agent. The same steps are in
 [docs/setup.md](docs/setup.md).
 
-Run `breview` inside a repository to see its pull requests, or go straight to one:
+Run `breview install` again if BReview can no longer find a tool you reinstalled.
+
+### Use it in any repository
+
+There is nothing to set up. Go to a clone of the repository and start BReview:
+
+    cd path/to/your/repo
+    breview
+
+Its pull requests are listed until you close BReview. To always list a repository, also when you open BReview from Spotlight, add
+it in Settings as `OWNER/NAME`; you do not need a clone for that. You can also go straight to one pull request:
 
     breview OWNER/REPO#NUMBER
 
-Repositories you add in Settings are always listed. Run `breview install` again if BReview can no longer find a tool you
-reinstalled.
+#### Share the agent's notes with your team
+
+`breview init` is optional. Run it inside a repository when your team wants to see each other's agent notes:
+
+    cd path/to/your/repo
+    breview init
+
+- It adds the repository to your list and turns on "Share notes with your team" for it.
+- From then on, the agent's file summaries and findings are pushed after each review, and your teammates' are fetched when you
+  open a pull request. Your questions, chats and unsent drafts are never shared.
+- The notes are kept in the repository on GitHub, outside its branches, so they add no commits or pull requests. You need push
+  access.
+- Every teammate who wants to take part runs it once too. If BReview is open, restart it.
+
+Anyone who can read the repository can read these notes. That is why a public one is refused unless you run
+`breview init --public`. You can turn sharing off in Settings, but notes that were already shared stay there.
 
 Everything else, from keys and settings to sharing notes, is in the [guide](docs/guide.md).
 
@@ -140,7 +171,8 @@ Everything else, from keys and settings to sharing notes, is in the [guide](docs
     rm -r ~/Applications/BReview.app
 
 Built from source? Delete the folder and the link instead of the first line. Your settings stay in `~/.config/breview`, and
-saved answers and unsent drafts in `~/.cache/breview`.
+saved answers and unsent drafts in `~/.cache/breview`. The downloaded Python packages are in
+`~/Library/Application Support/breview`.
 
 ## Develop
 
