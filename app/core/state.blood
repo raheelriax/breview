@@ -135,7 +135,6 @@ pub struct State {
     adding: bool = false
     question: Question = .None
     ready: bool = true
-    starting: bool = false
     start_open: bool = false
     more_tools: Option<Which> = .None
     offer_at: u64 = 0

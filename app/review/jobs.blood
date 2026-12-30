@@ -50,15 +50,12 @@ fn review_event(mut s: State, j: u64, line: str) fails { std.json.Bad } {
     }
     if line.starts_with("{\"type\": \"step\"") { return add_deed(mut s, j, std.json.decode<Deed>(line)?) }
     let e = std.json.decode<TextEvent>(line)?
-    let here = is_here(s, j)
-    if e.r#type == "started" && here && s.starting { s.starting = false; s.start_open = false }
-    if e.r#type == "error" { s.jobs[j].failed = true; if here { s.starting = false } }
+    if e.r#type == "error" { s.jobs[j].failed = true }
     s.jobs[j].status = move e.text
 }
 
 fn end_review(mut s: State, j: u64) {
     s.jobs[j].running = false
-    if s.starting && s.jobs[j].repo == s.repo && s.jobs[j].number == s.number { s.starting = false; s.start_open = s.jobs[j].failed }
     s.jobs[j].seen = s.jobs[j].repo == s.repo && s.jobs[j].number == s.number
     if s.jobs[j].seen { see(mut s) }
     if is_here(s, j) { lay_agent(mut s) }
