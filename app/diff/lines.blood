@@ -164,18 +164,42 @@ fn open_event(mut s: State, line: str) fails { std.json.Bad } {
     s.pr_status = move e.text
 }
 
-// The box grew or shrank by a line.
+// Fits the row with the text box to its new height without moving the page, unless the line being typed would leave the screen.
 fn settle(mut s: State) {
     if s.picked is .Some(held) {
         let i = thread_slot(s, held.1) ?? { return }
-        if laid_height(s, i) == ui.engine.units(thread_height(s, held.1)) { return }
-        weave(mut s)
-        reveal(mut s, held.1)
+        let at = s.diff_list.offset()
+        let high = thread_height(s, held.1)
+        let _ = s.diff_list.resize(i, high)
+        if i + 1 < s.tops.len() {
+            let grown = s.tops[i] + ui.engine.units(high) - s.tops[i + 1]
+            if grown != 0 { for k in i + 1..s.tops.len() { s.tops[k] += grown } }
+        }
+        let _ = s.diff_list.scroll_to(at)
+        see_typing(mut s)
     }
 }
 
-fn laid_height(s: State, i: u64) -> i64 {
-    if i + 1 < s.tops.len() { s.tops[i + 1] - s.tops[i] } else { -1 }
+// Top of the line being typed and bottom of its conversation.
+fn typing_at(s: State) -> Option<(i64, i64)> {
+    if s.picked is .Some(held) {
+        let i = thread_slot(s, held.1) ?? { return .None }
+        let end = s.tops[i] + slot_units(s, i)
+        let above = (s.box.before.len() - box_window(s.box).0).to_f32() * CARD_ROW
+        return .Some((end - ui.engine.units(GAP + EDGE + BOX_FOOT + mid_height(s, .Comment) - SPACE_8 - above), end))
+    }
+    .None
+}
+
+fn typing_seen(s: State) -> bool {
+    let (top, _) = typing_at(s) ?? { return false }
+    top >= s.diff_list.offset() && top + ui.engine.units(CARD_ROW) <= s.diff_list.offset() + s.diff_list.view
+}
+
+fn see_typing(mut s: State) {
+    let (top, end) = typing_at(s) ?? { return }
+    let at = s.diff_list.offset()
+    if end > at + s.diff_list.view { let _ = s.diff_list.scroll_to(std.num.min(end - s.diff_list.view, top)) } else if top < at { let _ = s.diff_list.scroll_to(top) }
 }
 
 fn cells(b: u8) -> u64 { if b < 0x80 { 1 } else if b >= 0xE1 { 2 } else if b >= 0xC0 { 1 } else { 0 } }

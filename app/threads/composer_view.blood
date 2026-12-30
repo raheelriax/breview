@@ -37,9 +37,32 @@ fn draw_mid(s: State, mut v: ui.View<Msg>, which: Which, hint: str) {
     }
 }
 
-fn typed_line(mut v: ui.View<Msg>, t: Theme, key: str, text: str, code: bool) {
+fn typed_line(mut v: ui.View<Msg>, t: Theme, key: str, text: str, code: bool, which: Which, line: u64) {
     let ink = v.style(words(if code { Type.CodeBlock } else { Type.Body }, if text.trim().starts_with("```") { t.muted } else { t.text }))
     v.row(key, ui.Box { h: .Fixed { pt: CARD_ROW }, align: .Center, style: v.style(if code { fill(t.surface) } else { ui.Style.plain() }) }) { mut v => v.text_box("t", text, .Fill, .Fixed { pt: LINE_BODY }, ink) }
+    line_click(mut v, which, line)
+}
+
+// Sends clicks on the element drawn last to a line of the box.
+fn line_click(mut v: ui.View<Msg>, which: Which, line: u64) {
+    v.on_input_masked(ui.InputMask.of(.Down)) { move e => .Send(Msg.GoLine { which: which, line: line, x: e.x }) }
+}
+
+fn other_line(mut v: ui.View<Msg>, key: str, text: str, ink: ui.StyleId, which: Which, line: u64) {
+    v.text_box(key, text, .Fill, .Fixed { pt: LINE_BODY }, ink)
+    line_click(mut v, which, line)
+}
+
+fn line_keys(mut v: ui.View<Msg>, c: Composer, which: Which, listed: bool) {
+    let (from, to) = picked_text(c)
+    if !c.before.is_empty() {
+        if !listed { v.on_key(.Up, ui.Mods {}, Msg.Key { which: which, key: .Up }) }
+        if to == 0 { v.on_key(.Backspace, ui.Mods {}, Msg.Key { which: which, key: .Join }); v.on_key(.Left, ui.Mods {}, Msg.Key { which: which, key: .Left }) }
+    }
+    if !c.after.is_empty() {
+        if !listed { v.on_key(.Down, ui.Mods {}, Msg.Key { which: which, key: .Down }) }
+        if from == c.line.value.len() { v.on_key(.Right, ui.Mods {}, Msg.Key { which: which, key: .Right }) }
+    }
 }
 
 fn draw_box(s: State, mut v: ui.View<Msg>, c: Composer, which: Which, hint: str) {
@@ -51,7 +74,7 @@ fn draw_box(s: State, mut v: ui.View<Msg>, c: Composer, which: Which, hint: str)
     let frame = v.style(fill(t.canvas).with_border(EDGE, rgb(if sends || !c.line.value.is_empty() { t.accent } else { t.border })).with_radius(RADIUS))
     v.col("area", ui.Box { h: .Fixed { pt: if sends { box_height(c) } else { summary_height(c) } }, style: frame, pad: ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
         let (first, end) = box_window(c)
-        for k in first..std.num.min(c.before.len(), end) { typed_line(mut v, t, "b$k", c.before[k].t, fenced[k]) }
+        for k in first..std.num.min(c.before.len(), end) { typed_line(mut v, t, "b$k", c.before[k].t, fenced[k], which, k) }
         v.text_field("field", if c.before.is_empty() && c.after.is_empty() { hint } else { " " }, c.line, ui.FieldSpec { style: bare, h: .Fixed { pt: CARD_ROW } }) { move change => Msg.Edit { which: which, change: move change } }
         if listed {
             v.on_key(.Enter, ui.Mods {}, Msg.TakeOffer { which: which, at: s.offer_at })
@@ -73,13 +96,10 @@ fn draw_box(s: State, mut v: ui.View<Msg>, c: Composer, which: Which, hint: str)
         for ch in quote_keys { v.on_key(.Char { ch: ch }, ui.Mods { cmd: true, shift: true }, Msg.Format { which: which, how: .Quote }) }
         if sends { v.on_key(.Char { ch: 'g' }, ui.Mods { cmd: true }, Msg.Format { which: which, how: .Suggest }) }
         see_keys(mut v, which)
-        if !c.before.is_empty() {
-            if !listed { v.on_key(.Up, ui.Mods {}, Msg.Key { which: which, key: .Up }) }
-            if c.line.selection.caret == 0 && c.line.selection.anchor == 0 { v.on_key(.Backspace, ui.Mods {}, Msg.Key { which: which, key: .Join }) }
-        }
-        if !c.after.is_empty() && !listed { v.on_key(.Down, ui.Mods {}, Msg.Key { which: which, key: .Down }) }
-        for k in 0..end - c.before.len() - 1 { typed_line(mut v, t, "a$k", c.after[c.after.len() - 1 - k].t, fenced[c.before.len() + 1 + k]) }
+        line_keys(mut v, c, which, listed)
+        for k in 0..end - c.before.len() - 1 { typed_line(mut v, t, "a$k", c.after[c.after.len() - 1 - k].t, fenced[c.before.len() + 1 + k], which, c.before.len() + 1 + k) }
     }
+    line_click(mut v, which, box_lines(c) - 1)
 }
 
 // The box stops growing at BOX_MOST, then shows only the lines around the one being typed.

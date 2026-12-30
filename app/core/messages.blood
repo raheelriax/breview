@@ -84,6 +84,7 @@ pub enum Msg {
     Pick { row: u64, extend: bool }
     Edit { which: Which, change: ui.FieldChange }
     Key { which: Which, key: BoxKey }
+    GoLine { which: Which, line: u64, x: f32 }
     TabTo { to: Tab }
     Zoom { to: u64 }
     Format { which: Which, how: Format }

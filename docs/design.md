@@ -133,6 +133,7 @@ its thread, and a follow-up carries the whole thread.
 - A conversation is one row of the diff list. `thread_height` must match what `draw_thread` draws, because the list places rows by
   the heights it is given.
 - Blood has no multi-line editor for this kind of window, so the comment box is plain lines around one live text field.
+- A new line in the box resizes only its own row. The page scrolls only when the line being typed would leave the screen.
 
 ## Settings
 
