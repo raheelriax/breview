@@ -90,18 +90,15 @@ fn draw_chat_foot(s: State, mut v: ui.View<Msg>) {
         v.row("ask", ui.Box { h: .Fixed { pt: chat_box_height(s) }, gap: SPACE_8, align: .End }) { mut v =>
             v.col("area", ui.Box { w: .Fill, h: .Fill, justify: .Center, style: v.style(fill(t.surface).with_border(EDGE, rgb(if empty { t.border } else { t.accent })).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
                 let (first, end) = box_window(c, CHAT_LINES)
-                for k in first..std.num.min(c.before.len(), end) { v.text_box("b$k", c.before[k].t, .Fill, .Fixed { pt: LINE_BODY }, line) }
+                for k in first..std.num.min(c.before.len(), end) { other_line(mut v, "b$k", c.before[k].t, line, .Chat, k) }
                 v.text_field("field", if c.before.is_empty() && c.after.is_empty() { "Ask about this pull request" } else { " " }, c.line, ui.FieldSpec { style: field, h: .Fixed { pt: LINE_BODY } }) { move change => Msg.Edit { which: .Chat, change: move change } }
                 v.on_key(.Enter, ui.Mods {}, Msg.SendChat)
                 v.on_key(.Enter, ui.Mods { shift: true }, Msg.Key { which: .Chat, key: .Break })
                 v.on_key(.Escape, ui.Mods {}, Msg.LeaveChat)
-                if !c.before.is_empty() {
-                    v.on_key(.Up, ui.Mods {}, Msg.Key { which: .Chat, key: .Up })
-                    if c.line.selection.caret == 0 && c.line.selection.anchor == 0 { v.on_key(.Backspace, ui.Mods {}, Msg.Key { which: .Chat, key: .Join }) }
-                }
-                if !c.after.is_empty() { v.on_key(.Down, ui.Mods {}, Msg.Key { which: .Chat, key: .Down }) }
-                for k in 0..end - c.before.len() - 1 { v.text_box("a$k", c.after[c.after.len() - 1 - k].t, .Fill, .Fixed { pt: LINE_BODY }, line) }
+                line_keys(mut v, c, .Chat, false)
+                for k in 0..end - c.before.len() - 1 { other_line(mut v, "a$k", c.after[c.after.len() - 1 - k].t, line, .Chat, c.before.len() + 1 + k) }
             }
+            line_click(mut v, .Chat, box_lines(c) - 1)
             if s.chat_busy { idle_button(mut v, t, "send", "Ask", .Hug) } else { labelled(mut v, "send", s.mark, "Ask", false, t.agent, agent_look(t), Msg.SendChat) }
         }
         v.row("private", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>

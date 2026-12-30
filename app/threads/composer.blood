@@ -3,7 +3,7 @@ namespace breview
 // A multi-line text box: the line being typed is a TextField, the others are plain text around it.
 pub struct Composer { before: Vec<Typed> = [], line: ui.TextField = ui.TextField {}, soft: bool = false, after: Vec<Typed> = [], room: f32 = BOX_TEXT, cell: f32 = 0.0 }
 
-@derive(Copy) pub enum BoxKey { Break, Join, Up, Down }
+@derive(Copy) pub enum BoxKey { Break, Join, Up, Down, Left, Right }
 
 fn value_of(c: Composer) -> str {
     let out = ""
@@ -64,7 +64,7 @@ fn split_line(mut c: Composer) {
 
 fn box_key(mut c: Composer, k: BoxKey) {
     match k {
-        BoxKey.Break => break_line(mut c),
+        BoxKey.Break => { break_line(mut c); rewrap(mut c) },
         BoxKey.Join => {
             if c.before.is_empty() { return }
             let up = c.before.pop() ?? Typed { t: "", soft: false }
@@ -72,7 +72,10 @@ fn box_key(mut c: Composer, k: BoxKey) {
             let joined = "${up.t}${c.line.value}"
             c.line.set(joined)
             put_caret(mut c.line, at)
+            rewrap(mut c)
         },
+        BoxKey.Left => { box_key(mut c, .Up); let end = c.line.value.len(); put_caret(mut c.line, end) },
+        BoxKey.Right => { box_key(mut c, .Down); put_caret(mut c.line, 0) },
         BoxKey.Up => {
             if c.before.is_empty() { return }
             let up = c.before.pop() ?? Typed { t: "", soft: false }
@@ -100,14 +103,17 @@ fn box_change(mut c: Composer, move change: ui.FieldChange) {
     let pasted = change.operation is .Paste && change.text.contains("\n")
     if pasted {
         let parts = change.text.lines()
-        let after = c.after.clone()
+        let after = std.mem.take(mut c.after)
         let soft = c.soft
+        c.soft = false
         for i in 0..parts.len() {
             let _ = c.line.paste(parts[i])
+            rewrap(mut c)
             if i + 1 < parts.len() { split_line(mut c) }
         }
-        c.after = after
+        c.after = move after
         c.soft = soft
+        rewrap(mut c)
         return
     }
     let (a, b) = picked_text(c)
@@ -119,12 +125,49 @@ fn box_change(mut c: Composer, move change: ui.FieldChange) {
         return
     }
     let _ = c.line.apply_change(change)
-    let end = c.line.value.len()
-    if (if c.cell > 0.0 { cell_count(c.line.value).to_f32() * c.cell } else { text_width(c.line.value) }) <= c.room || c.line.selection.caret != end { return }
-    let parts = wrap_plain(c.line.value, c.room, c.cell)
-    if parts.len() < 2 { return }
-    for i in 0..parts.len() - 1 { c.before.push(Typed { t: parts[i].clone(), soft: true }) }
-    c.line.set(parts[parts.len() - 1])
-    let last = c.line.value.len()
-    put_caret(mut c.line, last)
+    rewrap(mut c)
+}
+
+// Wraps the paragraph being typed again, with the caret at the same letter.
+fn rewrap(mut c: Composer) {
+    let (from, caret) = picked_text(c)
+    if from != caret { return }
+    let first = c.before.len()
+    while first > 0 && c.before[first - 1].soft { first -= 1 }
+    let text = ""
+    for k in first..c.before.len() { text.push(c.before[k].t); text.push(" ") }
+    caret += text.len()
+    text.push(c.line.value)
+    while c.soft {
+        let next = c.after.pop() ?? Typed { t: "", soft: false }
+        text.push(" ")
+        text.push(next.t)
+        c.soft = next.soft
+    }
+    let parts = wrap_plain(text, c.room, c.cell)
+    let (k, start) = (0u64, 0u64)
+    while k + 1 < parts.len() && caret > start + parts[k].len() { start += parts[k].len() + 1; k += 1 }
+    while c.before.len() > first { let _ = c.before.pop() ?? Typed { t: "", soft: false } }
+    for i in 0..k { c.before.push(Typed { t: parts[i].clone(), soft: true }) }
+    let i = parts.len() - 1
+    while i > k { c.after.push(Typed { t: parts[i].clone(), soft: i + 1 < parts.len() }); i -= 1 }
+    c.soft = k + 1 < parts.len()
+    if c.line.value != parts[k] { c.line.set(parts[k]); put_caret(mut c.line, caret - start) }
+}
+
+// Moves to another line of the box, at the letter nearest to x.
+fn go_line(mut c: Composer, line: u64, x: f32) {
+    while c.before.len() > line { box_key(mut c, .Up) }
+    while c.before.len() < line && !c.after.is_empty() { box_key(mut c, .Down) }
+    let (at, w) = (0u64, 0.0f32)
+    while at < c.line.value.len() {
+        let next = at + 1
+        while next < c.line.value.len() && cells(c.line.value.byte(next)) == 0 { next += 1 }
+        let wide: f32 = 0.0
+        for b in at..next { wide += advance(c.line.value.byte(b), c.cell) }
+        if w + wide / 2.0 > x { break }
+        w += wide
+        at = next
+    }
+    put_caret(mut c.line, at)
 }

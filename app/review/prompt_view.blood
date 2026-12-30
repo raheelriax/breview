@@ -40,18 +40,15 @@ fn draw_prompt(s: State, mut v: ui.View<Msg>, back: u32, can: bool, least: u64) 
             for k in 0..std.num.min(lines.len(), PROMPT_MOST) { prompt_line(mut v, t, "l$k", lines[k], k == 0, !can) }
             return
         }
-        for k in from..std.num.min(c.before.len(), end) { v.text_box("b$k", c.before[k].t, .Fill, .Fixed { pt: LINE_BODY }, ink) }
+        for k in from..std.num.min(c.before.len(), end) { other_line(mut v, "b$k", c.before[k].t, ink, .Prompt, k) }
         v.text_field("field", if empty { hint } else { " " }, c.line, ui.FieldSpec { style: bare, h: .Fixed { pt: LINE_BODY } }) { move change => Msg.Edit { which: .Prompt, change: move change } }
         v.on_key(.Enter, ui.Mods {}, Msg.Key { which: .Prompt, key: .Break })
         v.on_key(.Enter, ui.Mods { cmd: true }, if s.settings { Msg.SavePrompt } else { Msg.StartReview })
         if !s.settings { v.on_key(.Escape, ui.Mods {}, Msg.CloseStart) }
-        if !c.before.is_empty() {
-            v.on_key(.Up, ui.Mods {}, Msg.Key { which: .Prompt, key: .Up })
-            if c.line.selection.caret == 0 && c.line.selection.anchor == 0 { v.on_key(.Backspace, ui.Mods {}, Msg.Key { which: .Prompt, key: .Join }) }
-        }
-        if !c.after.is_empty() { v.on_key(.Down, ui.Mods {}, Msg.Key { which: .Prompt, key: .Down }) }
-        for k in 0..end - c.before.len() - 1 { v.text_box("a$k", c.after[c.after.len() - 1 - k].t, .Fill, .Fixed { pt: LINE_BODY }, ink) }
+        line_keys(mut v, c, .Prompt, false)
+        for k in 0..end - c.before.len() - 1 { other_line(mut v, "a$k", c.after[c.after.len() - 1 - k].t, ink, .Prompt, c.before.len() + 1 + k) }
     }
+    line_click(mut v, .Prompt, box_lines(c) - 1)
 }
 
 fn told(mut v: ui.View<Msg>, key: str, name: str, text: str, hex: u32) {

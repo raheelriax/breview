@@ -206,16 +206,21 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             let from = line
             for i in pinned(s, line) { from = std.num.min(from, s.spots[i].from) }
             show(mut s, from, line)
+            see_typing(mut s)
             focus_box(s, mut cmds)
         },
         Msg.Edit { which, change } => {
             s.offer_at = 0
             s.offer_off = false
-            match which { Which.Comment => edit_box(mut s.box, change), Which.Summary => { edit_box(mut s.summary, change); s.confirm = false }, Which.Prompt => { edit_box(mut s.prompt_box, change); s.prompt_dirty = true }, Which.Chat => { edit_box(mut s.chat_box, change); lay_agent(mut s) } }
+            match which { Which.Comment => edit_box(mut s.box, change), Which.Summary => { edit_box(mut s.summary, change); s.confirm = false }, Which.Prompt => { edit_box(mut s.prompt_box, change); s.prompt_dirty = true }, Which.Chat => { let lines = box_lines(s.chat_box); edit_box(mut s.chat_box, change); if box_lines(s.chat_box) != lines { lay_agent(mut s) } } }
             if which == Which.Comment { settle(mut s); room_for_offers(mut s) }
         },
         Msg.Key { which, key } => {
             match which { Which.Comment => { box_key(mut s.box, key); settle(mut s) }, Which.Summary => box_key(mut s.summary, key), Which.Prompt => { prompt_key(mut s.prompt_box, key); s.prompt_dirty = true }, Which.Chat => { box_key(mut s.chat_box, key); lay_agent(mut s) } }
+        },
+        Msg.GoLine { which, line, x } => {
+            match which { Which.Comment => go_line(mut s.box, line, x), Which.Summary => go_line(mut s.summary, line, x), Which.Prompt => go_line(mut s.prompt_box, line, x), Which.Chat => go_line(mut s.chat_box, line, x) }
+            match which { Which.Comment => focus_box(s, mut cmds), Which.Summary => cmds.focus(summary_id()), Which.Prompt => cmds.focus(prompt_id(s)), Which.Chat => cmds.focus(chat_id(s)) }
         },
         Msg.TabTo { to } => { s.tab = to; s.preview = .None; settle(mut s); focus_box(s, mut cmds) },
         Msg.Format { which, how } => {
