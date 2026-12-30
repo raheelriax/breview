@@ -141,16 +141,24 @@ class Store:
         with self.db() as db:
             return dict(db.execute("SELECT path, digest FROM reviewed WHERE repo=? AND number=?", (repo, number)))
 
-    def add_draft(self, repo: str, number: int, draft: dict) -> bool:
-        """Skips a comment that was already drafted, removed or posted, so a new review does not bring it back."""
+    def add_draft(self, repo: str, number: int, draft: dict, own: bool = False) -> bool:
+        """Skips a comment that was already drafted, removed or posted, so a new review does not bring it back. The reviewer's own choice only skips a pending one."""
         place = tuple(draft[k] for k in ("path", "side", "code", "body"))
         with self.db() as db:
-            known = db.execute("SELECT 1 FROM drafts WHERE repo=? AND number=? AND path=? AND side=? AND code=? AND body=?", (repo, number, *place)).fetchone()
+            known = db.execute("SELECT 1 FROM drafts WHERE repo=? AND number=? AND path=? AND side=? AND code=? AND body=? AND (state='open' OR NOT ?)", (repo, number, *place, own)).fetchone()
             if known and draft["origin"]:
                 return False
-            db.execute("INSERT INTO drafts VALUES(NULL,?,?,?,?,?,?,?,?,?,'open',?)",
+            row = db.execute("INSERT INTO drafts VALUES(NULL,?,?,?,?,?,?,?,?,?,'open',?)",
                        (repo, number, *(draft[k] for k in ("path", "side", "first", "last", "code", "body", "origin")), time.time()))
+            if own:
+                db.execute("INSERT OR REPLACE INTO edited VALUES(?,?)", (row.lastrowid, time.time()))
         return True
+
+    def all_drafts(self, repo: str, number: int) -> list[dict]:
+        """The pending, posted and removed comments, to tell which notes they came from."""
+        names = ("path", "side", "first", "last", "code", "body", "origin", "state", "created")
+        with self.db() as db:
+            return [dict(zip(names, row)) for row in db.execute(f"SELECT {', '.join(names)} FROM drafts WHERE repo=? AND number=? ORDER BY id", (repo, number))]
 
     def draft_from_chat(self, repo: str, number: int, draft: dict):
         """Asked for by the reviewer, so it is added even when the same one was posted or removed before."""
@@ -172,7 +180,7 @@ class Store:
 
     def edit_draft(self, repo: str, number: int, id: int, body: str):
         with self.db() as db:
-            db.execute("UPDATE drafts SET body=?, origin=CASE WHEN origin LIKE 'chat%' THEN origin ELSE '' END WHERE id=? AND repo=? AND number=? AND state='open'", (body, id, repo, number))
+            db.execute("UPDATE drafts SET body=? WHERE id=? AND repo=? AND number=? AND state='open'", (body, id, repo, number))
             db.execute("INSERT OR REPLACE INTO edited VALUES(?,?)", (id, time.time()))
 
     def close_drafts(self, repo: str, number: int, ids: list[int], state: str):
@@ -182,8 +190,8 @@ class Store:
     def drafts(self, repo: str, number: int) -> list[dict]:
         names = ("id", "path", "side", "first", "last", "code", "body", "origin", "created")
         with self.db() as db:
-            rows = db.execute(f"SELECT {', '.join(names)} FROM drafts WHERE repo=? AND number=? AND state='open' ORDER BY created", (repo, number))
-            return [dict(zip(names, row)) for row in rows]
+            rows = db.execute(f"SELECT {', '.join(names)}, id IN (SELECT draft FROM edited) FROM drafts WHERE repo=? AND number=? AND state='open' ORDER BY created", (repo, number))
+            return [dict(zip((*names, "own"), row)) for row in rows]
 
     def waiting_drafts(self) -> list[tuple]:
         """Pull requests with pending comments: which one, how many, and the last edit, newest first."""
@@ -270,6 +278,15 @@ class Store:
             if a["kind"] == "about" and rank(a) <= rank(about.get(a["path"], a)):
                 about[a["path"]] = a
         return [a for a in out if a["kind"] != "about" or about[a["path"]] is a]
+
+
+def taken(note: dict, drafts: list[dict]) -> str:
+    """What became of a note as a comment: posted, open, removed, or nothing yet. Note numbers are reused, so an older comment is another note's."""
+    if note["source"]:
+        return ""
+    states = {d["state"] for d in drafts if d["path"] == note["path"] and d["side"] == note["side"] and (
+        d["origin"] == note["id"] and d["created"] >= note["created"] or d["code"] == note["code"] and d["body"].endswith(note["answer"]))}
+    return next((state for state in ("open", "posted", "removed") if state in states), "")
 
 
 def mark(db, source: str, row: int, keep: bool):

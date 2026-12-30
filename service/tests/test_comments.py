@@ -40,6 +40,7 @@ class Pretend:
     stored_patch = staticmethod(lambda clone, number: (RAW, PATCH))
     one_pr = staticmethod(lambda repo, number: {"head": "h1", "author": "bo"})
     viewer = staticmethod(lambda: "ana")
+    own_comments = staticmethod(lambda repo, number: [])
     submit = staticmethod(lambda repo, number, review: sent.append(review))
 
 

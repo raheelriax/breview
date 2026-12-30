@@ -1,9 +1,10 @@
 namespace breview
 
-// A finding already copied into the draft shows once, as the draft.
+// A finding already copied into the draft or posted shows once, as the draft or the comment on GitHub.
 fn drafted(s: State, i: u64) -> bool {
     let a = s.answers[i]
     if a.kind == "draft" { return false }
+    if a.taken == "open" || a.taken == "posted" { return true }
     for d in s.answers {
         if d.kind == "draft" && d.path == a.path && d.side == a.side && d.first == a.first && d.answer.ends_with(a.answer) { return true }
     }
@@ -28,7 +29,7 @@ fn change(mut s: State, action: str, id: str, a: Answer, body: str) {
     s.confirm = false
     s.changes.push(Post { path: "/draft", body: std.json.encode(DraftRequest {
         repo: s.repo.clone(), number: s.number, action: action.clone(), id: id.clone(), path: a.path.clone(), side: a.side.clone(), first: a.first, last: a.last,
-        code: a.code.clone(), body: body.clone(), origin: "", verdict: s.verdict.clone(), head: s.head.clone(),
+        code: a.code.clone(), body: body.clone(), origin: a.id.clone(), verdict: s.verdict.clone(), head: s.head.clone(),
     }) })
 }
 
