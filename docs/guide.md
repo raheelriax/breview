@@ -47,6 +47,10 @@ The button at the right end of the header, or the review status beside the file 
 - **Chat** answers questions about the whole pull request: what it is about, where to start, what could break. It needs no
   review and starts none. The agent gets the description, commits, comments and changed files, and only reads. File names in an
   answer lead to the diff. A chat stays on this Mac and is never posted or shared.
+- **Other pull requests** of the same repository are known to the agent, open ones and those merged last. Ask "Is this a duplicate?" or
+  "Does another pull request undo this?". Agent reviews look for that too.
+- **Pull requests in your other repositories** can be part of a question: write `owner/name#45`, `name#45` or paste the link. Claude and
+  Ollama can also open one themselves when the question needs it. The repository must be in BReview. Agent reviews never read them.
 - **Notes** lists every note of the review as it arrives. Click one to go to its line, add it to your review, or ask about it.
 - **Activity** shows what the agent read and searched, and when.
 

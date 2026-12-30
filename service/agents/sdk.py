@@ -20,6 +20,7 @@ SYSTEM = (
 
 def describe(tool: str, args: dict, root: Path) -> str:
     target = str(args.get("file_path") or args.get("pattern") or args.get("query") or "").replace(f"{root}/", "")
+    target = target.rsplit("/", 1)[-1] if target.startswith("/") else target
     return f"{tool.rsplit('__', 1)[-1].replace('codegraph_explore', 'Explore')} {target}"[:120]
 
 
@@ -91,12 +92,12 @@ async def run_agent(root: Path, indexed: bool, prompt: str, emit, system: str, t
     return "".join(parts).strip(), files, searched
 
 
-async def ask(root: Path, indexed: bool, prompt: str, emit, brain: tuple = CLAUDE, system: str = SYSTEM, turns: int = 16) -> tuple[str, set, bool]:
+async def ask(root: Path, indexed: bool, prompt: str, emit, brain: tuple = CLAUDE, system: str = SYSTEM, turns: int = 16, folders: tuple = (), extra=None, extra_tools: tuple = ()) -> tuple[str, set, bool]:
     if brain[0] in cli.NAMES:
-        answer = await cli.run(brain, root, prompt, emit, system)
+        answer = await cli.run(brain, root, prompt, emit, system, folders)
         emit({"type": "text", "text": answer})
         return answer, set(), True
-    answer, files, searched = await run_agent(root, indexed, prompt, emit, system, turns, brain=brain)
+    answer, files, searched = await run_agent(root, indexed, prompt, emit, system, turns, extra, extra_tools, folders, brain)
     if not answer:
         raise RuntimeError("The agent stopped without an answer")
     return answer, files, searched

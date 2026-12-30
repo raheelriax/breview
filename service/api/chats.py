@@ -1,9 +1,10 @@
 """Private questions about a whole pull request. They are never shared or posted."""
 import asyncio, subprocess
+from concurrent.futures import ThreadPoolExecutor
 
 from agents import cli, prompts, review, sdk
 from config import settings
-from github import client
+from github import client, others
 
 
 class Chats:
@@ -18,7 +19,10 @@ class Chats:
         id = self.store.ask_chat(name, number, question, head, int(args["again"]), repo["save_notes"])
         self.emit_chat(clone, name, number, emit)
         emit({"type": "status", "text": "Reading the description and comments"})
-        about = client.overview(repo, number)
+        with ThreadPoolExecutor(2) as pool:
+            about, rest = pool.submit(client.overview, repo, number), pool.submit(others.gather, repo, clone, number, self.cache)
+            about, rest = about.result(), rest.result()
+        more, *tools = self.elsewhere(repo, question, emit)
         names, _ = client.changes(clone, number, [])
         notes = [prompts.recall(a) for a in self.notes(repo, number, tree, head, set()) if not a["source"] and a["kind"] in ("bug", "concern")]
         root, indexed = self.workspaces.prepare(clone, name, number, emit, cli.indexable(repo))
@@ -27,8 +31,8 @@ class Chats:
         def tell(event):
             emit({**event, "text": review.doing(event["text"])} if event["type"] == "status" else event)
 
-        prompt = prompts.chat_for(question, about, names, notes, said)
-        answer, _, _ = asyncio.run(sdk.until_stopped(sdk.ask(root, indexed, prompt, tell, settings.brain(repo), prompts.CHAT, 30), emit.closed))
+        prompt = prompts.chat_for(question, about, names, notes, said, prompts.others_for(*rest) + more)
+        answer, _, _ = asyncio.run(sdk.until_stopped(sdk.ask(root, indexed, prompt, tell, settings.brain(repo), prompts.CHAT, 30, rest[1], *tools), emit.closed))
         self.store.answer_chat(id, answer)
         self.emit_chat(clone, name, number, emit)
 

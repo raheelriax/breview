@@ -95,8 +95,10 @@ def numbered(file: dict) -> str:
     return "\n".join(lines)
 
 
-def prompt_for(title: str, names: str, files: list[dict], known: list[dict]) -> str:
+def prompt_for(title: str, names: str, files: list[dict], known: list[dict], others: tuple = ((), ())) -> str:
     parts = [f"Pull request data: {title}", f"All files it changes:\n<files>\n{prompts.clip(names, 8000)}\n</files>"]
+    if others[0]:
+        parts += [*prompts.others_for(*others), "Add a concern when another pull request does the same as these files, undoes it or conflicts with it."]
     parts += prompts.remembered([f"{item['path']}: {prompts.recall(item)[:600]}" for item in known[-20:]])
     parts.append("Your files. Each line shows its old number, new number and sign:")
     parts += [f"<file path={f['path']!r}>\n{numbered(f)}\n</file>" for f in files]
@@ -173,8 +175,9 @@ def doing(text: str) -> str:
     return {"read": f"Reading {what.rsplit('/', 1)[-1]}", "search": f"Searching for {what}"}.get(kind, what)
 
 
-async def review(root: Path, indexed: bool, title: str, names: str, files: list[dict], known: list[dict], seen: dict, start, save, finish, emit, system: str = SYSTEM, folders: tuple = (), brain: tuple = sdk.CLAUDE) -> set:
+async def review(root: Path, indexed: bool, title: str, names: str, files: list[dict], known: list[dict], seen: dict, start, save, finish, emit, system: str = SYSTEM, folders: tuple = (), brain: tuple = sdk.CLAUDE, others: tuple = ((), ())) -> set:
     gate, started, failures, finished = asyncio.Semaphore(AT_ONCE), set(), [], set()
+    folders = (*folders, *others[1])
     left, todo, noted, began = {}, [], [], time.monotonic()
     for file in files:
         parts = parts_of(file)
@@ -219,7 +222,7 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
 
             earlier = [k for k in known if k["path"] in mine]
             try:
-                prompt = prompt_for(title, names, batch, earlier)
+                prompt = prompt_for(title, names, batch, earlier, others)
                 if brain[0] in cli.NAMES:
                     reply = await cli.run(brain, root, prompt, status, f"{system}\n\n{cli.FORM}", folders)
                     for note in cli.notes_in(reply, lambda item: described(mine, item) if item["kind"] == "about" else checked(mine, item)):

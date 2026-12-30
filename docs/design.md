@@ -88,6 +88,14 @@ PR code is untrusted. Agents get read and search tools only, and project setting
 PR are not loaded. Git LFS is off in worktrees, because a PR can name the server it downloads from.
 Hidden and direction-changing characters are shown as their code.
 
+The agent also gets the repository's other pull requests: up to 100 open ones and the 30 merged last. To save tokens, the prompt lists
+only the few that change the same files. The rest are in an index file, with a file for each description and diff, which the agent
+searches only when the question needs it. An agent review hears about them only when some change the same files. They are loaded again after five minutes, and only what changed is written.
+
+Pull requests of other repositories are for chats and questions only, never for an agent review, because a review can be posted.
+One is read when the reviewer names it, or when Claude or Ollama asks for it. The agent may pick only from repositories in the app
+that use the same agent and model, so code never goes to a model that was not chosen for it.
+
 Saved data is readable only by the user. Python packages are pinned with hashes: to update them, change
 `service/requirements.in` and run the command at the top of `service/requirements.txt`.
 

@@ -5,7 +5,7 @@ here=$(cd "$(dirname "$(realpath "$0")")" && pwd)
 cache="$HOME/.cache/breview"
 paths=("$HOME/Applications/BReview.app" "$HOME/Library/Application Support/breview" "$HOME/Library/Logs/breview.log")
 case "$*" in
-  "") paths+=("$cache/repos" "$cache/index" "$cache/worktrees") ;;
+  "") paths+=("$cache/repos" "$cache/index" "$cache/worktrees" "$cache/others") ;;
   --all) paths+=("$HOME/.config/breview" "$cache") ;;
   *) echo "Usage: breview uninstall [--all]" >&2; exit 1 ;;
 esac
