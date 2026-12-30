@@ -1,9 +1,10 @@
 """Reviews by the agent."""
 import asyncio, hashlib, json, subprocess, threading, time
+from concurrent.futures import ThreadPoolExecutor
 
 from agents import cli, review, sdk
 from config import commands, settings
-from github import client, diff
+from github import client, diff, others
 from notes import share
 
 
@@ -58,7 +59,10 @@ class Reviews:
             self.emit_answers(clone, name, number, emit)
             emit({"type": "status", "text": review.outcome(0, 0, len(skipped)) + drafted})
             return
-        root, indexed = self.workspaces.prepare(clone, name, number, emit, cli.indexable(repo))
+        with ThreadPoolExecutor(1) as pool:
+            rest = pool.submit(others.gather, repo, clone, number, self.cache)
+            root, indexed = self.workspaces.prepare(clone, name, number, emit, cli.indexable(repo))
+            rest = rest.result()
         emit({"type": "started", "text": f"Reviewing {len(todo)} files"})
         emit({"type": "step", "kind": "start", "text": commands.check(prompt, repo.get("path"))[0], "words": "", "seconds": 0})
         known = [a for a in self.notes(repo, number, tree, head, {f["path"] for f in todo}) if not (a["source"] and a["outdated"])]
@@ -76,7 +80,7 @@ class Reviews:
         work = review.review(root, indexed, title, names, todo, known, seen,
                              lambda paths: self.store.start_review(name, number, paths), save,
                              lambda key, digest: self.store.finish_review(name, number, {key: digest}, repo["save_notes"]), emit,
-                             *review.guides(repo["skills"], browse=not settings.unattended(repo), asked=asked), settings.brain(repo))
+                             *review.guides(repo["skills"], browse=not settings.unattended(repo), asked=asked), settings.brain(repo), rest)
         try:
             done = asyncio.run(sdk.until_stopped(work, emit.closed))
             drafted = self.after_review(repo, number, tree, head, len(done) == len(todo), began)

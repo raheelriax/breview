@@ -122,10 +122,13 @@ def bare_clone(repo: dict, cache: Path) -> Path:
     return path
 
 
+def fetch(clone: Path, *refs: str):
+    run("git", "-C", clone, "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential", "fetch", "-q", "--no-tags", "origin", *refs, timeout=300)
+
+
 def patch(clone: Path, pr: dict) -> tuple[str, str]:
     head, base = f"refs/review/{pr['number']}/head", f"refs/review/{pr['number']}/base"
-    run("git", "-C", clone, "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential", "fetch", "-q", "--no-tags",
-        "origin", f"+refs/pull/{pr['number']}/head:{head}", f"+refs/heads/{pr['base']}:{base}", timeout=300)
+    fetch(clone, f"+refs/pull/{pr['number']}/head:{head}", f"+refs/heads/{pr['base']}:{base}")
     return stored_patch(clone, pr["number"])
 
 

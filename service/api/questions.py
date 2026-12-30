@@ -1,9 +1,10 @@
 """Questions about a line, a range or a file."""
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 
 from agents import cli, prompts, sdk
 from config import settings
-from github import client
+from github import client, others
 from notes.store import same_place, same_question
 
 
@@ -23,12 +24,16 @@ class Questions:
         if saved and not saved["outdated"] and not args["fresh"] and repo["reuse_answers"]:
             emit({"type": "text", "text": saved["answer"]})
         else:
-            root, indexed = self.workspaces.prepare(clone, repo["name"], number, emit, cli.indexable(repo))
+            with ThreadPoolExecutor(1) as pool:
+                rest = pool.submit(others.gather, repo, clone, number, self.cache)
+                root, indexed = self.workspaces.prepare(clone, repo["name"], number, emit, cli.indexable(repo))
+                rest = rest.result()
             emit({"type": "status", "text": "Thinking" if indexed else "Thinking, without the code index"})
             earlier = [a for a in thread if same_question(a["question"]) != question]
+            more, *tools = self.elsewhere(repo, question, emit)
             names, patch = client.changes(clone, number, [args["path"]])
-            prompt = prompts.prompt_for(args, earlier, saved["answer"] if saved and saved["outdated"] else None, names, patch)
-            answer, files, searched = asyncio.run(sdk.until_stopped(sdk.ask(root, indexed, prompt, emit, settings.brain(repo)), emit.closed))
+            prompt = prompts.prompt_for(args, earlier, saved["answer"] if saved and saved["outdated"] else None, names, patch, prompts.others_for(*rest) + more)
+            answer, files, searched = asyncio.run(sdk.until_stopped(sdk.ask(root, indexed, prompt, emit, settings.brain(repo), sdk.SYSTEM, 16, rest[1], *tools), emit.closed))
             basis = {name: tree.get(name, "missing") for name in {args["path"], *files}}
             self.store.save_answer(args, label, answer, basis, head if searched else None, repo["save_notes"])
         self.emit_answers(clone, repo["name"], number, emit)
