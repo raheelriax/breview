@@ -1,6 +1,6 @@
 namespace breview
 
-pub enum Leaf { Folder { name: str, depth: u64 }, Item { file: u64, depth: u64 } }
+pub enum Leaf { Folder { name: str, path: str, depth: u64 }, Item { file: u64, depth: u64 } }
 
 // The changed files as folders, with chains of single folders joined like GitHub does.
 fn build_tree(files: Vec<File>, from: u64, to: u64, skip: u64, depth: u64, mut out: Vec<Leaf>) {
@@ -20,7 +20,9 @@ fn build_tree(files: Vec<File>, from: u64, to: u64, skip: u64, depth: u64, mut o
             name.push(parts[deep])
             deep += 1
         }
-        out.push(Leaf.Folder { name: move name, depth: depth })
+        let path = parts[0].clone()
+        for k in 1..deep { path.push("/"); path.push(parts[k]) }
+        out.push(Leaf.Folder { name: move name, path: move path, depth: depth })
         build_tree(files, i, end, deep, depth + 1, mut out)
         i = end
     }
@@ -33,6 +35,49 @@ fn shares(a: str, b: str, level: u64) -> bool {
     x.len() > level + 1 && y.len() > level + 1 && x[level] == y[level]
 }
 
+fn depth_of(l: Leaf) -> u64 { match l { Leaf.Folder { depth, .. } => depth, Leaf.Item { depth, .. } => depth } }
+
+// For each row, whether the line of each parent goes on below it.
+fn rails(tree: Vec<Leaf>) -> Vec<Vec<bool>> {
+    let out: Vec<Vec<bool>> = []
+    let below: Vec<bool> = []
+    for n in 0..tree.len() {
+        let depth = depth_of(tree[tree.len() - 1 - n])
+        let row: Vec<bool> = []
+        for k in 1..depth + 1 { row.push(k < below.len() && below[k]) }
+        out.push(move row)
+        let next: Vec<bool> = []
+        for k in 0..depth { next.push(k < below.len() && below[k]) }
+        next.push(true)
+        below = move next
+    }
+    out.reverse()
+    out
+}
+
+fn searching_files(s: State) -> bool { !s.file_search.value.trim().is_empty() }
+
+fn folder_shut(s: State, path: str) -> bool { s.shut_folders.contains(path) && !searching_files(s) }
+
+fn fold_folder(mut s: State, path: str) {
+    if searching_files(s) { return }
+    if s.shut_folders.contains(path) { s.shut_folders = without(s.shut_folders, path) } else { s.shut_folders.push(path.clone()) }
+    regrow_tree(mut s)
+}
+
+fn fold_folders(mut s: State) {
+    let paths: Vec<str> = []
+    if s.shut_folders.is_empty() { for l in s.tree { if l is .Folder { path, .. } { paths.push(path.clone()) } } }
+    s.shut_folders = move paths
+    regrow_tree(mut s)
+}
+
+fn regrow_tree(mut s: State) {
+    let at = s.files_list.offset()
+    grow_tree(mut s)
+    let _ = s.files_list.scroll_to(at)
+}
+
 fn grow_tree(mut s: State) {
     let kept = found_files(s)
     let files: Vec<File> = []
@@ -40,7 +85,19 @@ fn grow_tree(mut s: State) {
     let grown: Vec<Leaf> = []
     build_tree(files, 0, files.len(), 0, 0, mut grown)
     let tree: Vec<Leaf> = []
-    for l in grown { tree.push(match l { Leaf.Item { file, depth } => Leaf.Item { file: kept[file], depth: depth }, Leaf.Folder { name, depth } => Leaf.Folder { name: name.clone(), depth: depth } }) }
+    let shut_at: Option<u64> = .None
+    for l in grown {
+        if shut_at is .Some(d) { if depth_of(l) > d { continue } }
+        shut_at = .None
+        match l {
+            Leaf.Item { file, depth } => tree.push(Leaf.Item { file: kept[file], depth: depth }),
+            Leaf.Folder { name, path, depth } => {
+                if folder_shut(s, path) { shut_at = .Some(depth) }
+                tree.push(Leaf.Folder { name: name.clone(), path: path.clone(), depth: depth })
+            },
+        }
+    }
+    s.rails = rails(tree)
     s.tree = move tree
     s.files_list = empty_list(FILE_ROW)
     for _l in s.tree { let _ = s.files_list.push(FILE_ROW, false) }

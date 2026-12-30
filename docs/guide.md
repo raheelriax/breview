@@ -15,6 +15,9 @@ open one. Arrow keys choose, Enter opens, Esc clears. While files are searched, 
 viewed count, agent reviews and Submit review still cover every file. The two buttons above the list choose which repositories
 to show and how to group and sort. Pull requests with a tab are listed first.
 
+Click a folder in the file tree to fold it. The button beside the file count folds or unfolds all of them. Each tab remembers
+its folds, and a search looks inside folded folders too.
+
 ## Notes in the diff
 
 "Start agent review" describes each changed file and pins notes to lines. After a push it only reviews files that changed.
