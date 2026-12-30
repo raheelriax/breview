@@ -6,6 +6,7 @@ from agents import cli, review, sdk, setup, whole
 from config import commands, settings
 from github import client, diff, lookups, material, others
 from notes import share
+from notes.store import taken
 
 
 RULES = "Report each note as soon as you find it, with file, line and type. Do not post to GitHub. Do not change files."
@@ -67,6 +68,9 @@ class Reviews:
         browse = not settings.unattended(repo)
         lead, folders = review.guides(repo["skills"], browse, asked, whole.SYSTEM)
         known = [a for a in self.notes(repo, number, tree, head, {f["path"] for f in (files if lead else todo)}) if not (a["source"] and a["outdated"])]
+        drafts = self.store.all_drafts(name, number)
+        known = [a for a in known if taken(a, drafts) != "posted"]
+        posted = [d for d in drafts if d["state"] == "posted"]
         title = self.about(repo, number)
         names, _ = client.changes(clone, number, [])
         shown, began = 0.0, time.time()
@@ -79,7 +83,7 @@ class Reviews:
                 self.emit_answers(clone, name, number, emit)
 
         if lead:
-            report = self.follow(repo, number, clone, root, indexed, prompt, files, todo, known, names, save, emit, lead, folders, rest, browse)
+            report = self.follow(repo, number, clone, root, indexed, prompt, files, todo, known, names, save, emit, lead, folders, rest, browse, posted)
             emit({"type": "progress", "done": len(todo), "total": len(todo), "notes": 0, "seconds": int(time.time() - began)})
             drafted = self.after_review(repo, number, tree, head, True, began, report) + self.share_notes(repo, clone, number)
             self.emit_answers(clone, name, number, emit)
@@ -88,7 +92,7 @@ class Reviews:
         work = review.review(root, indexed, title, names, todo, known, seen,
                              lambda paths: self.store.start_review(name, number, paths), save,
                              lambda key, digest: self.store.finish_review(name, number, {key: digest}, repo["save_notes"]), emit,
-                             brain=settings.brain(repo), others=rest)
+                             brain=settings.brain(repo), others=rest, posted=posted)
         try:
             done = asyncio.run(sdk.until_stopped(work, emit.closed))
             drafted = self.after_review(repo, number, tree, head, len(done) == len(todo), began)
@@ -97,7 +101,7 @@ class Reviews:
             self.emit_answers(clone, name, number, emit)
         emit({"type": "status", "text": review.outcome(len(done), len(todo) - len(done), len(skipped)) + drafted})
 
-    def follow(self, repo, number, clone, root, indexed, prompt, files, todo, known, names, save, emit, lead, folders, rest, browse) -> str:
+    def follow(self, repo, number, clone, root, indexed, prompt, files, todo, known, names, save, emit, lead, folders, rest, browse, posted) -> str:
         """The reviewer gave rules, so they lead: one agent follows them over the whole pull request. Its report goes to the chat."""
         name, fresh = repo["name"], {f["path"] for f in todo}
         try:
@@ -116,7 +120,7 @@ class Reviews:
         if browse and source.endswith("/SKILL.md") and Path(source).is_absolute():
             folders = (*folders, Path(source).resolve().parent)
         asked = whole.prompt_for(about, names, shown, long, kept, source, [a for a in known if a["path"] in fresh], [a for a in known if a["path"] not in fresh],
-                                 sorted(fresh) if len(fresh) < len(files) else [], rest)
+                                 sorted(fresh) if len(fresh) < len(files) else [], rest, posted)
         self.store.start_review(name, number, sorted(fresh))
         report = asyncio.run(sdk.until_stopped(whole.run(root, indexed, asked, files, save, emit, lead, (*folders, kept, *rest[1]), brain, lookups.Lookups(clone, number)), emit.closed))
         self.store.finish_review(name, number, {f["path"]: f["digest"] for f in todo}, repo["save_notes"])

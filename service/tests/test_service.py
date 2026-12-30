@@ -19,6 +19,7 @@ remote = {"head": "h1", "author": "me"}
 client.bare_clone, client.tree, client.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
 client.one_pr, client.viewer = lambda *_: remote, lambda: "me"
 client.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
+client.own_comments = lambda *_: []
 client.submit = lambda _repo, _number, body: sent.append(body) or "url"
 app.store.add_note("o/r", 1, note)
 finish = lambda mode, complete=True, since=0: (fake.update(after_review=mode), app.after_review(fake, 1, {"a.ts": "1"}, "h1", complete, since))[1]

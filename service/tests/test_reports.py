@@ -15,6 +15,7 @@ app = service.Service(Store(Path(tempfile.mkdtemp()) / "s.sqlite"), Path(tempfil
 client.bare_clone, client.tree, client.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
 client.one_pr, client.viewer = lambda *_: {"head": "h1", "author": "me"}, lambda: "me"
 client.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
+client.own_comments = lambda *_: []
 client.submit = lambda _repo, _number, body: sent.append(body)
 summary = lambda number: app.store.summary("o/r", number)[0]
 

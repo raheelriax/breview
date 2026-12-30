@@ -16,7 +16,7 @@ namespace breview
 
 @derive(std.Json) pub struct Answer {
     id: str, source: u64, path: str, side: str, first: u64, last: u64, code: str, kind: str
-    question: str, answer: str, outdated: bool, author: str, when: str
+    question: str, answer: str, outdated: bool, author: str, when: str, taken: str = ""
 }
 
 @derive(std.Json) struct AnswersEvent { r#type: str, repo: str, number: u64, answers: Vec<Answer>, summary: str, verdict: str }

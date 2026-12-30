@@ -15,7 +15,7 @@ from api.reviews import Reviews
 from api.standing import Standing
 from config import settings
 from github import client, diff
-from notes.store import Store
+from notes.store import Store, taken
 
 ASKED = re.compile(rf"({settings.REPO.pattern})#\d+")
 
@@ -42,7 +42,8 @@ class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Elsewhere, Home
 
     def emit_answers(self, clone, name, number, emit):
         head, tree = client.tree(clone, number)
-        found = self.notes(self.repos[name], number, tree, head, client.changed(clone, number))
+        drafts = self.store.all_drafts(name, number)
+        found = [{**a, "taken": taken(a, drafts)} for a in self.notes(self.repos[name], number, tree, head, client.changed(clone, number))]
         found += [{**d, "id": f"d{d['id']}", "source": 0, "kind": "draft", "question": "", "answer": d["body"], "outdated": False, "author": ""}
                   for d in self.store.drafts(name, number)]
         summary, verdict = self.store.summary(name, number)
@@ -51,4 +52,4 @@ class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Elsewhere, Home
 
 def for_app(item: dict) -> dict:
     shown = ("id", "source", "path", "side", "first", "last", "code", "kind", "question", "answer", "outdated", "author")
-    return {**{k: item[k] for k in shown}, "when": diff.ago(item["created"])}
+    return {**{k: item[k] for k in shown}, "taken": item.get("taken", ""), "when": diff.ago(item["created"])}

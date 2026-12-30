@@ -183,6 +183,8 @@ its thread, and a follow-up carries the whole thread.
   and puts it in the draft on those lines. This works with every agent, because it needs no tool.
 - Only a click on Post now posts it. The agent reads text that others wrote, which could ask it to post something.
 - Post now posts that one comment and leaves the rest of the draft and its summary alone.
+- A note keeps the state of its comment: pending or posted. It is not offered again, also after an edit, and later reviews are told what was posted.
+- Before posting, the service asks GitHub for your own comments on the pull request, and leaves out any with the same text on the same line.
 - Drafts live in the local store. The service builds one GitHub review from them, so everything is posted together or not at all.
 - A submit names the commit and the comments that were on screen. It is refused if either changed.
 - A failed submit is never retried, because GitHub may have accepted it before the reply was lost.
