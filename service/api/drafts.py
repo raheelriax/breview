@@ -3,6 +3,9 @@
 from github import client, diff, posting
 
 
+DECISIONS = {"comment": "COMMENTED", "approve": "APPROVED", "request_changes": "CHANGES_REQUESTED"}
+
+
 class Drafts:
     def draft(self, args, emit):
         repo, number, action = self.repos[args["repo"]], int(args["number"]), args["action"]
@@ -28,7 +31,9 @@ class Drafts:
         if len(drafts) != len(args["ids"]):
             raise ValueError("Your draft changed. Check it, then submit again")
         text = self.post(repo, number, args["summary"], args["verdict"], drafts, args["head"])
+        self.store.keep_review(name, number, DECISIONS[args["verdict"]], args["head"])
         self.emit_answers(client.bare_clone(repo, self.cache), name, number, emit)
+        self.emit_prs(emit)
         emit({"type": "posted", "text": text})
 
     def post(self, repo, number, summary, verdict, drafts, head) -> str:

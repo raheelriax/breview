@@ -26,10 +26,10 @@ test "a pull request with a tab moves to the first section and back" {
     let s = listed(.Repo, .None)
     press(mut s, Msg.OpenPr { pr: 1 })
     assert outline(s.nav, s.prs) == "[Open in tabs 1] 0:be(1) #2 [Not open 2] 0:fe(2) #1 #3 [Archived 1] "
-    press(mut s, Msg.OnlyRepo { repo: "fe" })
-    assert outline(s.nav, s.prs) == "[Open in tabs 0] <1 open tab is in a hidden repository.> [Not open 2] #1 #3 [Archived 1] "
-    press(mut s, Msg.ToggleRepo { repo: "fe" })
-    assert s.hidden.is_empty()
+    press(mut s, Msg.Tick { kind: "repo", value: "fe" })
+    assert outline(s.nav, s.prs) == "[Open in tabs 0] <1 open tab is hidden by filters.> [Not open 2] #1 #3 [Archived 1] "
+    press(mut s, Msg.Tick { kind: "repo", value: "fe" })
+    assert s.filters.is_empty()
     press(mut s, Msg.CloseTab { at: 0 })
     assert outline(s.nav, s.prs).starts_with(NO_TABS)
 }
@@ -40,8 +40,8 @@ test "searching matches all words in any order, opens Archived and counts hidden
     rebuild_nav(mut s)
     assert outline(s.nav, s.prs) == "[Not open 1] 0:fe(1) #1 [Archived 1] #4 "
     s.search.set("#2")
-    press(mut s, Msg.OnlyRepo { repo: "fe" })
-    assert outline(s.nav, s.prs) == "<1 more in hidden repositories.> "
+    press(mut s, Msg.Tick { kind: "repo", value: "fe" })
+    assert outline(s.nav, s.prs) == "<1 more is hidden by filters.> "
     s.search.set("nothing like this")
     rebuild_nav(mut s)
     assert s.nav.is_empty()
@@ -62,7 +62,11 @@ test "arrow keys choose a found pull request, and Enter opens it" {
 test "sorting by title and marking the words that were searched" {
     let prs = sample_prs()
     prs[2].title = "Alpha"
-    assert sorted(prs, .Title)[0] == 2 && sorted(prs, .Updated)[0] == 0
+    prs[1].size = 9
+    prs[3].updated = "2026-12-30"
+    assert sorted(prs, .Title, false)[0] == 2 && sorted(prs, .Title, true)[3] == 2
+    assert sorted(prs, .Size, true)[0] == 1 && sorted(prs, .Size, false)[3] == 1 && sorted(prs, .Size, false)[0] == 0
+    assert sorted(prs, .Updated, false)[0] == 3 && sorted(prs, .Updated, false)[1] == 0 && sorted(prs, .Updated, true)[3] == 3
     let parts = hits("Retry failed refunds", ["refund", "re"])
     assert parts.len() == 4 && parts[0].0 == "Re" && parts[2].0 == "refund" && parts[2].1 && parts[3].0 == "s"
 }

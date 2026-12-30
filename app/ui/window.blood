@@ -13,9 +13,11 @@ fn draw_side(s: State, mut v: ui.View<Msg>, over: bool) {
         }
         draw_search(s, mut v)
         draw_list_buttons(s, mut v)
+        let over = s.over
         v.col("body", ui.Box { h: .Fill }) { mut v =>
-            if !s.prs.is_empty() && s.nav.is_empty() { nothing_found(mut v, t, "Nothing matches “${s.search.value.trim()}”", "Try a title, number, author, ticket or branch.", Msg.ClearSearch) } else if s.prs.is_empty() { empty_state(mut v, t, ICON_NO_PRS, if s.list_status == "0 pull requests" { "No pull requests found" } else { s.list_status.clone() }, "") } else { draw_prs(s, mut v) }
+            if !s.prs.is_empty() && s.nav.is_empty() && s.search.value.trim().is_empty() { nothing_here(mut v, t, ICON_FILTER, "No pull requests match", hidden_all(s), "Clear filters", Msg.ClearFilters) } else if !s.prs.is_empty() && s.nav.is_empty() { nothing_found(mut v, t, "Nothing matches “${s.search.value.trim()}”", "Try a title, number, author, ticket or branch.", Msg.ClearSearch) } else if s.prs.is_empty() { empty_state(mut v, t, ICON_NO_PRS, if s.list_status == "0 pull requests" { "No pull requests found" } else { s.list_status.clone() }, "") } else { draw_prs(s, mut v) }
         }
+        v.on_input_masked(ui.InputMask.of(.Move).with(.Leave)) { move e => match move e.kind { .Leave => .Send(Msg.OverList { on: false }), _ => if over { .Pass } else { .Send(Msg.OverList { on: true }) } } }
     }
     v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Prs, move e) }
 }
@@ -101,7 +103,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.key(.Escape, ui.Mods {}, Msg.CloseMenus)
         }
         if s.drawer { v.row("drawer", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill, style: slides }) { mut v => v.on_click(Msg.Stay); draw_side(s, mut v, true) } }
-        if s.menu == Menu.Repos { draw_repo_menu(s, mut v) }
+        if s.menu == Menu.Filter { draw_filters(s, mut v) }
+        if s.menu == Menu.Sorting { draw_sort_menu(s, mut v) }
         if s.menu == Menu.Grouping { draw_group_menu(s, mut v) }
         if s.menu == Menu.Chat { draw_chat_menu(s, mut v) }
         if s.menu == Menu.View { draw_view_menu(s, mut v) }

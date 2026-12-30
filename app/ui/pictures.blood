@@ -28,6 +28,10 @@ fn want_pictures(mut s: State) {
     let names: Vec<str> = []
     if pr_at(s, s.repo, s.number) is .Some(i) { names.push(s.prs[i].author.clone()) }
     for spot in s.spots { for e in entries(s, spot.to) { if e.who != "You" && !names.contains(e.who) { names.push(e.who.clone()) } } }
+    ask_pictures(mut s, names)
+}
+
+fn ask_pictures(mut s: State, names: Vec<str>) {
     let fresh: Vec<str> = []
     for n in names { if !s.pictured.contains(n) { fresh.push(n.clone()) } }
     if fresh.is_empty() { return }

@@ -8,7 +8,7 @@ pub struct Line { kind: Kind, old: u64, new: u64, pieces: Vec<Piece> }
 @derive(Copy, Eq) pub enum Slot { Code { line: u64 }, Pair { old: Option<u64>, new: Option<u64> }, Thread { line: u64 } }
 
 fn fit(mut s: State) {
-    s.nav_list.view = ui.engine.units(std.num.max(s.height - TOP, LIST_MIN))
+    s.nav_list.view = ui.engine.units(std.num.max(s.height - TOP - chips_height(s), LIST_MIN))
     s.files_list.view = ui.engine.units(std.num.max(s.height - HEADER - TREE_SEARCH - TREE_HEAD, LIST_MIN))
     s.diff_list.view = ui.engine.units(std.num.max(s.height - HEADER - (if s.only.is_empty() { 0.0 } else { ONLY_BAR }), LIST_MIN))
 }

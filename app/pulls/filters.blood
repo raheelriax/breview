@@ -1,0 +1,271 @@
+namespace breview
+
+pub struct Tick { kind: str, value: str, label: str, count: u64 }
+
+const TICKS_MANY: u64 = 8
+
+fn filter_kinds() -> Vec<str> { ["repo", "author", "state", "mine", "agent", "updated"] }
+fn filter_columns() -> Vec<Vec<str>> { [["repo", "updated"], ["author", "state"], ["mine", "agent"]] }
+
+fn kind_title(kind: str) -> str {
+    if kind == "repo" { return "Repository" }
+    if kind == "author" { return "Author" }
+    if kind == "state" { return "State" }
+    if kind == "mine" { return "Your review" }
+    if kind == "agent" { return "Agent review" }
+    "Updated"
+}
+
+fn kind_counted(kind: str, n: u64) -> str {
+    if kind == "repo" { return "$n repositories" }
+    if kind == "author" { return "$n authors" }
+    if kind == "agent" { return "$n agent review states" }
+    if kind == "mine" { "$n review states" } else { "$n states" }
+}
+
+fn fixed_choices(kind: str) -> Vec<(str, str)> {
+    if kind == "state" { return [("open", "Open"), ("draft", "Draft"), ("merged", "Merged"), ("closed", "Closed")] }
+    if kind == "mine" { return [("none", "Not reviewed yet"), ("commits", "New commits"), ("pending", "Pending comments"), ("approved", "Approved"), ("changes", "Changes requested")] }
+    if kind == "agent" { return [("running", "Reviewing now"), ("new", "Finished, not seen"), ("failed", "Failed"), ("none", "Not started")] }
+    if kind == "updated" { return [("", "Any time"), ("1", "Today"), ("7", "Last 7 days"), ("30", "Last 30 days")] }
+    []
+}
+
+fn state_of(p: Pr) -> str { if p.state == "open" && p.draft { "draft" } else { p.state.clone() } }
+
+fn has_draft(answers: Vec<Answer>) -> bool { answers.any({ a => a.kind == "draft" }) }
+
+fn has_pending(s: State, p: Pr) -> bool {
+    if p.repo == s.repo && p.number == s.number && !s.loading && !s.lines.is_empty() { return has_draft(s.answers) }
+    for page in s.parked { if page.repo == p.repo && page.number == p.number && page.loaded { return has_draft(page.answers) } }
+    p.pending
+}
+
+fn agent_state(s: State, p: Pr) -> str {
+    if job_of(s, p.repo, p.number) is .Some(j) {
+        if s.jobs[j].running { return "running" }
+        if s.jobs[j].failed { return "failed" }
+        if !s.jobs[j].stopped { return if s.jobs[j].seen { "seen" } else { "new" } }
+    }
+    if p.agent.is_empty() { "none" } else { p.agent.clone() }
+}
+
+fn fits(s: State, p: Pr, kind: str, value: str) -> bool {
+    if kind == "repo" { return p.repo == value }
+    if kind == "author" { return p.author == value }
+    if kind == "state" { return state_of(p) == value }
+    if kind == "agent" { return agent_state(s, p) == value }
+    if kind == "updated" { return value.is_empty() || p.days < (std.num.parse_u64(value) catch { _ => 0 }) }
+    if value == "none" { return p.mine.is_empty() }
+    if value == "commits" { return p.moved }
+    if value == "pending" { return has_pending(s, p) }
+    p.mine == value
+}
+
+fn picked_in(s: State, kind: str) -> Vec<str> {
+    let head = "$kind:"
+    let out: Vec<str> = []
+    for f in s.filters { if f.starts_with(head) { out.push(f[head.len()..f.len()].clone()) } }
+    out
+}
+
+fn picks(s: State) -> Vec<(str, Vec<str>)> {
+    let out: Vec<(str, Vec<str>)> = []
+    for kind in filter_kinds() {
+        let values = picked_in(s, kind)
+        if !values.is_empty() { out.push((kind.clone(), move values)) }
+    }
+    out
+}
+
+fn fits_all(s: State, p: Pr, all: Vec<(str, Vec<str>)>, but: str) -> bool {
+    for (kind, values) in all { if kind != but && !values.any({ x => fits(s, p, kind, x) }) { return false } }
+    true
+}
+
+fn repo_shown(s: State, repo: str) -> bool {
+    let wanted = picked_in(s, "repo")
+    wanted.is_empty() || wanted.contains(repo)
+}
+
+fn choices_in(s: State, kind: str) -> Vec<(str, str)> {
+    let names: Vec<str> = []
+    if kind == "repo" {
+        names = repo_names(s.prs)
+        for r in s.repos { if !names.contains(r) { names.push(r.clone()) } }
+        names.sort()
+    } else if kind == "author" {
+        let counts = std.OrderedMap.new<str, u64>()
+        for p in s.prs { counts.insert(p.author.clone(), (counts.get_cloned(p.author) ?? 0) + 1) }
+        let order: Vec<(u64, str)> = []
+        counts.for_each { name, n => order.push((MAX_ROWS - n, name.clone())) }
+        order.sort()
+        for (_n, name) in order { names.push(name.clone()) }
+    } else { return fixed_choices(kind) }
+    for f in picked_in(s, kind) { if !names.contains(f) { names.push(f.clone()) } }
+    let top: Vec<(str, str)> = []
+    let rest: Vec<(str, str)> = []
+    let many = names.len() > TICKS_MANY
+    let wanted = find_field(s, kind).value.trim().lower()
+    for n in names {
+        if many && !n.lower().contains(wanted) { continue }
+        if many && s.first.contains("$kind:$n") { top.push((n.clone(), n.clone())) } else { rest.push((n.clone(), n.clone())) }
+    }
+    for r in rest { top.push((r.0.clone(), r.1.clone())) }
+    top
+}
+
+fn find_field(s: State, kind: str) -> ui.TextField { if kind == "repo" { s.find_repo.clone() } else { s.find_author.clone() } }
+
+fn is_long(s: State, kind: str) -> bool {
+    if kind == "repo" {
+        let names = repo_names(s.prs)
+        for r in s.repos { if !names.contains(r) { names.push(r.clone()) } }
+        return names.len() > TICKS_MANY
+    }
+    if kind != "author" { return false }
+    let names: Vec<str> = []
+    for p in s.prs { if !names.contains(p.author) { names.push(p.author.clone()) } }
+    names.len() > TICKS_MANY
+}
+
+// Counts what each choice would show together with the filters of the other groups.
+fn count_ticks(mut s: State) {
+    let all = picks(s)
+    let out: Vec<Tick> = []
+    for column in filter_columns() {
+        for kind in column {
+            let near: Vec<u64> = []
+            for i in 0..s.prs.len() { if fits_all(s, s.prs[i], all, kind) { near.push(i) } }
+            let rows: u64 = 0
+            for (value, label) in choices_in(s, kind) {
+                let n: u64 = 0
+                for i in near { if fits(s, s.prs[i], kind, value) { n += 1 } }
+                out.push(Tick { kind: kind.clone(), value: value.clone(), label: label.clone(), count: n })
+                rows += 1
+            }
+            if kind == "repo" { s.repo_list = tick_list(rows, s.repo_list.offset()) }
+            if kind == "author" { s.author_list = tick_list(rows, s.author_list.offset()) }
+        }
+    }
+    s.ticks = move out
+}
+
+fn tick_list(rows: u64, at: i64) -> ui.VList {
+    let list = empty_list(FILTER_ROW)
+    for _k in 0..rows { let _ = list.push(FILTER_ROW, false) }
+    list.view = ui.engine.units(FILTER_ROW * TICKS_SHOWN)
+    let _ = list.scroll_to(at)
+    list
+}
+
+fn shown_count(s: State) -> u64 {
+    let all = picks(s)
+    let n: u64 = 0
+    for p in s.prs { if fits_all(s, p, all, "") { n += 1 } }
+    n
+}
+
+fn is_ticked(s: State, k: Tick) -> bool {
+    if k.kind == "updated" && k.value.is_empty() { return picked_in(s, "updated").is_empty() }
+    s.filters.contains("${k.kind}:${k.value}")
+}
+
+fn refilter(mut s: State) {
+    s.listed = ""
+    regroup(mut s)
+}
+
+fn drop_filter(mut s: State, kind: str) {
+    let kept: Vec<str> = []
+    for f in s.filters { if !f.starts_with("$kind:") { kept.push(f.clone()) } }
+    s.filters = move kept
+}
+
+fn tick(mut s: State, kind: str, value: str) {
+    let one = "$kind:$value"
+    let had = s.filters.contains(one)
+    if kind == "updated" { drop_filter(mut s, kind) }
+    if had { s.filters = without(s.filters, one) } else if !value.is_empty() { s.filters.push(move one) }
+    refilter(mut s)
+}
+
+fn open_filters(mut s: State) {
+    s.first = s.filters.clone()
+    s.tick_at = ""
+    s.find_repo.set("")
+    s.find_author.set("")
+    s.repo_list = empty_list(FILTER_ROW)
+    s.author_list = empty_list(FILTER_ROW)
+    count_ticks(mut s)
+    let names: Vec<str> = []
+    for k in s.ticks { if k.kind == "author" { names.push(k.value.clone()) } }
+    ask_pictures(mut s, names)
+}
+
+// Moves the keyboard choice up and down a column, or to the same height in the next one.
+fn step_tick(mut s: State, across: i64, down: i64) {
+    let columns: Vec<Vec<u64>> = []
+    let col: i64 = 0
+    let row: i64 = 0
+    let found = false
+    for kinds in filter_columns() {
+        let rows: Vec<u64> = []
+        for i in 0..s.ticks.len() {
+            if !kinds.contains(s.ticks[i].kind) { continue }
+            if "${s.ticks[i].kind}:${s.ticks[i].value}" == s.tick_at { found = true; col = columns.len().to_i64(); row = rows.len().to_i64() }
+            rows.push(i)
+        }
+        columns.push(move rows)
+    }
+    if found { col = std.num.clamp(col + across, 0, columns.len().to_i64() - 1); row += down }
+    let there = columns[col.to_u64()].clone()
+    if there.is_empty() { return }
+    row = std.num.clamp(row, 0, there.len().to_i64() - 1)
+    let k = s.ticks[there[row.to_u64()]].clone()
+    s.tick_at = "${k.kind}:${k.value}"
+    if is_long(s, k.kind) {
+        let top = ui.engine.units(FILTER_ROW) * row
+        if k.kind == "repo" { keep_in_view(mut s.repo_list, top) } else { keep_in_view(mut s.author_list, top) }
+    }
+}
+
+fn keep_in_view(mut list: ui.VList, top: i64) {
+    let end = top + ui.engine.units(FILTER_ROW)
+    if top < list.offset() { let _ = list.scroll_to(top) }
+    if end > list.offset() + list.view { let _ = list.scroll_to(end - list.view) }
+}
+
+const CHIP_ROOM: f32 = SIDE - SPACE_8 * 2.0
+const CHIP_SIDES: f32 = SPACE_8 + SPACE_4 + CHIP_CROSS + SPACE_2
+
+fn chip_text(kind: str, values: Vec<str>) -> str {
+    let text = ""
+    for x in values {
+        if !text.is_empty() { text.push(", ") }
+        if kind == "repo" { text.push(short_name(x)) } else if kind == "author" { text.push(x) } else { for (value, label) in fixed_choices(kind) { if value == x { text.push(label) } } }
+    }
+    if values.len() > 1 && text_width(text) + CHIP_SIDES > CHIP_ROOM { return kind_counted(kind, values.len()) }
+    text
+}
+
+// The filters that are on, in rows as wide as the list. An empty kind stands for the Clear button.
+fn chip_rows(s: State) -> Vec<Vec<(str, str)>> {
+    let chips: Vec<(str, str)> = []
+    for (kind, values) in picks(s) { chips.push((kind.clone(), chip_text(kind, values))) }
+    if chips.len() > 1 { chips.push(("", "Clear")) }
+    let rows: Vec<Vec<(str, str)>> = []
+    let left: f32 = 0.0
+    for (kind, text) in chips {
+        let wide = std.num.min(text_width(text) + (if kind.is_empty() { SPACE_8 * 2.0 } else { CHIP_SIDES }), CHIP_ROOM)
+        if rows.is_empty() || wide > left { rows.push([]); left = CHIP_ROOM }
+        rows[rows.len() - 1].push((kind.clone(), text.clone()))
+        left -= wide + SPACE_4
+    }
+    rows
+}
+
+fn chips_height(s: State) -> f32 {
+    let n = chip_rows(s).len()
+    if n == 0 { 0.0 } else { n.to_f32() * (CHIP + SPACE_4) + SPACE_4 }
+}

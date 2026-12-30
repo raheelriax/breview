@@ -20,6 +20,7 @@ fn start_review(mut s: State, move prompt: Option<str>, save: bool) {
     if s.lines.is_empty() || reviewing(s) { return }
     let job = Job { repo: s.repo.clone(), number: s.number, prompt: move prompt, save: save, inbox: std.bytes.Bytes.new() }
     if job_of(s, s.repo, s.number) is .Some(j) { job.stop = s.jobs[j].stop; s.jobs[j] = move job } else { s.jobs.push(move job) }
+    if !s.filters.is_empty() { rearrange(mut s) }
 }
 
 fn stop_review(mut s: State) {
@@ -62,5 +63,6 @@ fn end_review(mut s: State, j: u64) {
     if s.jobs[j].seen { see(mut s) }
     if is_here(s, j) { lay_agent(mut s) }
     s.want_home = true
+    if !s.filters.is_empty() { rearrange(mut s) }
     settle_question(mut s)
 }

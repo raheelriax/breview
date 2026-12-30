@@ -1,0 +1,113 @@
+namespace breview
+
+fn link_button(mut v: ui.View<Msg>, t: Theme, key: str, label: str, tall: f32, move msg: Msg) {
+    v.button_box(key, label, .Hug, .Fixed { pt: tall }, v.style(words(.Small, t.accent).with_bg(ui.Color.clear()).with_pad_xy(SPACE_8, 0.0)), move msg)
+}
+
+fn draw_chips(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let rows = chip_rows(s)
+    if rows.is_empty() { return }
+    let look = v.style(moving(fill(t.control).with_hover_bg(rgb(t.control_hover)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS), hover_motion()))
+    let ink = v.style(words(.Small, t.text))
+    v.col("chips", ui.Box { h: .Fixed { pt: chips_height(s) }, gap: SPACE_4 }) { mut v =>
+        for r in 0..rows.len() {
+            v.row("r$r", ui.Box { h: .Fixed { pt: CHIP }, gap: SPACE_4, align: .Center }) { mut v =>
+                for (kind, text) in rows[r] {
+                    if kind.is_empty() { link_button(mut v, t, "clear", text, CHIP, Msg.ClearFilters); continue }
+                    v.row(kind, ui.Box { w: .Hug, h: .Fixed { pt: CHIP }, gap: SPACE_4, align: .Center, style: look, pad: ui.Insets { left: SPACE_8, right: SPACE_2 } }) { mut v =>
+                        v.on_click(Msg.ShowFilters)
+                        v.text("l", text, ink)
+                        v.row("x", ui.Box { w: .Fixed { pt: CHIP_CROSS }, h: .Fixed { pt: CHIP_CROSS }, align: .Center, justify: .Center, style: v.style(row_look(t).with_hover_bg(rgb(t.control_pressed)).with_radius(RADIUS_SMALL)) }) { mut v =>
+                            v.on_click(Msg.DropFilter { kind: kind.clone() })
+                            v.describe_label("Remove this filter")
+                            icon(mut v, "i", ICON_CLOSE, GLYPH_TINY, t.muted)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn draw_tick(s: State, mut v: ui.View<Msg>, key: str, k: Tick) {
+    let t = s.theme
+    let on = is_ticked(s, k)
+    let here = s.tick_at == "${k.kind}:${k.value}"
+    let faint = k.count == 0 && !on
+    let base = row_look(t).with_hover_bg(rgb(t.control))
+    v.row(key, ui.Box { h: .Fixed { pt: FILTER_ROW }, gap: SPACE_8, align: .Center, style: v.style(if here { base.with_border(SPACE_2, rgb(t.accent)) } else { base }), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+        v.on_click(Msg.Tick { kind: k.kind.clone(), value: k.value.clone() })
+        v.describe_switch(on)
+        v.describe_label(k.label)
+        if k.kind == "updated" {
+            v.row("c", ui.Box { w: .Fixed { pt: CHECK }, align: .Center, justify: .Center }) { mut v => if on { icon(mut v, "i", ICON_CHECK, GLYPH_BADGE, t.accent) } }
+        } else { check_box(mut v, t, on) }
+        if k.kind == "author" { avatar(mut v, s, k.value, AVATAR_SMALL) }
+        if k.kind == "state" { let (shape, hue) = state_look(t, k.value); icon(mut v, "s", shape, GLYPH, hue) }
+        v.text_box("l", k.label, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, if faint { t.muted } else { t.text })))
+        v.text("n", "${k.count}", v.style(words(.Small, t.muted)))
+    }
+}
+
+fn draw_find(s: State, mut v: ui.View<Msg>, kind: str) {
+    let t = s.theme
+    let field = find_field(s, kind)
+    let bare = v.style(words(.Body, if field.value.is_empty() { t.muted } else { t.text }).with_bg(ui.Color.clear()).with_pad_xy(0.0, SPACE_4))
+    let look = v.style(fill(t.canvas).with_border(EDGE, rgb(t.border)).with_radius(RADIUS))
+    v.row("find", ui.Box { style: look, ..search_box(t) }) { mut v =>
+        icon(mut v, "i", ICON_SEARCH, GLYPH, t.muted)
+        let spec = ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL }, style: bare }
+        if kind == "repo" { v.text_field("field", "Find a repository", field, spec) { move change => Msg.FindRepo(move change) } } else { v.text_field("field", "Find an author", field, spec) { move change => Msg.FindAuthor(move change) } }
+        v.on_key(.Escape, ui.Mods {}, Msg.CloseMenus)
+        v.on_key(.Down, ui.Mods {}, Msg.StepTick { across: 0, down: 1 })
+        v.on_key(.Up, ui.Mods {}, Msg.StepTick { across: 0, down: -1 })
+    }
+    v.row("under", ui.Box { h: .Fixed { pt: SPACE_4 } }) { _v => }
+}
+
+fn draw_kind(s: State, mut v: ui.View<Msg>, kind: str) {
+    let t = s.theme
+    menu_head(mut v, t, "head", kind_title(kind))
+    let rows: Vec<Tick> = []
+    for k in s.ticks { if k.kind == kind { rows.push(k.clone()) } }
+    if !is_long(s, kind) { for k in rows { draw_tick(s, mut v, "o-${k.value}", k) }; return }
+    draw_find(s, mut v, kind)
+    let at = if kind == "repo" { s.repo_list.shown() } else { s.author_list.shown() }
+    let pane = if kind == "repo" { Pane.Repos } else { Pane.Authors }
+    v.col("some", ui.Box { h: .Fixed { pt: FILTER_ROW * TICKS_SHOWN } }) { mut v =>
+        v.list("rows", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
+            for i in at.first..at.end { if i < rows.len() { v.row_ix(i, ui.Box { h: .Fixed { pt: FILTER_ROW } }) { mut v => draw_tick(s, mut v, "o", rows[i]) } } }
+        }
+    }
+    v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(pane, move e) }
+}
+
+fn draw_filters(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let box = v.style(arriving(floating(t), menu_motion()))
+    let all = s.prs.len()
+    let told = if s.filters.is_empty() { counted(all, "pull request") } else { "${shown_count(s)} of ${counted(all, "pull request")}" }
+    v.col("menu", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: SPACE_8, top: MENU_TOP } }) { mut v =>
+        v.col("box", ui.Box { w: .Fixed { pt: FILTER_PANEL }, style: box, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+            v.on_click(Msg.Stay)
+            v.row("columns", ui.Box { gap: SPACE_8 }) { mut v =>
+                let columns = filter_columns()
+                for c in 0..columns.len() {
+                    v.col("c$c", ui.Box { w: .Fill, gap: SPACE_8 }) { mut v => for kind in columns[c] { v.col(kind, ui.Box { w: .Fill }) { mut v => draw_kind(s, mut v, kind) } } }
+                }
+            }
+            menu_rule(mut v, t, "r")
+            v.row("foot", ui.Box { h: .Fixed { pt: CONTROL }, align: .Center, pad: ui.Insets { left: SPACE_8 } }) { mut v =>
+                v.text("n", told, v.style(words(.Small, t.muted)))
+                v.row("room", ui.Box { w: .Fill }) { _v => }
+                if !s.filters.is_empty() { link_button(mut v, t, "clear", "Clear filters", LINE_BODY, Msg.ClearFilters) }
+            }
+            v.key(.Down, ui.Mods {}, Msg.StepTick { across: 0, down: 1 })
+            v.key(.Up, ui.Mods {}, Msg.StepTick { across: 0, down: -1 })
+            v.key(.Left, ui.Mods {}, Msg.StepTick { across: -1, down: 0 })
+            v.key(.Right, ui.Mods {}, Msg.StepTick { across: 1, down: 0 })
+            v.key(.Space, ui.Mods {}, Msg.TickHere)
+        }
+    }
+}

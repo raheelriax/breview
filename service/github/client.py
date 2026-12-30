@@ -7,7 +7,7 @@ from pathlib import Path
 from github import diff
 
 
-FIELDS = "number,title,author,headRefName,headRefOid,baseRefName,state,isDraft,updatedAt,createdAt,reviewDecision,body,url"
+FIELDS = "number,title,author,headRefName,headRefOid,baseRefName,state,isDraft,updatedAt,createdAt,reviewDecision,body,url,additions,deletions"
 THREADS = """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
 pullRequest(number:$number){reviewThreads(first:100){totalCount nodes{isResolved isOutdated path line diffSide
 comments(first:30){nodes{author{login} createdAt body}}}}}}}"""
@@ -33,7 +33,7 @@ def summary(repo: dict, pr: dict) -> dict:
     return {"repo": repo["name"], "number": pr["number"], "title": pr["title"], "author": pr["author"]["login"],
             "tickets": tickets(pr, repo["ticket"]), "head": pr["headRefOid"], "base": pr["baseRefName"], "branch": pr["headRefName"],
             "state": pr["state"].lower(), "draft": pr["isDraft"], "review": (pr["reviewDecision"] or "").lower(),
-            "updated": pr["updatedAt"], "created": pr["createdAt"], "url": pr["url"]}
+            "updated": pr["updatedAt"], "created": pr["createdAt"], "url": pr["url"], "size": pr.get("additions", 0) + pr.get("deletions", 0)}
 
 
 def open_prs(repo: dict) -> list[dict]:
@@ -46,7 +46,7 @@ def one_pr(repo: dict, number: int) -> dict:
 
 
 SEARCH = """query($q:String!,$after:String%s){search(query:$q,type:ISSUE,first:50,after:$after){pageInfo{hasNextPage endCursor} nodes{... on PullRequest{
-number title author{login} headRefName headRefOid baseRefName state isDraft updatedAt createdAt reviewDecision body url repository{nameWithOwner} %s}}}}"""
+number title author{login} headRefName headRefOid baseRefName state isDraft updatedAt createdAt reviewDecision body url additions deletions repository{nameWithOwner} %s}}}}"""
 ASKED = "timelineItems(itemTypes:REVIEW_REQUESTED_EVENT,last:20){nodes{... on ReviewRequestedEvent{createdAt actor{login} requestedReviewer{... on User{login}}}}}"
 MINE = "reviews(author:$me,last:20){nodes{state submittedAt commit{oid}}}"
 PUSHED = " commits(last:30){nodes{commit{oid committedDate}}}"
@@ -72,6 +72,11 @@ def waiting_for(repos: list[dict]) -> list[dict]:
 def reviewed_by(repos: list[dict], me: str, since: float, live: bool) -> list[dict]:
     """Only open pull requests come with their commits, because those are slow to get."""
     return search(repos, f"is:{'open' if live else 'closed'} reviewed-by:@me -author:@me", MINE + (PUSHED if live else ""), me, since)
+
+
+def my_reviews(repos: list[dict]) -> list[dict]:
+    """Every open pull request the user reviewed, without its commits."""
+    return search(repos, "is:open reviewed-by:@me -author:@me", MINE, viewer()) if repos else []
 
 
 def overview(repo: dict, number: int) -> dict:

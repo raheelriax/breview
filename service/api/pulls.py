@@ -1,26 +1,40 @@
 """The list of pull requests, and opening one."""
 import json, subprocess
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
+from api import home
 from config import settings
 from github import client, diff
 from notes import share
 
 BATCH = 400
+OLD_SORTS = {"newest": "created", "oldest": "created"}
 
 STATES = {"A": "added", "D": "deleted", "R": "renamed"}
 
 
+def about(pr: dict, facts: dict, now: datetime) -> dict:
+    """What the list filters by: the user's review, pending comments, the agent's review and the days since the last change."""
+    key = pr["repo"], pr["number"]
+    decision, head = facts["mine"].get(key, ("", ""))
+    then = datetime.fromisoformat(pr["updated"].replace("Z", "+00:00")).astimezone(now.tzinfo) if pr["updated"] else now
+    return {"mine": home.DECIDED.get(decision, ("commented",))[0] if decision else "", "moved": bool(decision) and head != pr["head"],
+            "pending": key in facts["pending"], "agent": facts["agent"].get(key, ""), "days": max((now.date() - then.date()).days, 0), "size": pr.get("size", 0)}
+
+
 class Pulls:
     def list_prs(self, _args, emit):
+        sort = self.store.pref("sort", "updated")
         emit({"type": "prefs", "group": self.store.pref("group", "repo"), "then": self.store.pref("then", "none"),
               "hide_list": bool(self.store.pref("hide_list", "")), "hide_tree": bool(self.store.pref("hide_tree", "")),
-              "zoom": int(self.store.pref("zoom", "100")), "sort": self.store.pref("sort", "updated"),
-              "hidden": json.loads(self.store.pref("hidden", "[]")), "shut": json.loads(self.store.pref("shut", "[]")), "opened": bool(self.store.pref("opened", "")), "agent": bool(self.store.pref("agent", ""))})
+              "zoom": int(self.store.pref("zoom", "100")), "sort": OLD_SORTS.get(sort, sort),
+              "flip": bool(self.store.pref("flip", "yes" if sort == "oldest" else "")), "filters": self.filters(), "repos": list(self.repos), "shut": json.loads(self.store.pref("shut", "[]")), "opened": bool(self.store.pref("opened", "")), "agent": bool(self.store.pref("agent", ""))})
         self.emit_prs(emit)
         self.visit_folder()
         with ThreadPoolExecutor(8) as pool:
             jobs = {name: pool.submit(self.refresh, repo) for name, repo in self.repos.items()}
+            jobs["Your reviews"] = pool.submit(self.refresh_mine)
         self.emit_prs(emit)
         for name, job in jobs.items():
             if job.exception():
@@ -37,9 +51,20 @@ class Pulls:
                 if now["state"] != "open":
                     self.workspaces.remove(client.bare_clone(repo, self.cache), repo["name"], pr["number"])
 
+    def filters(self) -> list[str]:
+        """The chosen filters. Repositories hidden before there were filters become a filter on the others."""
+        hidden = json.loads(self.store.pref("hidden", "[]"))
+        return json.loads(self.store.pref("filters", json.dumps([f"repo:{name}" for name in self.repos if name not in hidden] if hidden else [])))
+
+    def refresh_mine(self):
+        names = {name.lower(): repo for name, repo in self.repos.items()}
+        for found in client.my_reviews(list(self.repos.values())):
+            if review := home.my_review(found, names):
+                self.store.keep_review(review["pr"]["repo"], review["pr"]["number"], review["decision"], review["head"])
+
     def emit_prs(self, emit):
-        repos = self.repos
-        emit({"type": "prs", "prs": [{**p, "mode": r["after_review"], "notes": r["show_notes"], "confirm": r["confirm_submit"], "fold": r["fold_viewed"], "split": r["diff_view"] == "split"}
+        repos, now, facts = self.repos, datetime.now().astimezone(), self.store.facts()
+        emit({"type": "prs", "prs": [{**p, **about(p, facts, now), "mode": r["after_review"], "notes": r["show_notes"], "confirm": r["confirm_submit"], "fold": r["fold_viewed"], "split": r["diff_view"] == "split"}
                                      for p in self.store.prs() if (r := repos.get(p["repo"]))]})
 
     def open_pr(self, args, emit):
@@ -94,6 +119,7 @@ class Pulls:
             self.store.set_pref(key, "yes" if args.get(key) else "")
         self.store.set_pref("zoom", str(int(args.get("zoom", 100))))
         self.store.set_pref("sort", str(args.get("sort", "updated")))
+        self.store.set_pref("flip", "yes" if args.get("flip") else "")
         self.store.set_pref("opened", "yes" if args.get("opened") else "")
-        for key in ("hidden", "shut"):
+        for key in ("filters", "shut"):
             self.store.set_pref(key, json.dumps([str(name) for name in args.get(key, [])]))

@@ -1,10 +1,12 @@
 namespace breview
 
-fn state_mark(t: Theme, p: Pr) -> (str, u32) {
-    if p.state == "merged" { return (ICON_PR_MERGED, t.accent) }
-    if p.state == "closed" { return (ICON_PR_CLOSED, t.danger) }
-    if p.draft { (ICON_PR_DRAFT, t.muted) } else { (ICON_PR_OPEN, t.success) }
+fn state_look(t: Theme, state: str) -> (str, u32) {
+    if state == "merged" { return (ICON_PR_MERGED, t.accent) }
+    if state == "closed" { return (ICON_PR_CLOSED, t.danger) }
+    if state == "draft" { (ICON_PR_DRAFT, t.muted) } else { (ICON_PR_OPEN, t.success) }
 }
+
+fn state_mark(t: Theme, p: Pr) -> (str, u32) { state_look(t, state_of(p)) }
 
 fn badge(s: State, p: Pr) -> (str, str, u32) {
     let t = s.theme
@@ -39,7 +41,7 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
                 Nav.Say { text, act } => {
                     v.row_ix(i, ui.Box { h: .Fixed { pt: AREA_ROW }, gap: SPACE_4, align: .Center, pad: ui.Insets { left: SPACE_8 } }) { mut v =>
                         v.text("t", text, small)
-                        if !act.is_empty() { v.button_box("b", act, .Hug, .Fixed { pt: LINE_BODY }, v.style(words(.Small, t.accent).with_bg(ui.Color.clear()).with_pad_xy(0.0, 0.0)), Msg.AllRepos) }
+                        if !act.is_empty() { v.button_box("b", act, .Hug, .Fixed { pt: LINE_BODY }, v.style(words(.Small, t.accent).with_bg(ui.Color.clear()).with_pad_xy(0.0, 0.0)), Msg.ClearFilters) }
                     }
                 },
                 Nav.Area { label, count: n } => {

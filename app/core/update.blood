@@ -106,7 +106,7 @@ fn regroup(mut s: State) {
 }
 
 fn keep_prefs(mut s: State) {
-    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree, zoom: s.zoom, sort: sort_name(s.sort), hidden: s.hidden.clone(), shut: s.shut.clone(), opened: !s.shut.contains(ARCHIVED), agent: s.agent_on }) })
+    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree, zoom: s.zoom, sort: sort_name(s.sort), flip: s.flip, filters: s.filters.clone(), shut: s.shut.clone(), opened: !s.shut.contains(ARCHIVED), agent: s.agent_on }) })
 }
 
 fn save_name(mut s: State) {
@@ -121,6 +121,8 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         Msg.Scroll { pane, dy, dx } => match pane {
             Pane.Prs => { let _ = s.nav_list.scroll_by(dy) },
+            Pane.Repos => { let _ = s.repo_list.scroll_by(dy) },
+            Pane.Authors => { let _ = s.author_list.scroll_by(dy) },
             Pane.Agent => { let _ = s.agent_list.scroll_by(dy) },
             Pane.Files => { let _ = s.files_list.scroll_by(dy) },
             Pane.Diff => {
@@ -131,7 +133,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             },
         },
         Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; if !narrow(s) { s.drawer = false }; s.height = h; fit(mut s); if wide { weave(mut s) } else { lay_agent(mut s) } },
-        Msg.OpenPr { pr } => { s.drawer = false; open_pr(mut s, pr); rebuild_nav(mut s) },
+        Msg.OpenPr { pr } => { s.drawer = false; open_pr(mut s, pr); rebuild_nav(mut s); leave_list(mut s) },
         Msg.OpenTab { at } => { if pr_at(s, s.marks[at].repo, s.marks[at].number) is .Some(i) { open_pr(mut s, i) } },
         Msg.CloseTab { at } => {
             let m = s.marks[at].clone()
@@ -329,6 +331,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         },
         Msg.OpenMenu { menu } => {
             s.menu = if s.menu == menu { .Closed } else { menu }
+            if s.menu == Menu.Filter { open_filters(mut s) }
             if s.menu == Menu.Named { cmds.focus(ui.key("root").child("menu").child("box").child("name")) }
         },
         Msg.Stay => {},
@@ -398,10 +401,17 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         },
         Msg.StepRow { down } => step_nav(mut s, down),
         Msg.OpenChosen => { if chosen_pr(s) is .Some(i) { s.chosen = .None; s.drawer = false; open_pr(mut s, i); rebuild_nav(mut s); cmds.focus(ui.Id.none()) } },
-        Msg.ToggleRepo { repo } => { toggle_repo(mut s, repo); regroup(mut s) },
-        Msg.OnlyRepo { repo } => { only_repo(mut s, repo); regroup(mut s) },
-        Msg.AllRepos => { s.hidden = []; regroup(mut s) },
-        Msg.SortBy { by } => { s.sort = by; regroup(mut s) },
+        Msg.Tick { kind, value } => { s.tick_at = ""; tick(mut s, kind, value) },
+        Msg.TickHere => { for k in s.ticks.clone() { if "${k.kind}:${k.value}" == s.tick_at { tick(mut s, k.kind, k.value) } } },
+        Msg.StepTick { across, down } => step_tick(mut s, across, down),
+        Msg.DropFilter { kind } => { drop_filter(mut s, kind); refilter(mut s) },
+        Msg.ClearFilters => { s.filters = []; refilter(mut s) },
+        Msg.ShowFilters => { s.menu = .Filter; open_filters(mut s) },
+        Msg.FindRepo(change) => { let _ = s.find_repo.apply_change(change); let _ = s.repo_list.scroll_to(0); count_ticks(mut s) },
+        Msg.FindAuthor(change) => { let _ = s.find_author.apply_change(change); let _ = s.author_list.scroll_to(0); count_ticks(mut s) },
+        Msg.OverList { on } => { if on { s.over = true } else { leave_list(mut s) } },
+        Msg.SortBy { by } => { if s.sort != by { s.sort = by; s.flip = false; regroup(mut s) } },
+        Msg.Order { flip } => { s.flip = flip; regroup(mut s) },
         Msg.PickName { name } => { s.name.set(name); save_name(mut s) },
         Msg.Refresh => { s.want_list = true; s.want_home = true; s.list_status = "Refreshing" },
     }
