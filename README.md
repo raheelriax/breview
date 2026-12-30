@@ -48,9 +48,36 @@ are about**. No second window, no pasting code into a chat.
 
 New commits? Start the review again and it only looks at the files that changed. Notes move with their code.
 
-![The chat about a whole pull request, with links to the files to read first](docs/images/chat.png)
+## A closer look
 
-These are real: BReview reviewing one of its own pull requests.
+### Home: what needs you, and what you did
+
+Reviews to submit, pull requests waiting for you, new commits since your last review and what the agent found while you were
+away. The numbers count the pull requests you reviewed today, this week and this month.
+
+![Home, with counts of reviews at the top and lists of pull requests that need attention](docs/images/home.png)
+
+### Filter: only what you want to see
+
+Combine repository, author, state, your own review, the agent's review and the last change. Each choice shows how many pull
+requests it leaves. Then group and sort the list your way.
+
+![The filter panel, with six groups of choices and a count beside each one](docs/images/filter.png)
+
+### Chat: ask about the whole pull request
+
+Every pull request has its own private chat. Answers link to the lines they are about.
+
+![The chat beside the diff, answering what to read first with links to files and lines](docs/images/chat.png)
+
+### Activity: see what the agent is doing
+
+Follow a review while it runs: which files it reads, what it searches for and how far it is. Keep reading, or ask something, in
+the meantime.
+
+![The activity list of a running review, with each search and file and when it happened](docs/images/activity.png)
+
+The shop in these pictures is made up. The agent's review and answer on its "Retry failed refunds" are real, including the bug.
 
 ## Why you might like it
 
@@ -59,7 +86,6 @@ These are real: BReview reviewing one of its own pull requests.
 - **Follows your team's rules.** Give each repository its own review prompt, such as `/review-pr focus on security`, and your
   own skill files.
 - **Remembers.** Answers are saved with the code and reused until that code changes.
-- **Shows what needs you.** Home lists reviews to finish, reviews waiting for you and new commits on what you reviewed.
 - **One column or two.** Read the diff unified or side by side.
 - **Reviews several at once.** Start one, read another, and a green tick tells you when the first is done.
 - **Private questions stay private.** What you ask the agent is never posted unless you add the answer to your review.

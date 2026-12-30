@@ -4,16 +4,23 @@ const TABS_AREA: str = "Open in tabs"
 const REST_AREA: str = "Not open"
 const ARCHIVED: str = "Archived"
 
-@derive(Copy, Eq) pub enum Sort { Updated, Newest, Oldest, Title }
+@derive(Copy, Eq) pub enum Sort { Updated, Created, Size, Title }
 
+fn sorts() -> Vec<Sort> { [.Updated, .Created, .Size, .Title] }
+fn sort_name(by: Sort) -> str { match by { Sort.Updated => "updated", Sort.Created => "created", Sort.Size => "size", Sort.Title => "title" } }
+fn sort_title(by: Sort) -> str { match by { Sort.Updated => "Last updated", Sort.Created => "Created", Sort.Size => "Size", Sort.Title => "Title" } }
 fn sort_named(name: str) -> Sort {
-    if name == "newest" { return .Newest }
-    if name == "oldest" { return .Oldest }
-    if name == "title" { return .Title }
+    for by in sorts() { if sort_name(by) == name { return by } }
     .Updated
 }
-fn sort_name(by: Sort) -> str { match by { Sort.Updated => "updated", Sort.Newest => "newest", Sort.Oldest => "oldest", Sort.Title => "title" } }
-fn sort_title(by: Sort) -> str { match by { Sort.Updated => "Recently updated", Sort.Newest => "Newest", Sort.Oldest => "Oldest", Sort.Title => "Title" } }
+
+fn order_title(by: Sort, flip: bool) -> str {
+    match by {
+        Sort.Size => if flip { "Largest first" } else { "Smallest first" },
+        Sort.Title => if flip { "Z to A" } else { "A to Z" },
+        _ => if flip { "Oldest first" } else { "Newest first" },
+    }
+}
 
 fn typed_words(text: str) -> Vec<str> {
     let out: Vec<str> = []
@@ -40,35 +47,39 @@ fn repo_names(prs: Vec<Pr>) -> Vec<str> {
 
 fn shown_repos(s: State) -> Vec<str> {
     let out: Vec<str> = []
-    for r in repo_names(s.prs) { if !s.hidden.contains(r) { out.push(r.clone()) } }
+    for r in repo_names(s.prs) { if repo_shown(s, r) { out.push(r.clone()) } }
     out
 }
 
-// Turning off the last repository turns all of them on.
-fn toggle_repo(mut s: State, repo: str) {
-    let kept: Vec<str> = []
-    for r in s.hidden { if r != repo { kept.push(r.clone()) } }
-    if !s.hidden.contains(repo) { kept.push(repo.clone()) }
-    s.hidden = move kept
-    if shown_repos(s).is_empty() { s.hidden = [] }
-}
-
-fn only_repo(mut s: State, repo: str) {
-    let kept: Vec<str> = []
-    for r in repo_names(s.prs) { if r != repo { kept.push(r.clone()) } }
-    s.hidden = move kept
-}
-
-fn sorted(prs: Vec<Pr>, by: Sort) -> Vec<u64> {
-    let down = by == Sort.Updated || by == Sort.Newest
-    let keys: Vec<(str, u64)> = []
-    for i in 0..prs.len() { keys.push((match by { Sort.Updated => prs[i].updated.clone(), Sort.Title => prs[i].title.lower(), _ => prs[i].created.clone() }, if down { prs.len() - 1 - i } else { i })) }
+fn sorted(prs: Vec<Pr>, by: Sort, flip: bool) -> Vec<u64> {
+    let down = (by == Sort.Updated || by == Sort.Created) != flip
+    let keys: Vec<(str, u64, u64)> = []
+    for i in 0..prs.len() {
+        let text = match by { Sort.Updated => prs[i].updated.clone(), Sort.Title => prs[i].title.lower(), Sort.Created => prs[i].created.clone(), Sort.Size => "" }
+        keys.push((move text, if by == Sort.Size { prs[i].size } else { 0 }, if down { prs.len() - 1 - i } else { i }))
+    }
     keys.sort()
     let out: Vec<u64> = []
-    for k in keys { out.push(if down { prs.len() - 1 - k.1 } else { k.1 }) }
+    for k in keys { out.push(if down { prs.len() - 1 - k.2 } else { k.2 }) }
     if down { out.reverse() }
     out
 }
+
+fn hidden_tabs(n: u64) -> str { if n == 1 { "1 open tab is hidden by filters." } else { "$n open tabs are hidden by filters." } }
+
+fn hidden_all(s: State) -> str {
+    let tabs: u64 = 0
+    for p in s.prs { if has_tab(s, p) { tabs += 1 } }
+    let rest = s.prs.len() - tabs
+    if tabs == 0 { return if rest == 1 { "1 is hidden by filters." } else { "$rest are hidden by filters." } }
+    if rest == 0 { return hidden_tabs(tabs) }
+    "${counted(tabs, "open tab")} and ${counted(rest, "other")} are hidden by filters."
+}
+
+fn pr_key(p: Pr) -> str { "${p.repo}#${p.number}" }
+
+// The pull request being read keeps its row when it stops matching, until another one is opened.
+fn is_kept(s: State, p: Pr) -> bool { p.number == s.number && p.repo == s.repo && s.listed == pr_key(p) }
 
 fn has_tab(s: State, p: Pr) -> bool {
     for m in s.marks { if m.repo == p.repo && m.number == p.number { return true } }
@@ -85,29 +96,29 @@ fn list_rows(s: State) -> Vec<Nav> {
     let archived: Vec<u64> = []
     let lost_tabs: u64 = 0
     let lost: u64 = 0
-    for i in sorted(s.prs, s.sort) {
+    let all = picks(s)
+    for i in sorted(s.prs, s.sort, s.flip) {
         let p = s.prs[i]
         if !found_in(p, wanted) { continue }
         let tab = has_tab(s, p)
-        if s.hidden.contains(p.repo) { lost += 1; if tab { lost_tabs += 1 }; continue }
+        if !fits_all(s, p, all, "") && !is_kept(s, p) { lost += 1; if tab { lost_tabs += 1 }; continue }
         if tab { open.push(i) } else if p.state == "open" { rest.push(i) } else { archived.push(i) }
     }
     let searching = !wanted.is_empty()
-    if searching && open.is_empty() && rest.is_empty() && archived.is_empty() && lost == 0 { return nav }
+    if open.is_empty() && rest.is_empty() && archived.is_empty() && (if searching { lost == 0 } else { lost > 0 }) { return nav }
     let single = s.group == Group.Repo && shown_repos(s).len() == 1
     if !searching || !open.is_empty() {
         nav.push(Nav.Area { label: TABS_AREA, count: open.len() })
         if !folded_area(s, TABS_AREA) {
             if s.marks.is_empty() { nav.push(Nav.Say { text: "No tabs open. Choose a pull request below.", act: "" }) }
             group_rows(s.prs, open, s.group, s.then, s.shut, single, mut nav)
-            if lost_tabs > 0 && !searching { nav.push(Nav.Say { text: if lost_tabs == 1 { "1 open tab is in a hidden repository." } else { "$lost_tabs open tabs are in hidden repositories." }, act: "Show" }) }
+            if lost_tabs > 0 && !searching { nav.push(Nav.Say { text: hidden_tabs(lost_tabs), act: "Show" }) }
         }
     }
     if !searching || !rest.is_empty() {
         if !nav.is_empty() { nav.push(Nav.Rule) }
         nav.push(Nav.Area { label: REST_AREA, count: rest.len() })
         if !folded_area(s, REST_AREA) {
-            if !searching && rest.is_empty() && !s.hidden.is_empty() { nav.push(Nav.Say { text: "No more open here.", act: "Show all" }) }
             group_rows(s.prs, rest, s.group, s.then, s.shut, single, mut nav)
         }
     }
@@ -115,7 +126,7 @@ fn list_rows(s: State) -> Vec<Nav> {
         nav.push(Nav.Area { label: ARCHIVED, count: archived.len() })
         if !folded_area(s, ARCHIVED) { for i in archived { nav.push(Nav.Item { pr: i, depth: 0 }) } }
     }
-    if searching && lost > 0 { nav.push(Nav.Say { text: "$lost more in hidden repositories.", act: "Show" }) }
+    if searching && lost > 0 { nav.push(Nav.Say { text: if lost == 1 { "1 more is hidden by filters." } else { "$lost more are hidden by filters." }, act: "Show" }) }
     nav
 }
 
@@ -131,6 +142,21 @@ fn rebuild_nav(mut s: State) {
     s.nav_list = move list
     fit(mut s)
     let _ = s.nav_list.scroll_to(at)
+    let kept = ""
+    if pr_at(s, s.repo, s.number) is .Some(i) { if is_kept(s, s.prs[i]) || fits_all(s, s.prs[i], picks(s), "") { kept = pr_key(s.prs[i]) } }
+    s.listed = move kept
+    if s.menu == Menu.Filter { count_ticks(mut s) }
+}
+
+// Rows do not move under the pointer: what changes meanwhile is shown once it leaves the list.
+fn rearrange(mut s: State) { if s.over { s.stale = true } else { rebuild_nav(mut s) } }
+
+fn leave_list(mut s: State) {
+    s.over = false
+    let late = std.mem.take(mut s.late)
+    let stale = s.stale
+    s.stale = false
+    if !late.is_empty() { list_event(mut s, late) catch { _ => {} } } else if stale { rebuild_nav(mut s) }
 }
 
 // Moves the choice to the next or the previous pull request, and keeps it in view.

@@ -157,5 +157,5 @@ def my_review(pr: dict, by_name: dict) -> dict | None:
     commits = [n["commit"] for n in pr.get("commits", {"nodes": []})["nodes"]]
     ids = [c["oid"] for c in commits]
     newer = [] if seen == pr["headRefOid"] else commits[ids.index(seen) + 1:] if seen in ids else [c for c in commits if stamp(c["committedDate"]) > at]
-    return {"pr": described(pr, by_name), "decision": decided[-1] if decided else mine[-1]["state"], "times": [stamp(r["submittedAt"]) for r in mine],
+    return {"pr": described(pr, by_name), "decision": decided[-1] if decided else mine[-1]["state"], "head": seen, "times": [stamp(r["submittedAt"]) for r in mine],
             "commits": len(newer), "pushed": stamp(newer[-1]["committedDate"]) if newer else 0}

@@ -12,8 +12,16 @@ github.com. It opens with BReview; go back to it with the house button or Cmd+Sh
 
 Press / to search the pull requests by title, number, author, ticket, branch or repository, and T to search the files of the
 open one. Arrow keys choose, Enter opens, Esc clears. While files are searched, the diff shows only those that match; the
-viewed count, agent reviews and Submit review still cover every file. The two buttons above the list choose which repositories
-to show and how to group and sort. Pull requests with a tab are listed first.
+viewed count, agent reviews and Submit review still cover every file.
+
+Three buttons above the list decide what it shows. Pull requests with a tab are listed first.
+
+- **Filter** by repository, author, state, your own review, the agent's review and the last change. Ticks in one group add up;
+  the groups narrow each other. The number beside a choice is what the list would show with it. Arrow keys move, Space ticks,
+  Esc closes. Filters are remembered, shown under the buttons and leave your tabs open. Home follows the repositories you chose.
+- **Group** by repository, author, ticket or your own groups, and by a second one inside it.
+- **Sort** by last update, creation date, size (lines added and removed) or title, in either order. Rows wait to move until the
+  pointer leaves the list.
 
 Click a folder in the file tree to fold it. The button beside the file count folds or unfolds all of them. Each tab remembers
 its folds, and a search looks inside folded folders too.

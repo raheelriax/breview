@@ -22,6 +22,7 @@ class Store:
                     state DEFAULT 'open', created);
                 CREATE TABLE IF NOT EXISTS summaries(repo, number, summary, verdict, PRIMARY KEY(repo, number));
                 CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, repo, number, question, answer DEFAULT '', head, created);
+                CREATE TABLE IF NOT EXISTS mine(repo, number, decision, head, PRIMARY KEY(repo, number));
                 CREATE TABLE IF NOT EXISTS seen(repo, number, at, PRIMARY KEY(repo, number));
                 CREATE TABLE IF NOT EXISTS edited(draft PRIMARY KEY, at);
                 CREATE TABLE IF NOT EXISTS unsaved(source, ref, PRIMARY KEY(source, ref));
@@ -53,6 +54,20 @@ class Store:
         out = [{**(pr := json.loads(data)), "session": "" if head is None else "seen" if head == pr["head"] else "changed",
                 "custom": custom or ""} for data, head, custom in rows]
         return sorted(out, key=lambda p: p["updated"], reverse=True)
+
+    def keep_review(self, repo: str, number: int, decision: str, head: str | None):
+        """The user's own last review. A comment does not undo an earlier approval or request for changes."""
+        with self.db() as db:
+            known = db.execute("SELECT decision FROM mine WHERE repo=? AND number=?", (repo, number)).fetchone()
+            db.execute("INSERT OR REPLACE INTO mine VALUES(?,?,?,?)", (repo, number, known[0] if known and decision == "COMMENTED" else decision, head))
+
+    def facts(self) -> dict:
+        """Which pull requests the user reviewed, has pending comments on, or had reviewed by the agent."""
+        with self.db() as db:
+            mine = {(repo, number): (decision, head) for repo, number, decision, head in db.execute("SELECT * FROM mine")}
+            agent = {key: "seen" for key in db.execute("SELECT DISTINCT repo, number FROM reviewed")}
+        agent |= {key: "new" if any(n["created"] > seen for n in notes) else "seen" for key, notes, seen in self.finished_notes()}
+        return {"mine": mine, "agent": agent, "pending": {key for key, _, _ in self.waiting_drafts()}}
 
     def open_session(self, pr: dict):
         with self.db() as db:

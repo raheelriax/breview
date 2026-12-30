@@ -62,3 +62,19 @@ try:
 finally:
     client.viewer, client.waiting_for, client.reviewed_by = real_viewer, real_waiting, real_reviewed
 print("ok: home")
+
+from api import pulls
+key = ("acme/orders", 7)
+store.keep_review(*key, "APPROVED", "c1"); store.keep_review(*key, "COMMENTED", "c2")
+known = next(p for p in store.prs() if p["number"] == 7)
+facts = store.facts()
+told = pulls.about(known, facts, now)
+assert (told["mine"], told["moved"], told["pending"], told["days"]) == ("approved", True, True, 0), told
+assert pulls.about({**known, "head": "c2", "updated": "2026-12-20T10:00:00Z"}, facts, now) | {"agent": ""} == {"mine": "approved", "moved": False, "pending": True, "agent": "", "days": 9, "size": 0}
+assert pulls.about({**known, "number": 99}, facts, now)["mine"] == "" and facts["agent"][key] == "seen"
+assert client.summary(service.repos["acme/orders"], {**node, "author": {"login": "a"}, "additions": 3, "deletions": 4})["size"] == 7
+
+store.set_pref("hidden", '["acme/other"]')
+assert service.filters() == ["repo:acme/orders"], "hidden repositories become a filter"
+service.set_prefs({"group": "repo", "then": "none", "sort": "size", "flip": True, "filters": ["state:draft"], "shut": []}, None)
+assert service.filters() == ["state:draft"] and store.pref("flip", "") == "yes"

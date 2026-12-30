@@ -16,7 +16,7 @@ priv fn at_home() -> State {
 test "Home follows the repositories that are shown" {
     let s = at_home()
     assert home_rows(s, .Ready).len() == 2 && reviewed_counts(s).2 == 33
-    press(mut s, Msg.OnlyRepo { repo: "be" })
+    press(mut s, Msg.Tick { kind: "repo", value: "be" })
     assert home_rows(s, .Ready).len() == 1 && reviewed_counts(s).0 == 10
 }
 

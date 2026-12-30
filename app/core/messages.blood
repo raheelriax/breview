@@ -69,9 +69,16 @@ pub enum Msg {
     FilterDiff
     StepRow { down: bool }
     OpenChosen
-    ToggleRepo { repo: str }
-    OnlyRepo { repo: str }
-    AllRepos
+    Tick { kind: str, value: str }
+    TickHere
+    StepTick { across: i64, down: i64 }
+    DropFilter { kind: str }
+    ClearFilters
+    ShowFilters
+    FindRepo(ui.FieldChange)
+    FindAuthor(ui.FieldChange)
+    OverList { on: bool }
+    Order { flip: bool }
     SortBy { by: Sort }
     PickName { name: str }
     Pick { row: u64, extend: bool }

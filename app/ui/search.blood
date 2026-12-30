@@ -29,13 +29,15 @@ fn draw_search(s: State, mut v: ui.View<Msg>) {
     v.row("gap", ui.Box { h: .Fixed { pt: SPACE_6 } }) { _v => }
 }
 
-fn nothing_found(mut v: ui.View<Msg>, t: Theme, title: str, about: str, move clear: Msg) {
+fn nothing_found(mut v: ui.View<Msg>, t: Theme, title: str, about: str, move clear: Msg) { nothing_here(mut v, t, ICON_SEARCH, title, about, "Clear search", move clear) }
+
+fn nothing_here(mut v: ui.View<Msg>, t: Theme, name: str, title: str, about: str, act: str, move clear: Msg) {
     let big = v.style(ui.Style { text_align: .Some(.Center), ..words(.BodyStrong, t.text) })
     let dim = v.style(ui.Style { text_align: .Some(.Center), ..words(.Small, t.muted) })
     v.col("nothing", ui.Box { w: .Fill, h: .Hug, gap: SPACE_8, align: .Center, pad: ui.Insets { top: NOTHING_TOP } }) { mut v =>
-        icon(mut v, "i", ICON_SEARCH, GLYPH_NOTHING, t.muted)
+        icon(mut v, "i", name, GLYPH_NOTHING, t.muted)
         v.text_box("t", title, .Fill, .Hug, big)
         if !about.is_empty() { v.text_box("a", about, .Fill, .Hug, dim) }
-        press_button(mut v, "clear", "Clear search", true, second_look(t), move clear)
+        press_button(mut v, "clear", act, true, second_look(t), move clear)
     }
 }

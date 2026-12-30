@@ -20,7 +20,10 @@ fn home_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"error\"") { s.home.reach = "offline" }
 }
 
-fn see(mut s: State) { s.outbox.push(Post { path: "/see", body: std.json.encode(SeeRequest { repo: s.repo.clone(), number: s.number }) }) }
+fn see(mut s: State) {
+    if pr_at(s, s.repo, s.number) is .Some(i) { if s.prs[i].agent == "new" { s.prs[i].agent = "seen" } }
+    s.outbox.push(Post { path: "/see", body: std.json.encode(SeeRequest { repo: s.repo.clone(), number: s.number }) })
+}
 
 fn counted(n: u64, word: str) -> str { if n == 1 { "1 $word" } else { "$n ${word}s" } }
 
@@ -41,11 +44,11 @@ fn home_rows(s: State, part: Part) -> Vec<HomeRow> {
     let sent = match part { Part.Ready => s.home.ready.clone(), Part.Waiting => s.home.waiting.clone(), Part.Feedback => s.home.feedback.clone(), Part.Fresh => s.home.fresh.clone(), Part.Recent => s.home.recent.clone(), Part.Reviewing => [] }
     for r in sent {
         if part == Part.Feedback { if job_of(s, r.pr.repo, r.pr.number) is .Some(j) { if s.jobs[j].running || s.jobs[j].failed { continue } } }
-        if !s.hidden.contains(r.pr.repo) { out.push(r.clone()) }
+        if repo_shown(s, r.pr.repo) { out.push(r.clone()) }
     }
     for j in 0..s.jobs.len() {
         let wanted = if part == Part.Reviewing { s.jobs[j].running } else { part == Part.Feedback && s.jobs[j].failed && !s.jobs[j].running }
-        if !wanted || s.hidden.contains(s.jobs[j].repo) { continue }
+        if !wanted || !repo_shown(s, s.jobs[j].repo) { continue }
         if job_row(s, j) is .Some(r) { out.push(r) }
     }
     out
@@ -64,7 +67,7 @@ fn shown_rows(s: State, part: Part, count: u64) -> u64 {
 // The pull requests reviewed today, this week and this month, in the repositories that are shown.
 fn reviewed_counts(s: State) -> (u64, u64, u64) {
     let (today, week, month) = (0u64, 0u64, 0u64)
-    for c in s.home.counts { if !s.hidden.contains(c.repo) { today += c.today; week += c.week; month += c.month } }
+    for c in s.home.counts { if repo_shown(s, c.repo) { today += c.today; week += c.week; month += c.month } }
     (today, week, month)
 }
 

@@ -1,0 +1,150 @@
+namespace breview
+
+priv fn picking() -> State {
+    let s = new_state()
+    s.prs = sample_prs()
+    s.repos = ["be", "fe", "web"]
+    rebuild_nav(mut s)
+    press(mut s, Msg.OpenMenu { menu: .Filter })
+    s
+}
+
+priv fn tick_of(s: State, kind: str, value: str) -> u64 {
+    for k in s.ticks { if k.kind == kind && k.value == value { return k.count } }
+    99
+}
+
+test "a choice counts with the other groups' filters, and ticks in one group add up" {
+    let s = picking()
+    assert tick_of(s, "repo", "fe") == 3 && tick_of(s, "repo", "web") == 0 && tick_of(s, "updated", "") == 4
+    press(mut s, Msg.Tick { kind: "author", value: "bo" })
+    assert tick_of(s, "repo", "fe") == 1 && tick_of(s, "author", "ana") == 2 && shown_count(s) == 2
+    press(mut s, Msg.Tick { kind: "author", value: "ana" })
+    press(mut s, Msg.Tick { kind: "state", value: "merged" })
+    assert shown_count(s) == 1 && picks(s).len() == 2 && s.menu == Menu.Filter
+    let sent = std.json.decode<PrefsRequest>(s.outbox[s.outbox.len() - 1].body)?
+    assert sent.filters.len() == 3 && sent.filters.contains("state:merged")
+    press(mut s, Msg.DropFilter { kind: "author" })
+    assert s.filters.len() == 1
+}
+
+test "only one time can be chosen, and Any time takes it away" {
+    let s = picking()
+    s.prs[0].days = 7
+    press(mut s, Msg.Tick { kind: "updated", value: "7" })
+    assert shown_count(s) == 3
+    press(mut s, Msg.Tick { kind: "updated", value: "30" })
+    assert shown_count(s) == 4 && s.filters.len() == 1
+    press(mut s, Msg.Tick { kind: "updated", value: "" })
+    assert s.filters.is_empty()
+}
+
+test "reviews and the agent are filtered by what is known now" {
+    let s = picking()
+    s.prs[1].mine = "approved"
+    s.prs[1].moved = true
+    s.prs[2].pending = true
+    s.prs[2].agent = "new"
+    s.jobs = [Job { repo: "fe", number: 1, start: false, inbox: std.bytes.Bytes.new() }]
+    count_ticks(mut s)
+    assert tick_of(s, "mine", "none") == 3 && tick_of(s, "mine", "commits") == 1 && tick_of(s, "mine", "approved") == 1 && tick_of(s, "mine", "pending") == 1
+    assert tick_of(s, "agent", "running") == 1 && tick_of(s, "agent", "new") == 1 && tick_of(s, "agent", "none") == 2
+    s.jobs[0].running = false
+    s.jobs[0].failed = true
+    count_ticks(mut s)
+    assert tick_of(s, "agent", "failed") == 1 && tick_of(s, "agent", "running") == 0
+}
+
+test "the one being read keeps its row when it stops matching, until another is opened" {
+    let s = picking()
+    press(mut s, Msg.Tick { kind: "mine", value: "none" })
+    press(mut s, Msg.OpenPr { pr: 1 })
+    s.prs[1].mine = "approved"
+    rebuild_nav(mut s)
+    assert outline(s.nav, s.prs).starts_with("[Open in tabs 1] 0:be(1) #2 ")
+    press(mut s, Msg.OpenPr { pr: 0 })
+    assert !outline(s.nav, s.prs).contains("#2 ")
+    press(mut s, Msg.OpenPr { pr: 2 })
+    press(mut s, Msg.Tick { kind: "repo", value: "be" })
+    assert s.nav.is_empty() && hidden_all(s) == "3 open tabs and 1 other are hidden by filters."
+}
+
+test "a new list waits while the pointer is over the old one" {
+    let s = picking()
+    press(mut s, Msg.OverList { on: true })
+    list_event(mut s, "{\"type\": \"prs\", \"prs\": []}")?
+    assert s.prs.len() == 4
+    press(mut s, Msg.OverList { on: false })
+    assert s.prs.is_empty() && s.late == ""
+}
+
+test "chips name what is chosen, and count it when that does not fit" {
+    let s = picking()
+    assert chips_height(s) == 0.0
+    s.filters = ["repo:acme/orders", "repo:acme/payments"]
+    assert chip_rows(s)[0][0].1 == "orders, payments" && chip_rows(s)[0].len() == 1
+    s.filters.push("updated:7")
+    assert chip_rows(s)[0][1].1 == "Last 7 days" && chip_rows(s)[1][0].0 == ""
+    for n in 0..9 { s.filters.push("repo:acme/repository-$n") }
+    assert chip_rows(s)[0][0].1 == "11 repositories"
+}
+
+test "more than eight repositories can be searched, with the ticked ones first" {
+    let s = picking()
+    s.repos = []
+    for n in 1..10 { s.repos.push("acme/r$n") }
+    s.filters = ["repo:acme/r7"]
+    open_filters(mut s)
+    assert is_long(s, "repo") && !is_long(s, "author") && s.ticks[0].value == "acme/r7"
+    press(mut s, Msg.Tick { kind: "repo", value: "acme/r9" })
+    assert s.ticks[1].value == "acme/r1"
+    for _n in 0..9 { press(mut s, Msg.StepTick { across: 0, down: 1 }) }
+    assert s.repo_list.offset() == ui.engine.units(FILTER_ROW * 3.0)
+    s.find_repo.set("R9")
+    count_ticks(mut s)
+    assert choices_in(s, "repo").len() == 1
+}
+
+test "keys move between the columns and tick, and a click in the window ticks" {
+    let s = picking()
+    press(mut s, Msg.StepTick { across: 0, down: 1 })
+    assert s.tick_at == "repo:be"
+    press(mut s, Msg.StepTick { across: 1, down: 0 })
+    press(mut s, Msg.StepTick { across: 0, down: 1 })
+    assert s.tick_at == "author:bo"
+    press(mut s, Msg.TickHere)
+    assert s.filters.len() == 1 && s.filters[0] == "author:bo"
+    let w = ui.Scene.open<Msg>(4096, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let columns = ui.key("root").child("menu").child("box").child("columns")
+    let at = w.rect_of(columns.child("c2").child("mine").child("o-approved")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert at.h == FILTER_ROW
+    w.input_with(mut s, .Down { x: at.x + 9.0, y: at.y + 9.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: at.x + 9.0, y: at.y + 9.0 }, draw, routed)
+    assert s.filters.contains("mine:approved") && s.menu == Menu.Filter
+    w.input_with(mut s, .Down { x: 1300.0, y: 800.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: 1300.0, y: 800.0 }, draw, routed)
+    assert s.menu == Menu.Closed && s.filters.len() == 2
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let chip = w.rect_of(ui.key("root").child("frame").child("list").child("side").child("chips").child("r0").child("author").child("x")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert chip.w == CHIP_CROSS
+    w.input_with(mut s, .Down { x: chip.x + 5.0, y: chip.y + 5.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: chip.x + 5.0, y: chip.y + 5.0 }, draw, routed)
+    assert s.filters.len() == 1 && s.filters[0] == "mine:approved" && s.menu == Menu.Closed
+}
+
+test "moving the pointer over the list and away is noticed" {
+    let s = picking()
+    press(mut s, Msg.CloseMenus)
+    let w = ui.Scene.open<Msg>(4096, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Move { x: 100.0, y: 300.0 }, draw, routed)
+    assert s.over
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Move { x: 900.0, y: 300.0 }, draw, routed)
+    assert !s.over
+}
