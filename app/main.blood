@@ -101,6 +101,10 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/chat", body)?) } catch { std.sys.IoError { .. } => { s.chat_error = OFFLINE; end_chat(mut s); .None } }
                 if std.mem.replace(mut chat_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
             }
+            if !s.want_copy.is_empty() {
+                let text = std.mem.replace(mut s.want_copy, "")
+                let _ = r.with_window(Win.Main, { mut w => let _ = w.clipboard_write(text) })
+            }
             if !s.want_image.is_empty() {
                 let who = std.mem.replace(mut s.want_image, "")
                 let kinds: Vec<str> = ["png", "jpg", "jpeg", "heic"]

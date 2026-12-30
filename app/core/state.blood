@@ -92,6 +92,9 @@ pub struct State {
     agents: Vec<Choice> = []
     steps: Vec<Step> = []
     copied: u64 = 0
+    sweep: Sweep = Sweep {}
+    want_copy: str = ""
+    copied_mark: str = ""
     asks: bool = true
     folds: bool = true
     split: bool = false

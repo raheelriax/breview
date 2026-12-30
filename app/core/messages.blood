@@ -94,6 +94,8 @@ pub enum Msg {
     HideOffers
     Fold { file: u64 }
     Expand { line: u64 }
+    Sweep { key: str, phase: Sweeping, x: f32, y: f32 }
+    CopyText { text: str, mark: str }
     Reply { line: u64, to: Tab }
     Send
     Naming(ui.FieldChange)

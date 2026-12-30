@@ -133,7 +133,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 s.shift = std.num.clamp(moved, 0.0, SHIFT_MAX).to_u64()
             },
         },
-        Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; if !narrow(s) { s.drawer = false }; s.height = h; fit(mut s); if wide { weave(mut s) } else { lay_agent(mut s) } },
+        Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; if !narrow(s) { s.drawer = false }; s.height = h; fit(mut s); if wide { s.sweep = Sweep {}; weave(mut s) } else { lay_agent(mut s) } },
         Msg.OpenPr { pr } => { s.drawer = false; open_pr(mut s, pr); rebuild_nav(mut s); leave_list(mut s) },
         Msg.OpenTab { at } => { if pr_at(s, s.marks[at].repo, s.marks[at].number) is .Some(i) { open_pr(mut s, i) } },
         Msg.CloseTab { at } => {
@@ -190,6 +190,8 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.fresh = if s.folded[file] { .None } else { .Some((s.files[file].row + 1, end)) }
             weave(mut s)
         },
+        Msg.Sweep { key, phase, x, y } => { sweep(mut s, key, phase, x, y); if phase == Sweeping.Move { cmds.focus(ui.Id.none()) } else if phase == Sweeping.End && just_clicked(s) { if s.sweep.key.starts_with("chat") { cmds.focus(chat_id(s)) } else { focus_box(s, mut cmds) } } },
+        Msg.CopyText { text, mark } => copy_text(mut s, text, mark),
         Msg.Expand { line } => { if !s.opened.contains(line) { s.opened.push(line) }; s.fresh = .Some((line, line)); weave(mut s) },
         Msg.Viewed { file } => {
             s.files[file].viewed = !s.files[file].viewed

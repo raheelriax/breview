@@ -59,6 +59,9 @@ Click a line, shift-click to extend to a range, or click a file header. The comm
 tab, type a question and press Cmd+Enter.
 Answers are saved per line and reused while the code is unchanged. Blue line numbers have saved answers.
 
+Drag over a message to select its text and press Cmd+C to copy it. An answer has a copy button, and so does every comment the
+agent suggests in it: "Copy comment" copies that comment as Markdown, ready to paste.
+
 ## Comments
 
 Comments and the review summary are written in Markdown, with a toolbar for headings, bold, italic, quotes, code, links and
