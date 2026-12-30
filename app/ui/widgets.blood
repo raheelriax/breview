@@ -7,6 +7,9 @@ fn wheel(pane: Pane, move e: ui.InputEvent) -> ui.Reply<Msg> {
     match move e.kind { .Wheel { dy, dx, .. } => .Send(Msg.Scroll { pane: pane, dy: dy, dx: dx }), _ => .Pass }
 }
 
+// The wheel goes to the nearest handler below the pointer, even one behind a popup, so covered lists have none.
+fn covered(s: State) -> bool { s.panel || s.start_open || s.drawer || s.menu != Menu.Closed || asking_now(s) }
+
 fn icon(mut v: ui.View<Msg>, key: str, name: str, size: f32, hex: u32) {
     v.system_symbol(key, name, size + GLYPH_ROOM, size, 1, .Color { color: rgb(hex) })
 }
