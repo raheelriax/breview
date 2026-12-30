@@ -1,0 +1,19 @@
+name: Title
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+permissions: {}
+jobs:
+  title:
+    name: Pull request title
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          kinds='feat|fix|docs|refactor|perf|test|build|ci|chore|revert'
+          if ! printf '%s\n' "$TITLE" | grep -Eq "^($kinds)(\([a-z0-9-]+\))?!?: [^ ].*"; then
+            echo "::error::Start the title with one of ${kinds//|/, }, then a colon and a space. Example: fix: keep the focus in the text box"
+            exit 1
+          fi

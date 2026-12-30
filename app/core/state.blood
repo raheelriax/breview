@@ -92,6 +92,12 @@ pub struct State {
     agents: Vec<Choice> = []
     steps: Vec<Step> = []
     copied: u64 = 0
+    sweep: Sweep = Sweep {}
+    want_copy: str = ""
+    want_paste: Option<Which> = .None
+    typing: Option<Which> = .None
+    blink: bool = false
+    copied_mark: str = ""
     asks: bool = true
     folds: bool = true
     split: bool = false
@@ -104,6 +110,10 @@ pub struct State {
     chat_repo: str = ""
     chat_number: u64 = 0
     chat_text: str = ""
+    chat_typing: Typing = Typing {}
+    live_typing: Typing = Typing {}
+    dots: u64 = 0
+    posting_said: str = ""
     chat_status: str = ""
     chat_error: str = ""
     chat_copied: u64 = 0
@@ -133,8 +143,7 @@ pub struct State {
     start_save: bool = false
     auto: str = "off"
     prompt: PromptEvent = PromptEvent {}
-    prompt_box: Composer = Composer { room: PROMPT_TEXT, cell: PROMPT_CELL }
-    prompt_on: bool = false
+    prompt_box: Composer = Composer { room: PROMPT_TEXT }
     prompt_more: bool = false
     prompt_dirty: bool = false
     prompt_own: bool = false
@@ -169,6 +178,14 @@ pub struct State {
     hide_tree: bool = false
     zoom: u64 = 100
     shut: Vec<str> = ["Archived"]
+    standings: Vec<Standing> = []
+    want_status: bool = false
+    status_in: std.bytes.Bytes
+    status_late: Option<StandingEvent> = .None
+    status_asked: bool = false
+    over_checks: bool = false
+    folded_checks: Vec<str> = []
+    list_age: Option<u64> = .None
 }
 
 pub struct Post { path: str, body: str }
@@ -177,6 +194,6 @@ fn empty_list(row: f32) -> ui.VList { ui.VList.from(MAX_ROWS, 0, [], [], LIST_ST
 fn new_state() -> State {
     State {
         theme: theme_named(""), nav_list: empty_list(PR_ROW), files_list: empty_list(FILE_ROW), diff_list: empty_list(DIFF_ROW), agent_list: empty_list(FILE_ROW), repo_list: empty_list(FILTER_ROW), author_list: empty_list(FILTER_ROW),
-        listing: std.bytes.Bytes.new(), home_in: std.bytes.Bytes.new(), opening: std.bytes.Bytes.new(), asking: std.bytes.Bytes.new(), chat_in: std.bytes.Bytes.new(), picture_in: std.bytes.Bytes.new(), changing: std.bytes.Bytes.new(),
+        listing: std.bytes.Bytes.new(), home_in: std.bytes.Bytes.new(), opening: std.bytes.Bytes.new(), asking: std.bytes.Bytes.new(), chat_in: std.bytes.Bytes.new(), picture_in: std.bytes.Bytes.new(), changing: std.bytes.Bytes.new(), status_in: std.bytes.Bytes.new(),
     }
 }

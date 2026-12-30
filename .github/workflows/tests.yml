@@ -1,0 +1,54 @@
+name: Tests
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+# Both jobs always start, because a required check that never starts blocks the merge. They stop early when nothing they test changed.
+jobs:
+  service:
+    name: Service tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: changed
+        run: git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!LICENSE' || echo "yes=1" >> "$GITHUB_OUTPUT"
+      - if: steps.changed.outputs.yes
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - if: steps.changed.outputs.yes
+        run: |
+          python -m pip install -q --disable-pip-version-check --require-hashes --only-binary :all: -r service/requirements.txt
+          cd service && python -m tests
+  app:
+    name: App tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BLOOD_VERSION: 0.0.26
+      BLOOD_SHA256: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: changed
+        run: git diff --quiet HEAD^1 HEAD -- app .github/workflows/tests.yml || echo "yes=1" >> "$GITHUB_OUTPUT"
+      - name: Install Blood
+        if: steps.changed.outputs.yes
+        run: |
+          grep -q "toolchain: \"$BLOOD_VERSION\"" app/package.blood || { echo "::error::Blood here and in app/package.blood differ"; exit 1; }
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/blood.tar.gz" "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tar.gz" | shasum -a 256 -c
+          mkdir -p "$HOME/.blood/toolchains/v$BLOOD_VERSION"
+          tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$HOME/.blood/toolchains/v$BLOOD_VERSION"
+          echo "$HOME/.blood/toolchains/v$BLOOD_VERSION" >> "$GITHUB_PATH"
+      - if: steps.changed.outputs.yes
+        run: blood check && blood test --timeout 60
+        working-directory: app

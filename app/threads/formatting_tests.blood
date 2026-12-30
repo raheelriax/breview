@@ -3,7 +3,7 @@ namespace breview
 priv fn typed_box(text: str, anchor: u64, caret: u64) -> Composer {
     let c = Composer {}
     write_text(mut c, text)
-    c.line.select(anchor, caret)
+    select_text(mut c, anchor, caret)
     c
 }
 
@@ -14,13 +14,13 @@ test "bold wraps the selection, and pressing it again takes it off" {
     format_box(mut c, .Bold)
     assert value_of(c) == "make it fast" && picked_text(c) == (5, 7)
     format_box(mut c, .Link)
-    assert value_of(c) == "make [it](url) fast" && c.line.selected() == "url"
+    assert value_of(c) == "make [it](url) fast" && picked_words(c) == "url"
 }
 
 test "lists and quotes mark the whole paragraph and replace each other" {
     let c = typed_box("one", 1, 1)
     format_box(mut c, .Bullets)
-    assert value_of(c) == "- one" && c.line.selection.caret == 3
+    assert value_of(c) == "- one" && c.caret == 3
     format_box(mut c, .Tasks)
     assert value_of(c) == "- [ ] one"
     format_box(mut c, .Tasks)
@@ -32,15 +32,15 @@ test "lists and quotes mark the whole paragraph and replace each other" {
 
 test "Enter continues a list and ends it on an empty item" {
     let c = typed_box("  9. nine", 9, 9)
-    box_key(mut c, .Break)
+    break_line(mut c)
     assert value_of(c) == "  9. nine\n  10. "
-    box_key(mut c, .Break)
+    break_line(mut c)
     assert value_of(c) == "  9. nine\n"
     let done = typed_box("- [x] done", 10, 10)
-    box_key(mut done, .Break)
+    break_line(mut done)
     assert value_of(done) == "- [x] done\n- [ ] "
     let plain = typed_box("# Title", 7, 7)
-    box_key(mut plain, .Break)
+    break_line(mut plain)
     assert value_of(plain) == "# Title\n"
 }
 
@@ -66,8 +66,8 @@ test "a suggestion starts from the new lines, and its preview shows what changes
     press(mut s, Msg.Pick { row: 4, extend: false })
     write_text(mut s.box, "Shorter")
     press(mut s, Msg.Format { which: .Comment, how: .Suggest })
-    assert value_of(s.box) == "Shorter\n```suggestion\nnew\n```" && s.box.line.value == "new" && in_format(s.box, .Suggest)
-    s.box.line.set("newer")
+    assert value_of(s.box) == "Shorter\n```suggestion\nnew\n```" && s.box.text[s.box.caret - 3..s.box.caret] == "new" && in_format(s.box, .Suggest)
+    type_text(mut s.box, "er")
     let rows = preview_rows(s, .Comment)
     assert rows.len() == 5 && rows[2].tone == Tone.Head && rows[3].tone == Tone.Del && rows[3].spans[0].t == "new" && rows[4].spans[0].t == "newer"
     s.tab = .Ask
@@ -103,9 +103,9 @@ test "typing @ offers people and # offers pull requests" {
 
 test "a link pasted over a word links that word" {
     let c = Composer {}
-    c.line.set("see docs")
-    c.line.select(4, 8)
-    box_change(mut c, ui.FieldChange { operation: .Paste, selection: c.line.selection, text: "https://x.y/z" })
+    write_text(mut c, "see docs")
+    select_text(mut c, 4, 8)
+    paste_text(mut c, "https://x.y/z")
     assert value_of(c) == "see [docs](https://x.y/z)"
 }
 
@@ -116,10 +116,10 @@ test "tools that do not fit move into the last button, and the one in use is mar
     assert groups.len() == 5 && groups_shown(groups, 900.0) == 5 && groups_shown(groups, 300.0) == 3
     write_text(mut s.box, "- one")
     assert in_format(s.box, .Bullets) && !in_format(s.box, .Tasks)
-    s.box.line.set("a **b** c")
-    s.box.line.select(5, 5)
+    write_text(mut s.box, "a **b** c")
+    put_caret(mut s.box, 5)
     assert in_format(s.box, .Bold)
-    s.box.line.select(8, 8)
+    put_caret(mut s.box, 8)
     assert !in_format(s.box, .Bold)
 }
 
@@ -128,4 +128,68 @@ test "an empty comment is not sent" {
     press(mut s, Msg.Pick { row: 4, extend: false })
     press(mut s, Msg.Send)
     assert s.changes.is_empty() && !(s.picked is .None)
+}
+
+priv fn made(text: str, anchor: u64, caret: u64, f: Format) -> str { let c = typed_box(text, anchor, caret); format_box(mut c, f); value_of(c) }
+
+test "bold, italic and code take the word at the caret, and leave spaces outside the marks" {
+    assert made("make it fast", 6, 6, .Bold) == "make **it** fast"
+    assert made("make it fast", 4, 8, .Bold) == "make **it** fast"
+    assert made("make it fast", 5, 7, .Italic) == "make _it_ fast" && made("make it fast", 5, 7, .Code) == "make `it` fast"
+    assert made("", 0, 0, .Bold) == "****"
+    assert made("make **it** fast", 5, 11, .Bold) == "make it fast" && made("make **it** fast", 8, 8, .Bold) == "make it fast"
+}
+
+test "marks go on every selected line, and code lines become a block" {
+    assert made("one\n\n- two", 0, 10, .Bold) == "**one**\n\n- **two**"
+    assert made("a\nb", 0, 3, .Code) == "```\na\nb\n```"
+}
+
+test "lists, tasks, quotes and headings change every selected line and come off again" {
+    for f in [Format.Bullets, .Numbers, .Tasks, .Quote, .Heading] {
+        let c = typed_box("one\ntwo\n\nthree", 1, 11)
+        format_box(mut c, f)
+        let all = value_of(c)
+        assert all == match f { Format.Bullets => "- one\n- two\n\n- three", Format.Numbers => "1. one\n2. two\n\n3. three", Format.Tasks => "- [ ] one\n- [ ] two\n\n- [ ] three", Format.Quote => "> one\n> two\n\n> three", _ => "### one\n### two\n\n### three" }
+        assert in_format(c, f)
+        format_box(mut c, f)
+        assert value_of(c) == "one\ntwo\n\nthree"
+    }
+}
+
+test "a link takes a chosen address or a chosen text, and every tool can be undone" {
+    assert made("https://x.y", 0, 11, .Link) == "[](https://x.y)" && made("", 0, 0, .Link) == "[](url)"
+    for f in [Format.Bold, .Italic, .Code, .Link, .Bullets, .Numbers, .Tasks, .Quote, .Heading, .Mention, .Reference] {
+        let c = typed_box("make it", 5, 7)
+        format_box(mut c, f)
+        assert value_of(c) != "make it"
+        go_back(mut c, false)
+        assert value_of(c) == "make it" && picked_text(c) == (5, 7)
+    }
+}
+
+test "Enter in a code block keeps the indent and does not continue a list" {
+    let c = typed_box("```\n  - a", 9, 9)
+    break_line(mut c)
+    assert value_of(c) == "```\n  - a\n  "
+}
+
+test "code inside bold text is shown as code" { assert read(markdown("**`scope` omitted:** yes", 600.0)) == "{scope}< omitted:> yes/" }
+
+test "every tool works next to accents and emoji, wherever the caret is" {
+    let text = "é **ü** 1é 🎉 @é"
+    for f in [Format.Bold, .Italic, .Code, .Link, .Bullets, .Numbers, .Tasks, .Quote, .Heading, .Mention, .Reference] {
+        let at: u64 = 0
+        while true {
+            let c = typed_box(text, at, at)
+            let _ = in_format(c, f)
+            format_box(mut c, f)
+            let _ = in_format(c, f)
+            let _ = looked_up(c)
+            go_back(mut c, false)
+            assert value_of(c) == text
+            if at == text.len() { break }
+            at = later(text, at)
+        }
+    }
 }

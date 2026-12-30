@@ -1,10 +1,12 @@
 """Reviews by the agent."""
 import asyncio, hashlib, json, subprocess, threading, time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-from agents import cli, review, sdk
+from agents import cli, review, sdk, whole
 from config import commands, settings
 import localgit
-from github import diff
+from github import diff, lookups, material, others
 from hosts import get
 from notes import share
 
@@ -60,10 +62,15 @@ class Reviews:
             self.emit_answers(clone, name, number, emit)
             emit({"type": "status", "text": review.outcome(0, 0, len(skipped)) + drafted})
             return
-        root, indexed = self.workspaces.prepare(clone, name, number, emit, cli.indexable(repo))
+        with ThreadPoolExecutor(1) as pool:
+            rest = pool.submit(others.gather, repo, clone, number, self.cache)
+            root, indexed = self.workspaces.prepare(clone, name, number, emit, cli.indexable(repo))
+            rest = rest.result()
         emit({"type": "started", "text": f"Reviewing {len(todo)} files"})
         emit({"type": "step", "kind": "start", "text": commands.check(prompt, repo.get("path"))[0], "words": "", "seconds": 0})
-        known = [a for a in self.notes(repo, number, tree, head, {f["path"] for f in todo}) if not (a["source"] and a["outdated"])]
+        browse = not settings.unattended(repo)
+        lead, folders = review.guides(repo["skills"], browse, asked, whole.SYSTEM)
+        known = [a for a in self.notes(repo, number, tree, head, {f["path"] for f in (files if lead else todo)}) if not (a["source"] and a["outdated"])]
         title = self.about(repo, number)
         names, _ = localgit.changes(clone, number, [])
         shown, began = 0.0, time.time()
@@ -75,10 +82,17 @@ class Reviews:
                 shown = time.time()
                 self.emit_answers(clone, name, number, emit)
 
+        if lead:
+            report = self.follow(repo, number, clone, root, indexed, prompt, files, todo, known, names, save, emit, lead, folders, rest, browse)
+            emit({"type": "progress", "done": len(todo), "total": len(todo), "notes": 0, "seconds": int(time.time() - began)})
+            drafted = self.after_review(repo, number, tree, head, True, began, report) + self.share_notes(repo, clone, number)
+            self.emit_answers(clone, name, number, emit)
+            emit({"type": "status", "text": review.outcome(len(todo), 0, len(skipped)) + drafted})
+            return
         work = review.review(root, indexed, title, names, todo, known, seen,
                              lambda paths: self.store.start_review(name, number, paths), save,
                              lambda key, digest: self.store.finish_review(name, number, {key: digest}, repo["save_notes"]), emit,
-                             *review.guides(repo["skills"], browse=not settings.unattended(repo), asked=asked), settings.brain(repo))
+                             brain=settings.brain(repo), others=rest)
         try:
             done = asyncio.run(sdk.until_stopped(work, emit.closed))
             drafted = self.after_review(repo, number, tree, head, len(done) == len(todo), began)
@@ -86,6 +100,35 @@ class Reviews:
         finally:
             self.emit_answers(clone, name, number, emit)
         emit({"type": "status", "text": review.outcome(len(done), len(todo) - len(done), len(skipped)) + drafted})
+
+    def follow(self, repo, number, clone, root, indexed, prompt, files, todo, known, names, save, emit, lead, folders, rest, browse) -> str:
+        """The reviewer gave rules, so they lead: one agent follows them over the whole pull request. Its report goes to the chat."""
+        name, fresh = repo["name"], {f["path"] for f in todo}
+        try:
+            about = get(repo).overview(repo, number)
+        except (RuntimeError, subprocess.SubprocessError):
+            about = json.loads(self.about(repo, number))
+        try:
+            about = {"live": lookups.state(repo, number), **about}
+        except (RuntimeError, subprocess.SubprocessError):
+            about = {"live": "not known", **about}
+        brain = settings.brain(repo)
+        shown, long = whole.fitting(files)
+        kept = material.gather(clone, number, [f["path"] for f in files], long, self.cache.resolve() / "material" / name / str(number),
+                               lookups.blames(clone, number, files) if brain[0] in cli.NAMES else "")
+        source = commands.source(prompt, repo.get("path"))
+        if browse and source.endswith("/SKILL.md") and Path(source).is_absolute():
+            folders = (*folders, Path(source).resolve().parent)
+        asked = whole.prompt_for(about, names, shown, long, kept, source, [a for a in known if a["path"] in fresh], [a for a in known if a["path"] not in fresh],
+                                 sorted(fresh) if len(fresh) < len(files) else [], rest)
+        self.store.start_review(name, number, sorted(fresh))
+        report = asyncio.run(sdk.until_stopped(whole.run(root, indexed, asked, files, save, emit, lead, (*folders, kept, *rest[1]), brain, lookups.Lookups(clone, number)), emit.closed))
+        self.store.finish_review(name, number, {f["path"]: f["digest"] for f in todo}, repo["save_notes"])
+        if report:
+            head = localgit.tree(clone, number)[0]
+            self.store.answer_chat(self.store.ask_chat(name, number, prompt or "Review", head, 0, repo["save_notes"]), report)
+            self.emit_chat(clone, name, number, emit)
+        return report
 
     def share_notes(self, repo, clone, number) -> str:
         if not (repo["share"] and repo["save_notes"]):

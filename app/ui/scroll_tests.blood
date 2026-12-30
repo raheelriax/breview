@@ -1,12 +1,11 @@
 namespace breview
 
-priv fn wheeled(mut s: State, x: f32) -> f32 {
+priv fn wheeled(mut s: State, x: f32) {
     let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
     w.prefer(.Instant)
     let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
     w.input_with(mut s, .Wheel { x: x, y: 500.0, dy: 60.0 }, draw, routed)
-    w.scroll_of(frame("home"))
 }
 
 test "the wheel over the list of pull requests moves only that list" {
@@ -14,7 +13,7 @@ test "the wheel over the list of pull requests moves only that list" {
     s.prs = []
     for n in 1..80 { s.prs.push(pr(n, "fe", "ana", [], "open")) }
     rebuild_nav(mut s)
-    let _ = wheeled(mut s, 100.0)
+    wheeled(mut s, 100.0)
     assert s.nav_list.offset() == ui.engine.units(60.0)
     assert s.diff_list.offset() == ui.engine.units(0.0)
 }
@@ -26,7 +25,7 @@ test "the wheel over the files moves only the files" {
     for n in 1..80 { s.files.push(changed_file("src/f$n.ts", 0)); s.folded.push(false) }
     for _k in 0..500 { add_row(mut s, Row { k: "ctx", o: 9, n: 9, t: "x" }) }
     grow_tree(mut s)
-    let _ = wheeled(mut s, 450.0)
+    wheeled(mut s, 450.0)
     assert s.files_list.offset() == ui.engine.units(60.0)
     assert s.diff_list.offset() == ui.engine.units(0.0)
 }
@@ -50,10 +49,68 @@ test "the wheel over the agent panel moves only the panel, beside the diff and o
     }
 }
 
-test "the wheel over Home moves Home and not the list beside it" {
+test "each column of Home scrolls by itself, under the numbers" {
     let s = at_home()
-    for i in 2..30 { s.home.ready.push(home_row(s, i % 2, "a")) }
+    for i in 2..30 { s.home.ready.push(home_row(s, i % 2, "a")); s.home.fresh.push(home_row(s, i % 2, "b")) }
     press(mut s, Msg.AllRows { part: .Ready })
-    assert wheeled(mut s, 800.0) == 60.0
+    press(mut s, Msg.AllRows { part: .Fresh })
+    let columns = frame("home").child("columns")
+    for side in [("left", 500.0f32, "right"), ("right", 1300.0f32, "left")] {
+        let w = scene_of(s)
+        w.input_with(mut s, .Wheel { x: side.1, y: 600.0, dy: 60.0 }, draw, routed)
+        assert w.scroll_of(columns.child(side.0)) == 60.0 && w.scroll_of(columns.child(side.2)) == 0.0
+    }
     assert s.nav_list.offset() == ui.engine.units(0.0)
+}
+
+priv fn scene_of(s: State) -> ui.Scene<Msg> {
+    let w = ui.Scene.open<Msg>(4096, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w
+}
+
+priv fn long_diff_open() -> State {
+    let s = reviewed()
+    for _k in 0..500 { add_row(mut s, Row { k: "ctx", o: 9, n: 9, t: "x" }) }
+    s
+}
+
+test "the wheel over the pending comments scrolls them and not the diff behind" {
+    let s = long_diff_open()
+    for i in 0..20 { s.answers.push(known("d$i", "draft", 5, 5, "new\n")) }
+    s.panel = true
+    let w = scene_of(s)
+    let list = ui.key("root").child("over").child("panel").child("drafts")
+    let at = w.rect_of(list) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert at.h > 100.0
+    for _k in 0..60 { w.input_with(mut s, .Wheel { x: at.x + 50.0, y: at.y + 50.0, dy: 60.0 }, draw, routed) }
+    assert w.scroll_of(list) > 60.0
+    assert s.diff_list.offset() == ui.engine.units(0.0)
+}
+
+test "nothing behind an open panel, menu or question scrolls" {
+    for k in 0..5 {
+        let s = long_diff_open()
+        if k == 0 { s.panel = true }
+        if k == 1 { s.start_open = true }
+        if k == 2 { s.menu = .View }
+        if k == 3 { s.drawer = true }
+        if k == 4 { s.question = .Quit }
+        let w = scene_of(s)
+        w.input_with(mut s, .Wheel { x: 900.0, y: 700.0, dy: 60.0 }, draw, routed)
+        assert s.diff_list.offset() == ui.engine.units(0.0)
+    }
+}
+
+test "the wheel over the drawer moves its list and not the diff" {
+    let s = long_diff_open()
+    s.prs = []
+    for n in 1..80 { s.prs.push(pr(n, "fe", "ana", [], "open")) }
+    rebuild_nav(mut s)
+    s.drawer = true
+    let w = scene_of(s)
+    w.input_with(mut s, .Wheel { x: 100.0, y: 500.0, dy: 60.0 }, draw, routed)
+    assert s.nav_list.offset() == ui.engine.units(60.0) && s.diff_list.offset() == ui.engine.units(0.0)
 }

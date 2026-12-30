@@ -1,7 +1,10 @@
 namespace breview
 
 // A private question about the whole pull request. moved is true when commits came after the answer.
-@derive(std.Json) pub struct Talk { id: u64, question: str, answer: str, moved: bool, commits: u64 }
+@derive(std.Json) pub struct Talk { id: u64, question: str, answer: str, moved: bool, commits: u64, comments: Vec<Said> = [] }
+
+// A comment that the agent wrote in the chat. "state" is open, posted or removed.
+@derive(std.Json) pub struct Said { id: str, path: str, side: str, first: u64, last: u64, body: str, state: str }
 @derive(std.Json) struct ChatEvent { r#type: str, repo: str, number: u64, talks: Vec<Talk> }
 @derive(std.Json) struct ChatRequest { repo: str, number: u64, question: str, again: u64 }
 @derive(std.Json) struct ChatsRequest { repo: str, number: u64, action: str, id: u64 }
@@ -10,7 +13,7 @@ fn ready_questions() -> Vec<str> { ["What is this pull request about?", "What sh
 
 fn chat_id(s: State) -> ui.Id {
     let panel = if agent_over(s) { ui.key("root").child("beside") } else { frame("split") }
-    panel.child("agent").child("all").child("foot").child("ask").child("area").child("field")
+    panel.child("agent").child("all").child("foot").child("ask").child("box").child("area").child("field")
 }
 
 fn chatting(s: State, repo: str, number: u64) -> bool { s.chat_busy && s.chat_repo == repo && s.chat_number == number }
@@ -22,6 +25,7 @@ fn chat_ask(mut s: State, question: str, again: u64) {
     s.chat_number = s.number
     s.chat_busy = true
     s.chat_text = ""
+    s.chat_typing = Typing {}
     s.chat_status = "Starting"
     s.chat_error = ""
     s.want_chat = std.json.encode(ChatRequest { repo: s.repo.clone(), number: s.number, question: question.clone(), again: again })
@@ -38,6 +42,8 @@ fn chat_ask(mut s: State, question: str, again: u64) {
 
 fn chat_stop(mut s: State) {
     if !s.chat_busy { return }
+    if s.chat_typing.over { finish_chat(mut s); return }
+    s.chat_typing = Typing {}
     s.chat_busy = false
     s.stop_chat = true
     s.chat_error = "You stopped this answer. Your question is kept."
@@ -50,22 +56,29 @@ fn chats(mut s: State, action: str, id: u64) { s.changes.push(Post { path: "/cha
 fn take_talks(mut s: State, line: str) fails { std.json.Bad } {
     let e = std.json.decode<ChatEvent>(line)?
     if e.repo != s.repo || e.number != s.number { return }
+    s.chat_typing.late = ""
     s.talks = move e.talks
     lay_agent(mut s)
 }
 
 fn chat_event(mut s: State, line: str) fails { std.json.Bad } {
-    if line.starts_with("{\"type\": \"chat\"") { return take_talks(mut s, line)? }
+    if line.starts_with("{\"type\": \"chat\"") {
+        if !s.chat_typing.wait.is_empty() { s.chat_typing.late = line.clone(); return }
+        return take_talks(mut s, line)?
+    }
+    if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
     if line.starts_with("{\"type\": \"done\"") { return }
     let e = std.json.decode<TextEvent>(line)?
+    if e.r#type == "clear" { s.chat_text = ""; s.chat_typing.wait = ""; lay_agent(mut s); return }
     let end = at_end(s)
-    if e.r#type == "error" { s.chat_error = "${e.text} Your question is kept." } else if e.r#type == "text" { s.chat_text.push(e.text) } else { s.chat_status = move e.text }
+    if e.r#type == "error" { s.chat_typing = Typing {}; s.chat_error = "${e.text} Your question is kept." } else if e.r#type == "text" { if s.still { s.chat_text.push(e.text) } else { s.chat_typing.wait.push(e.text) }; s.chat_status = "Writing" } else { s.chat_status = move e.text }
     lay_agent(mut s)
     if end { let _ = s.agent_list.scroll_to(s.agent_tall) }
 }
 
 fn end_chat(mut s: State) {
     if !s.chat_busy { return }
+    if !s.chat_typing.wait.is_empty() { s.chat_typing.over = true; return }
     s.chat_busy = false
     lay_agent(mut s)
     settle_question(mut s)
@@ -104,12 +117,12 @@ fn go_to_place(mut s: State, text: str) {
 }
 
 fn talk_rows(s: State, text: str) -> Vec<MdRow> {
-    let rows = markdown(text, CHAT_TEXT)
+    let rows = with_copy(markdown(text, CHAT_TEXT), text)
     for r in mut rows { if !r.block { for p in mut r.spans { if p.ink == Ink.Code && !(place_in(s, p.t) is .None) { p.ink = .File } } } }
     rows
 }
 
-fn talk_text(s: State, at: u64) -> str { if chat_live(s, at) { s.chat_text.clone() } else { s.talks[at].answer.clone() } }
+fn talk_text(s: State, at: u64) -> str { if chat_live(s, at) { s.chat_text.split("`````comment")[0].clone() } else { s.talks[at].answer.clone() } }
 
 fn talk_wrong(s: State, at: u64) -> str {
     if !s.talks[at].answer.is_empty() || chat_live(s, at) { return "" }
@@ -125,9 +138,16 @@ fn answer_height(s: State, at: u64) -> f32 {
     SPACE_4 + std.num.max(said, AVATAR) + CONTROL_SMALL + SPACE_8
 }
 
-fn chat_height(s: State, at: u64) -> f32 { question_height(s, at) + answer_height(s, at) + (if s.talks[at].moved { CHAT_DIVIDER } else { 0.0 }) }
+fn chat_height(s: State, at: u64) -> f32 { question_height(s, at) + answer_height(s, at) + said_height(s.talks[at]) + (if s.talks[at].moved { CHAT_DIVIDER } else { 0.0 }) }
+
+fn said_tall(c: Said) -> f32 { SPACE_8 * 2.0 + CONTROL_SMALL + wrapped(c.body, SAID_TEXT).to_f32() * LINE_BODY + SPACE_6 + CONTROL_SMALL }
+fn said_height(c: Talk) -> f32 {
+    let tall: f32 = 0.0
+    for x in c.comments { tall += said_tall(x) + SPACE_8 }
+    tall
+}
 
 fn moved_text(t: Talk) -> str { if t.commits == 0 { "New commits since this answer" } else { "${counted(t.commits, "new commit")} since this answer" } }
 
-fn chat_box_height(s: State) -> f32 { std.num.clamp(box_lines(s.chat_box).to_f32() * LINE_BODY + SPACE_10, CONTROL, CHAT_MOST) }
+fn chat_box_height(s: State) -> f32 { box_tall(s, .Chat) }
 fn chat_foot(s: State) -> f32 { EDGE + SPACE_10 + chat_box_height(s) + SPACE_6 + LINE + SPACE_12 }

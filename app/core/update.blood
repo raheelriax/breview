@@ -32,7 +32,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"ready\"") { s.ready = std.json.decode<ReadyEvent>(line)?.ready; return }
     if line.starts_with("{\"type\": \"done\"") { return }
     let e = std.json.decode<TextEvent>(line)?
-    if e.r#type == "posted" { s.panel = false }
+    if e.r#type == "posted" { s.panel = false; ask_status(mut s) }
     s.notice = move e.text
 }
 
@@ -133,7 +133,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 s.shift = std.num.clamp(moved, 0.0, SHIFT_MAX).to_u64()
             },
         },
-        Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; if !narrow(s) { s.drawer = false }; s.height = h; fit(mut s); if wide { weave(mut s) } else { lay_agent(mut s) } },
+        Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; if !narrow(s) { s.drawer = false }; s.height = h; fit(mut s); if wide { s.sweep = Sweep {}; weave(mut s) } else { lay_agent(mut s) } },
         Msg.OpenPr { pr } => { s.drawer = false; open_pr(mut s, pr); rebuild_nav(mut s); leave_list(mut s) },
         Msg.OpenTab { at } => { if pr_at(s, s.marks[at].repo, s.marks[at].number) is .Some(i) { open_pr(mut s, i) } },
         Msg.CloseTab { at } => {
@@ -190,6 +190,8 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.fresh = if s.folded[file] { .None } else { .Some((s.files[file].row + 1, end)) }
             weave(mut s)
         },
+        Msg.Sweep { key, phase, x, y } => { sweep(mut s, key, phase, x, y); if phase == Sweeping.Move { cmds.focus(ui.Id.none()) } else if phase == Sweeping.End && just_clicked(s) { if s.sweep.key.starts_with("chat") { cmds.focus(chat_id(s)) } else { focus_box(s, mut cmds) } } },
+        Msg.CopyText { text, mark } => copy_text(mut s, text, mark),
         Msg.Expand { line } => { if !s.opened.contains(line) { s.opened.push(line) }; s.fresh = .Some((line, line)); weave(mut s) },
         Msg.Viewed { file } => {
             s.files[file].viewed = !s.files[file].viewed
@@ -206,23 +208,19 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             let from = line
             for i in pinned(s, line) { from = std.num.min(from, s.spots[i].from) }
             show(mut s, from, line)
+            see_typing(mut s)
             focus_box(s, mut cmds)
         },
-        Msg.Edit { which, change } => {
-            s.offer_at = 0
-            s.offer_off = false
-            match which { Which.Comment => edit_box(mut s.box, change), Which.Summary => { edit_box(mut s.summary, change); s.confirm = false }, Which.Prompt => { edit_box(mut s.prompt_box, change); s.prompt_dirty = true }, Which.Chat => { edit_box(mut s.chat_box, change); lay_agent(mut s) } }
-            if which == Which.Comment { settle(mut s); room_for_offers(mut s) }
-        },
-        Msg.Key { which, key } => {
-            match which { Which.Comment => { box_key(mut s.box, key); settle(mut s) }, Which.Summary => box_key(mut s.summary, key), Which.Prompt => { prompt_key(mut s.prompt_box, key); s.prompt_dirty = true }, Which.Chat => { box_key(mut s.chat_box, key); lay_agent(mut s) } }
-        },
+        Msg.Box { which, e } => box_input(mut s, which, move e),
+        Msg.Blink => s.blink = !s.blink,
         Msg.TabTo { to } => { s.tab = to; s.preview = .None; settle(mut s); focus_box(s, mut cmds) },
         Msg.Format { which, how } => {
             s.more_tools = .None
-            s.offer_off = false
             if how == Format.Suggest { suggest(mut s); focus_box(s, mut cmds); return }
-            if which == Which.Comment { format_box(mut s.box, how); settle(mut s); room_for_offers(mut s); focus_box(s, mut cmds) } else { format_box(mut s.summary, how); s.confirm = false; cmds.focus(summary_id()) }
+            let c = take_box(mut s, which)
+            format_box(mut c, how)
+            put_box(mut s, which, move c, true)
+            cmds.focus(box_id(s, which))
         },
         Msg.Preview { which } => {
             let on = if s.preview is .Some(now) { now == which } else { false }
@@ -237,14 +235,16 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             let found = offers(s, which)
             if at >= found.len() { return }
             let text = found[at].write.clone()
-            if which == Which.Comment { take_offer(mut s.box, text); settle(mut s); focus_box(s, mut cmds) } else { take_offer(mut s.summary, text); cmds.focus(summary_id()) }
-            s.offer_at = 0
+            let c = take_box(mut s, which)
+            take_offer(mut c, text)
+            put_box(mut s, which, move c, true)
+            cmds.focus(box_id(s, which))
         },
         Msg.HideOffers => s.offer_off = true,
         Msg.Send => { if value_of(s.box).trim().is_empty() { return }; if s.tab == Tab.Ask && s.editing.is_empty() { ask_typed(mut s) } else { add_comment(mut s) } },
         Msg.Naming(change) => { let _ = s.name.apply_change(change) },
         Msg.AskAgain { question } => ask(mut s, question, true),
-        Msg.Stop => { s.busy = false; s.want_stop = true },
+        Msg.Stop => stop_ask(mut s),
         Msg.Close => close_dock(mut s),
         Msg.Leave => if unsaved_text(s) { pose(mut s, .Discard, mut cmds) } else { close_dock(mut s) },
         Msg.OpenNote { answer } => { let at = s.spots[answer]; show(mut s, at.from, at.to); focus_box(s, mut cmds) },
@@ -262,11 +262,10 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             start_review(mut s, .Some(text), save)
         },
         Msg.CloseStart => { if s.starting { stop_review(mut s) }; s.starting = false; s.start_open = false },
-        Msg.EditPrompt => { s.prompt_on = true; cmds.focus(prompt_id(s)) },
-        Msg.Insert { what } => { insert_text(mut s.prompt_box, what); s.prompt_on = true; s.prompt_dirty = true; cmds.focus(prompt_id(s)) },
+        Msg.Insert { what } => { insert_text(mut s.prompt_box, what); s.prompt_dirty = true; cmds.focus(prompt_id(s)) },
         Msg.UndoPrompt => { let text = s.prompt.saved.clone(); fill_prompt(mut s, text); s.prompt_dirty = true; s.start_save = false },
-        Msg.SavePrompt => { let at = s.scope.clone(); let text = value_of(s.prompt_box); s.prompt_on = false; setting(mut s, "set", at, "prompt", text) },
-        Msg.OwnPrompt => { s.prompt_own = true; s.prompt_on = true; cmds.focus(prompt_id(s)) },
+        Msg.SavePrompt => { let at = s.scope.clone(); let text = value_of(s.prompt_box); setting(mut s, "set", at, "prompt", text) },
+        Msg.OwnPrompt => { s.prompt_own = true; cmds.focus(prompt_id(s)) },
         Msg.KeepPrompt => s.start_save = !s.start_save,
         Msg.MorePrompt => s.prompt_more = !s.prompt_more,
         Msg.CheckPrompt => { s.prompt_dirty = false; let text = value_of(s.prompt_box); ask_prompt(mut s, .Some(text)) },
@@ -333,6 +332,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.OpenMenu { menu } => {
             s.menu = if s.menu == menu { .Closed } else { menu }
             if s.menu == Menu.Filter { open_filters(mut s) }
+            if s.menu == Menu.Checks { s.folded_checks = ["passed"] } else { leave_checks(mut s) }
             if s.menu == Menu.Named { cmds.focus(ui.key("root").child("menu").child("box").child("name")) }
         },
         Msg.Stay => {},
@@ -379,7 +379,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Beat => s.beat = !s.beat,
         Msg.Slow => s.slow = true,
         Msg.Calm => s.confirm = false,
-        Msg.CloseMenus => { s.menu = .Closed; s.drawer = false; s.picking = "" },
+        Msg.CloseMenus => { s.menu = .Closed; leave_checks(mut s); s.drawer = false; s.picking = "" },
         Msg.ToggleList => {
             s.menu = .Closed
             if narrow(s) { s.drawer = !s.drawer } else { s.hide_list = !s.hide_list; keep_prefs(mut s); relay(mut s) }
@@ -414,7 +414,15 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.SortBy { by } => { if s.sort != by { s.sort = by; s.flip = false; regroup(mut s) } },
         Msg.Order { flip } => { s.flip = flip; regroup(mut s) },
         Msg.PickName { name } => { s.name.set(name); save_name(mut s) },
-        Msg.Refresh => { s.want_list = true; s.want_home = true; s.list_status = "Refreshing" },
+        Msg.Refresh => { s.want_list = true; s.want_home = true; s.list_status = "Refreshing"; ask_status(mut s) },
+        Msg.Type => type_on(mut s),
+        Msg.Dots => s.dots += 1,
+        Msg.PostSaid { id } => post_said(mut s, id),
+        Msg.Age => grow_older(mut s),
+        Msg.CheckStatus { asked } => { s.status_asked = asked; ask_status(mut s) },
+        Msg.OpenLink { url } => s.outbox.push(Post { path: "/status", body: std.json.encode(StatusRequest { action: "open", repo: s.repo.clone(), number: s.number, url: url }) }),
+        Msg.FoldChecks { kind } => { if s.folded_checks.contains(kind) { s.folded_checks = without(s.folded_checks, kind) } else { s.folded_checks.push(kind.clone()) } },
+        Msg.OverChecks { on } => { s.over_checks = on; if !on { take_late(mut s) } },
     }
 }
 

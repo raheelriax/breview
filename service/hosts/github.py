@@ -110,11 +110,11 @@ def my_reviews(repos: list[dict]) -> list[dict]:
 
 def overview(repo: dict, number: int) -> dict:
     """What a pull request says about itself, for the agent: description, commits and what people wrote."""
-    pr = json.loads(localgit.run("gh", "pr", "view", number, "-R", repo["name"], "--json", "title,body,author,baseRefName,headRefName,commits,comments,reviews"))
+    pr = json.loads(localgit.run("gh", "pr", "view", number, "-R", repo["name"], "--json", "title,body,author,state,isDraft,baseRefName,headRefName,commits,comments,reviews"))
     who = lambda item: (item.get("author") or {}).get("login", "ghost")
     lines = [{"path": t["path"], "line": t["line"], "resolved": t["resolved"], "comments": [f"{c['author']}: {c['body'][:1000]}" for c in t["comments"]]}
              for t in threads(repo, number)[0]]
-    return {"title": pr["title"], "author": who(pr), "branch": pr["headRefName"], "base": pr["baseRefName"], "description": (pr["body"] or "")[:12000],
+    return {"title": pr["title"], "author": who(pr), "state": "draft" if pr["isDraft"] else pr["state"].lower(), "branch": pr["headRefName"], "base": pr["baseRefName"], "description": (pr["body"] or "")[:12000],
             "commits": [c["messageHeadline"] for c in pr["commits"]][-60:],
             "comments": [f"{who(c)}: {c['body'][:1000]}" for c in [*pr["comments"], *pr["reviews"]] if c["body"]][-30:], "comments on lines": lines[-40:]}
 
@@ -140,6 +140,10 @@ def bare_clone(repo: dict, cache: Path) -> Path:
     localgit.run("git", "-C", partial, "remote", "set-url", "origin", url)
     partial.rename(path)
     return path
+
+
+def fetch(clone: Path, *refs: str):
+    localgit.run("git", "-C", clone, "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential", "fetch", "-q", "--no-tags", "origin", *refs, timeout=300)
 
 
 def patch(clone: Path, pr: dict) -> tuple[str, str]:

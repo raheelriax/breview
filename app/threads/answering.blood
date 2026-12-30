@@ -1,0 +1,71 @@
+namespace breview
+
+const TYPE_EVERY: i64 = 33
+const DOTS_EVERY: i64 = 350
+const TYPE_LEAST: u64 = 2
+const TYPE_MOST: u64 = 20
+const TYPE_SHARE: u64 = 40
+
+// Agents often send a whole answer at once. The part that is not shown yet waits here and is typed out,
+// and the saved answer that replaces it waits in "late" until then.
+@derive(std.Default) pub struct Typing { wait: str = "", late: str = "", over: bool = false }
+
+fn typing(s: State) -> bool { !s.chat_typing.wait.is_empty() || !s.live_typing.wait.is_empty() }
+
+// The next letters to show. The more that waits, the more at once.
+fn next_letters(mut w: Typing) -> str {
+    let end: u64 = 0
+    for _n in 0..std.num.clamp(w.wait.len() / TYPE_SHARE, TYPE_LEAST, TYPE_MOST) { if end < w.wait.len() { end = later(w.wait, end) } }
+    let out = w.wait[0..end].clone()
+    w.wait = w.wait[end..w.wait.len()].clone()
+    out
+}
+
+fn type_on(mut s: State) {
+    if !s.chat_typing.wait.is_empty() {
+        let end = at_end(s)
+        s.chat_text.push(next_letters(mut s.chat_typing))
+        if s.chat_typing.wait.is_empty() { finish_chat(mut s) }
+        lay_agent(mut s)
+        if end { let _ = s.agent_list.scroll_to(s.agent_tall) }
+    }
+    if !s.live_typing.wait.is_empty() {
+        s.live.text.push(next_letters(mut s.live_typing))
+        if s.live_typing.wait.is_empty() { finish_ask(mut s) }
+        if live_here(s, s.live_line) { weave(mut s) }
+    }
+}
+
+fn finish_chat(mut s: State) {
+    let held = std.mem.take(mut s.chat_typing)
+    if !held.late.is_empty() { take_talks(mut s, held.late) catch { _ => {} } }
+    if held.over { end_chat(mut s) }
+}
+
+fn finish_ask(mut s: State) {
+    let held = std.mem.take(mut s.live_typing)
+    if !held.late.is_empty() { ask_event(mut s, held.late) catch { _ => {} } }
+    if held.over { end_ask(mut s) }
+}
+
+fn end_ask(mut s: State) {
+    if !s.live_typing.wait.is_empty() { s.live_typing.over = true; return }
+    s.busy = false
+    settle_question(mut s)
+}
+
+fn stop_ask(mut s: State) {
+    if s.live_typing.over { finish_ask(mut s); return }
+    s.live_typing = Typing {}
+    s.busy = false
+    s.want_stop = true
+}
+
+// The words of a running state, with dots that come and go.
+fn dotted(s: State, text: str) -> str {
+    if text.is_empty() { return "" }
+    if s.still { return "$text…" }
+    let out = text.clone()
+    for _n in 0..s.dots % 4 { out.push(".") }
+    out
+}

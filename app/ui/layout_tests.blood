@@ -80,8 +80,8 @@ test "a long comment box stops growing and keeps the line being typed in view" {
     assert box_window(c) == (0, 1)
     write_text(mut c, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20")
     let (first, end) = box_window(c)
-    assert end == 20 && end - first == box_most() && box_height(c) <= BOX_MOST
-    for _k in 0..19 { box_key(mut c, .Up) }
+    assert end == 20 && end - first == box_most() && rows_height(box_lines(c), 2) <= BOX_MOST
+    for _k in 0..19 { go(mut c, .Up, ui.Mods {}) }
     assert box_window(c).0 == 0
 }
 
@@ -121,4 +121,19 @@ test "zoom stays between its limits and is remembered" {
 test "text widths follow the real letters" {
     assert text_width("iii") < text_width("WWW") / 3.0
     assert wrap_plain("one two three", text_width("one two ")).len() == 2
+}
+
+test "submit review opens its panel while a comment box is open" {
+    let s = reviewed()
+    s.width = 1560.0
+    s.height = 960.0
+    pick(mut s, 4, false)
+    let w = ui.Scene.open<Msg>(2048, 1560.0, 960.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let (x, y) = (s.width - SPACE_16 - ICON_WIDTH - SPACE_12 - 30.0, TABS + HEADER_BAR / 2.0)
+    w.input_with(mut s, .Down { x: x, y: y }, draw, routed)
+    w.input_with(mut s, .Up { x: x, y: y }, draw, routed)
+    assert s.panel
 }

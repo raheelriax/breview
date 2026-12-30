@@ -47,6 +47,10 @@ The button at the right end of the header, or the review status beside the file 
 - **Chat** answers questions about the whole pull request: what it is about, where to start, what could break. It needs no
   review and starts none. The agent gets the description, commits, comments and changed files, and only reads. File names in an
   answer lead to the diff. A chat stays on this Mac and is never posted or shared.
+- **Other pull requests** of the same repository are known to the agent, open ones and those merged last. Ask "Is this a duplicate?" or
+  "Does another pull request undo this?". Agent reviews look for that too.
+- **Pull requests in your other repositories** can be part of a question: write `owner/name#45`, `name#45` or paste the link. Claude and
+  Ollama can also open one themselves when the question needs it. The repository must be in BReview. Agent reviews never read them.
 - **Notes** lists every note of the review as it arrives. Click one to go to its line, add it to your review, or ask about it.
 - **Activity** shows what the agent read and searched, and when.
 
@@ -59,10 +63,17 @@ Click a line, shift-click to extend to a range, or click a file header. The comm
 tab, type a question and press Cmd+Enter.
 Answers are saved per line and reused while the code is unchanged. Blue line numbers have saved answers.
 
+Drag over a message to select its text and press Cmd+C to copy it. An answer has a copy button, and so does every comment the
+agent suggests in it: "Copy comment" copies that comment as Markdown, ready to paste.
+
 ## Comments
 
 Comments and the review summary are written in Markdown, with a toolbar for headings, bold, italic, quotes, code, links and
 lists. Cmd+B, Cmd+I, Cmd+E and Cmd+K do bold, italic, code and link. Enter continues a list. Preview shows how the text looks.
+
+Every text box works the same way: drag, double-click or hold Shift to select, Cmd+C, X and V to copy, cut and paste, Cmd+Z and
+Shift+Cmd+Z to undo and redo. Cmd+B, I, E and K make the selection bold, italic, code or a link, and the same key takes it off.
+The tools work on every selected line.
 
 "Suggest a change" (Cmd+G) copies the chosen lines into a block you can edit, which the author can accept on GitHub. Type @ for
 people and # for pull requests. Pasting a link over chosen text links it.

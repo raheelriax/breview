@@ -5,6 +5,7 @@ namespace breview
     state: str, draft: bool, review: str, updated: str, url: str, session: str, custom: str, mode: str
     notes: bool, confirm: bool, fold: bool, branch: str = "", created: str = "", split: bool = false
     size: u64 = 0, days: u64 = 0, mine: str = "", moved: bool = false, pending: bool = false, agent: str = ""
+    checks: str = "", checks_text: str = "", conflict: bool = false
 }
 
 @derive(std.Json) struct Row { k: str, o: u64, n: u64, t: str }
@@ -25,7 +26,7 @@ namespace breview
 }
 
 @derive(std.Json) struct DraftRequest {
-    repo: str, number: u64, action: str, id: str, path: str, side: str, first: u64, last: u64, code: str, body: str, origin: str, verdict: str
+    repo: str, number: u64, action: str, id: str, path: str, side: str, first: u64, last: u64, code: str, body: str, origin: str, verdict: str, head: str
 }
 
 @derive(std.Json) struct SubmitRequest { repo: str, number: u64, summary: str, verdict: str, ids: Vec<str>, head: str }
@@ -34,6 +35,18 @@ namespace breview
 @derive(std.Json) struct FilesEvent { r#type: str, files: Vec<File>, total: u64, head: str, start: str = "off" }
 @derive(std.Json) struct RowsEvent { r#type: str, rows: Vec<Row> }
 @derive(std.Json) struct PrefsEvent { r#type: str, group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64, sort: str = "", flip: bool = false, filters: Vec<str> = [], repos: Vec<str> = [], shut: Vec<str> = [], opened: bool = false, agent: bool = false }
+@derive(std.Json) pub struct Label { name: str, color: u64 }
+
+// One check on GitHub. "kind" is failed, running, passed or skipped.
+@derive(std.Json) pub struct Check { title: str, kind: str, note: str, required: bool, url: str }
+@derive(std.Json) pub struct Seen { checks: str, checks_text: str, conflict: bool }
+
+// "merge" is clean, conflicts, behind or unknown, and empty when the pull request is not open.
+@derive(std.Json) pub struct StandingEvent {
+    r#type: str, repo: str, number: u64, state: str, text: str, merge: str, base: str, url: str, review: str, labels: Vec<Label>, checks: Vec<Check>, seen: Seen
+}
+@derive(std.Json) struct StatusFailed { r#type: str, repo: str, number: u64, text: str }
+@derive(std.Json) struct StatusRequest { action: str, repo: str, number: u64, url: str }
 @derive(std.Json) struct SeeRequest { repo: str, number: u64 }
 @derive(std.Json) struct ProgressEvent { r#type: str, done: u64, total: u64, notes: u64, seconds: u64 = 0 }
 @derive(std.Json) pub struct HomeRow { pr: Pr, about: str, icon: str, bugs: u64, checks: u64, line: str, unread: u64 }

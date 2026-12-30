@@ -45,7 +45,9 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 | `app/ui` | The window, its layout and menus, the header and shared widgets |
 | `service/api` | The HTTP server, and one file per group of requests |
 | `service/agents` | Running each agent, what it may read, prompts, checkouts and reviews |
-| `service/github` | `gh` and git, parsing patches, building a review |
+| `service/hosts` | One module per provider (`github.py`, more to come), behind `hosts.get(repo)`. The only place that calls `gh` |
+| `service/localgit.py` | Plain, host-agnostic git on an already-cloned local repo: diff, patch, tree, commits. No provider ever touches it |
+| `service/github` | GitHub-specific pieces that are not the provider contract itself: parsing patches, building a review payload, the other-pull-requests index, checks/status, blame lookups |
 | `service/notes` | The local store, and sharing notes through git |
 | `service/config` | Settings, the setup guide and `breview init` |
 
@@ -88,6 +90,14 @@ PR code is untrusted. Agents get read and search tools only, and project setting
 PR are not loaded. Git LFS is off in worktrees, because a PR can name the server it downloads from.
 Hidden and direction-changing characters are shown as their code.
 
+The agent also gets the repository's other pull requests: up to 100 open ones and the 30 merged last. To save tokens, the prompt lists
+only the few that change the same files. The rest are in an index file, with a file for each description and diff, which the agent
+searches only when the question needs it. An agent review hears about them only when some change the same files. They are loaded again after five minutes, and only what changed is written.
+
+Pull requests of other repositories are for chats and questions only, never for an agent review, because a review can be posted.
+One is read when the reviewer names it, or when Claude or Ollama asks for it. The agent may pick only from repositories in the app
+that use the same agent and model, so code never goes to a model that was not chosen for it.
+
 Saved data is readable only by the user. Python packages are pinned with hashes: to update them, change
 `service/requirements.in` and run the command at the top of `service/requirements.txt`.
 
@@ -126,13 +136,31 @@ its thread, and a follow-up carries the whole thread.
   the file header, marked outdated.
 - Annotations from other pull requests in the same repository show when the file matches and the code is still there.
 
+## Reviews
+
+- Without rules from the reviewer, a review is ours: the diff is split into parts, and each part gets an agent that describes the files
+  and adds a few notes.
+- With rules (a command, a skill or any prompt), the rules lead. One agent gets the whole pull request and follows them in their own
+  order. The app knows no repository's rules: `agents/whole.py` only says what the agent can read and where its findings go.
+- Rule files are read from the default branch, so a pull request cannot change the rules it is reviewed by. The service copies them, the
+  history of the changed files and the diffs that are too long for the prompt into `~/.cache/breview/material`.
+- Rules often start with `git` or `gh` commands. There is no shell: running a command could run the pull request's code. `github/lookups.py`
+  holds the few questions allowed instead: history, blame and one commit, only within the pull request's own history. Its state and check
+  results are in the prompt. Codex and OpenCode cannot get such tools, so they find the blame of the replaced lines in a file.
+- Rules often say to post, run or start something. The agent has no tool for that. Findings become notes with the rules' own word for how
+  serious they are, and the report goes to the chat. What happens next is only up to the "After a review" setting.
+- The report fills in the summary of a draft. It is never posted automatically, because nobody has read it.
+
 ## Look
 
 - The layout, colours and wording follow GitHub's pull request page. All colours come from one `Theme` value, so a new theme is a
   new function in `app/theme/`.
 - A conversation is one row of the diff list. `thread_height` must match what `draw_thread` draws, because the list places rows by
   the heights it is given.
-- Blood has no multi-line editor for this kind of window, so the comment box is plain lines around one live text field.
+- There is one text box, `text_box` in `app/threads/text_box.blood`, for comments, the review summary, the chat and the review
+  prompt. Blood has no multi-line editor for this kind of window, so the box takes the raw keys and mouse itself: `composer.blood`
+  holds the text, selection and undo, `keyboard.blood` the keys, `formatting.blood` the Markdown tools.
+- A new line in the box resizes only its own row. The page scrolls only when the line being typed would leave the screen.
 
 ## Settings
 
@@ -141,8 +169,22 @@ its thread, and a follow-up carries the whole thread.
 - Sharing can only be turned on per repository, because it publishes to other people.
 - Notes made while saving is off are marked, and removed when the app next starts. They are never shared.
 
+## Pull request status
+
+- Checks, conflicts, the review decision and labels come from one GraphQL query (`service/github/status.py`). The agent is told the same.
+- GitHub also lists runs that a newer run replaced. Only the latest run of each check counts.
+- The list asks once per repository. The open pull request asks again every 2 minutes, every 30 seconds while checks run, and after a few
+  seconds while GitHub is still working out conflicts.
+- A failed refresh keeps the last known status and says how old it is.
+- Rows of the open checks do not move under the pointer: news waits until it leaves.
+- Failed checks and conflicts warn before an approval and never block it.
+
 ## Submitting reviews
 
+- Asked for a comment, the agent writes it as a block with its file and lines (`service/agents/comments.py`). The service takes the block out
+  and puts it in the draft on those lines. This works with every agent, because it needs no tool.
+- Only a click on Post now posts it. The agent reads text that others wrote, which could ask it to post something.
+- Post now posts that one comment and leaves the rest of the draft and its summary alone.
 - Drafts live in the local store. The service builds one GitHub review from them, so everything is posted together or not at all.
 - A submit names the commit and the comments that were on screen. It is refused if either changed.
 - A failed submit is never retried, because GitHub may have accepted it before the reply was lost.
@@ -188,6 +230,8 @@ fallback if cross-repo tracing becomes important.
 - Worktrees are checked out with symlinks as plain text, because OpenCode follows them.
 - OpenCode fails when two copies start together, so it runs one at a time.
 - Codex and OpenCode return a review as JSON. Every note goes through the same checks as Claude's.
+- Answers are typed out by the app. Agents often send text in one piece: Claude's Sonnet and Opus after every tool they use, Codex and
+  OpenCode always. With reduced motion the text appears as it arrives.
 
 ## Next
 

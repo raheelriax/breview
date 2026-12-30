@@ -1,0 +1,160 @@
+namespace breview
+
+// The one multi-line text box of the app: comment, review summary, chat and review prompt.
+fn text_box(s: State, mut v: ui.View<Msg>, c: Composer, which: Which, hint: str, can: bool = true) {
+    let t = s.theme
+    let on = can && s.typing is .Some(w) && w == which
+    let look = fill(t.canvas).with_border(EDGE, rgb(if on { t.accent } else if can { t.border } else { t.border_subtle })).with_radius(RADIUS)
+    let frame = v.style(if can && !on { look.with_hover_border(rgb(t.muted)) } else { look })
+    let rows = box_rows(c)
+    let (first, end) = window_of(c, rows, box_most())
+    v.col("area", ui.Box { h: .Fixed { pt: box_tall(s, which) }, style: frame }) { mut v =>
+        v.col("field", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+            v.describe_label(hint)
+            for k in first..end { draw_row(s, mut v, c, k, rows[k], if c.text.is_empty() { hint } else { "" }, on && row_of(rows, c.caret) == k, if can { t.text } else { t.muted }) }
+        }
+        if !can { return }
+        let full = rows.len() > box_most() && (which == Which.Summary || which == Which.Prompt || !covered(s))
+        v.on_input_masked(ui.InputMask.all().without(.Leave).without(.KeyUp).without(.Mods)) { move e =>
+            let mine = match e.kind {
+                .Down { button, .. } => button == ui.Button.Left,
+                .Move => c.held, .Up { .. } => true, .Cancel => c.held,
+                .Key { key, .. } => takes(c, key, e.mods),
+                .Text { .. } => true, .Composing { .. } => true, .Focus => true, .Blur => true,
+                .Wheel { .. } => full,
+                _ => false,
+            }
+            if mine { .Send(Msg.Box { which: which, e: move e }) } else { .Pass }
+        }
+        box_shortcuts(s, mut v, which)
+    }
+}
+
+fn draw_row(s: State, mut v: ui.View<Msg>, c: Composer, k: u64, r: BoxRow, hint: str, caret: bool, ink: u32) {
+    let t = s.theme
+    let (a, b) = picked_text(c)
+    let code = r.code || c.cell > 0.0
+    let look = v.style(words(if code { Type.CodeBlock } else { Type.Body }, if hint.is_empty() { ink } else { t.muted }))
+    let font = font_of(if code { Type.CodeBlock } else { Type.Body })
+    let over = v.style(ui.Style.plain().with_bg(ui.Color.from_rgb(t.accent, SELECTED_ALPHA)))
+    v.stack("b$k", ui.Box { h: .Fixed { pt: CARD_ROW }, style: v.style(if r.code { fill(t.surface) } else { ui.Style.plain() }) }) { mut v =>
+        if a < b && a <= r.to && b > r.from {
+            let left = measured(mut v, c, r, a, font)
+            let right = measured(mut v, c, r, b, font) + (if b > r.to && !r.soft { SPACE_4 } else { 0.0 })
+            if right > left { bar(mut v, "picked", left, right - left, CARD_ROW, over) }
+        }
+        let line = c.text[r.from..r.to].clone()
+        let shown = if hint.is_empty() { line.replace("\t", TAB_SHOWN) } else { hint.clone() }
+        v.row("t", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v => v.text("l", shown, look) }
+        if c.composing is .Some(held) { if held.0 >= r.from && held.0 <= r.to { let left = measured(mut v, c, r, held.0, font); v.col("composing", ui.Box { w: .Fill, h: .Fill, justify: .End }) { mut v => bar(mut v, "line", left, measured(mut v, c, r, held.1, font) - left, EDGE, v.style(fill(t.accent))) } } }
+        if caret && a == b && !s.blink { v.col("blink", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v => bar(mut v, "here", measured(mut v, c, r, c.caret, font), CARET_WIDE, LINE_BODY, v.style(fill(t.text))) } }
+    }
+}
+
+// Drawing asks the font itself, so that the caret stays next to its letter after accents and emoji too.
+fn measured(mut v: ui.View<Msg>, c: Composer, r: BoxRow, at: u64, font: ui.Font) -> f32 {
+    let before = c.text[r.from..std.num.clamp(at, r.from, r.to)].clone()
+    if before.is_empty() { 0.0 } else { v.measure_text(before.replace("\t", TAB_SHOWN), font) }
+}
+
+fn bar(mut v: ui.View<Msg>, key: str, left: f32, wide: f32, high: f32, look: ui.StyleId) {
+    v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: high }, pad: ui.Insets { left: left } }) { mut v => v.row("b", ui.Box { w: .Fixed { pt: wide }, h: .Fill, style: look }) { _v => } }
+}
+
+fn box_shortcuts(s: State, mut v: ui.View<Msg>, which: Which) {
+    if !offers(s, which).is_empty() {
+        v.on_key(.Enter, ui.Mods {}, Msg.TakeOffer { which: which, at: s.offer_at })
+        v.on_key(.Escape, ui.Mods {}, Msg.HideOffers)
+        v.on_key(.Up, ui.Mods {}, Msg.MoveOffer { which: which, down: false })
+        v.on_key(.Down, ui.Mods {}, Msg.MoveOffer { which: which, down: true })
+    } else {
+        if which == Which.Chat { v.on_key(.Enter, ui.Mods {}, Msg.SendChat) }
+        v.on_key(.Escape, ui.Mods {}, match which { Which.Comment => Msg.Leave, Which.Summary => Msg.TogglePanel, Which.Chat => Msg.LeaveChat, Which.Prompt => if s.settings { Msg.LeaveChat } else { Msg.CloseStart } })
+    }
+    if which != Which.Summary { v.on_key(.Enter, ui.Mods { cmd: true }, match which { Which.Comment => Msg.Send, Which.Chat => Msg.SendChat, _ => if s.settings { Msg.SavePrompt } else { Msg.StartReview } }) }
+    let cmd = ui.Mods { cmd: true }
+    v.on_key(.Char { ch: 'b' }, cmd, Msg.Format { which: which, how: .Bold })
+    v.on_key(.Char { ch: 'i' }, cmd, Msg.Format { which: which, how: .Italic })
+    v.on_key(.Char { ch: 'e' }, cmd, Msg.Format { which: which, how: .Code })
+    v.on_key(.Char { ch: 'k' }, cmd, Msg.Format { which: which, how: .Link })
+    let shifted: [(u32, Format); 6] = [('8', .Bullets), ('*', .Bullets), ('7', .Numbers), ('&', .Numbers), ('.', .Quote), ('>', .Quote)]
+    for p in shifted { v.on_key(.Char { ch: p.0 }, ui.Mods { cmd: true, shift: true }, Msg.Format { which: which, how: p.1 }) }
+    if which == Which.Comment { v.on_key(.Char { ch: 'g' }, cmd, Msg.Format { which: which, how: .Suggest }) }
+    if which == Which.Comment || which == Which.Summary { see_keys(mut v, which) }
+}
+
+fn least_rows(s: State, which: Which) -> u64 { match which { Which.Comment => 2, Which.Summary => 3, Which.Chat => 1, Which.Prompt => if s.settings { 3 } else { PROMPT_LEAST } } }
+
+fn box_tall(s: State, which: Which) -> f32 {
+    let rows = match which { Which.Comment => box_lines(s.box), Which.Summary => box_lines(s.summary), Which.Chat => box_lines(s.chat_box), Which.Prompt => box_lines(s.prompt_box) }
+    rows_height(rows, least_rows(s, which))
+}
+
+fn box_id(s: State, which: Which) -> ui.Id {
+    match which { Which.Comment => if s.picked is .Some(held) { field_id(held.1) } else { ui.Id.none() }, Which.Summary => summary_id(), Which.Chat => chat_id(s), Which.Prompt => prompt_id(s) }
+}
+
+fn take_box(mut s: State, which: Which) -> Composer {
+    match which {
+        Which.Comment => std.mem.replace(mut s.box, Composer {}), Which.Summary => std.mem.replace(mut s.summary, Composer {}),
+        Which.Chat => std.mem.replace(mut s.chat_box, Composer {}), Which.Prompt => std.mem.replace(mut s.prompt_box, Composer {}),
+    }
+}
+
+// Puts a changed box back and lets the page around it follow.
+fn put_box(mut s: State, which: Which, move c: Composer, changed: bool) {
+    c.top = box_window(c).0
+    s.blink = false
+    match which {
+        Which.Comment => {
+            s.box = move c
+            if changed { settle(mut s); room_for_offers(mut s) }
+        },
+        Which.Summary => { s.summary = move c; if changed { s.confirm = false } },
+        Which.Chat => { s.chat_box = move c; if changed { lay_agent(mut s) } },
+        Which.Prompt => { s.prompt_box = move c; if changed { s.prompt_dirty = true } },
+    }
+    if changed { s.offer_at = 0; s.offer_off = false }
+}
+
+fn hit(c: Composer, x: f32, y: f32) -> u64 {
+    let rows = box_rows(c)
+    let row = window_of(c, rows, box_most()).0.to_i64() + ((y - SPACE_8) / CARD_ROW).floor().to_i64()
+    nearest(c, rows[std.num.clamp(row, 0, rows.len().to_i64() - 1).to_u64()], x - SPACE_10)
+}
+
+fn box_input(mut s: State, which: Which, move e: ui.InputEvent) {
+    let c = take_box(mut s, which)
+    let (count, version) = (box_lines(c), c.text.clone())
+    match e.kind {
+        .Down { clicks, .. } => { let at = hit(c, e.x, e.y); press_at(mut c, at, clicks, e.mods.shift) },
+        .Move => { let at = hit(c, e.x, e.y); drag_to(mut c, at) },
+        .Up { .. } => c.held = false,
+        .Cancel => c.held = false,
+        .Wheel { dy, .. } => {
+            c.slid += dy
+            let steps = (c.slid / CARD_ROW).to_i64()
+            c.slid -= steps.to_f32() * CARD_ROW
+            c.top = std.num.max(box_window(c).0.to_i64() + steps, 0).to_u64()
+            c.follow = false
+        },
+        .Key { key, .. } => {
+            let asked = press_key(mut c, key, e.mods)
+            if asked == Board.Copy { s.want_copy = picked_words(c); s.copied_mark = ""; if key is .Char { ch } { if ch == 'x' { insert_text(mut c, "") } } }
+            if asked == Board.Paste { s.want_paste = .Some(which) }
+        },
+        .Text { text } => type_text(mut c, text),
+        .Composing { text, caret } => compose_text(mut c, text, caret),
+        .Focus => s.typing = .Some(which),
+        .Blur => { c.composing = .None; c.held = false; if s.typing is .Some(w) { if w == which { s.typing = .None } } },
+        _ => {},
+    }
+    let changed = c.text != version || box_lines(c) != count
+    put_box(mut s, which, move c, changed)
+}
+
+fn paste_box(mut s: State, which: Which, text: str) {
+    let c = take_box(mut s, which)
+    paste_text(mut c, text)
+    put_box(mut s, which, move c, true)
+}

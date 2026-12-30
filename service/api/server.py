@@ -1,5 +1,5 @@
 """Local service. Every request is a POST that streams NDJSON events. Run: python main.py PORT_FILE [FOLDER [OWNER/REPO#NUMBER]]"""
-import hmac, json, os, secrets, select, socket, subprocess, sys
+import hmac, json, os, secrets, select, socket, socketserver, subprocess, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from agents import sdk
@@ -16,7 +16,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/prefs": service.set_prefs, "/custom": service.set_custom, "/prepare": service.prepare,
                   "/ask": service.ask, "/chat": service.chat, "/chats": service.chats, "/review": service.review, "/prompt": service.prompt,
                   "/draft": service.draft, "/settings": service.settings, "/guide": service.guide, "/submit": service.submit,
-                  "/home": service.home, "/see": service.see, "/pictures": service.pictures}
+                  "/home": service.home, "/see": service.see, "/pictures": service.pictures, "/status": service.status}
         if not hmac.compare_digest(self.headers.get("Authorization", ""), f"Bearer {token}") or self.path not in routes:
             self.send_error(403)
             return
@@ -42,15 +42,25 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        """Without the name lookup of the standard one, which can hold up the start for as long as DNS is slow."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
 def motion():
-    asked = subprocess.run(["defaults", "read", "com.apple.universalaccess", "reduceMotion"], capture_output=True, text=True)
+    try:
+        asked = subprocess.run(["defaults", "read", "com.apple.universalaccess", "reduceMotion"], capture_output=True, text=True)
+    except FileNotFoundError:
+        return "full"
     return "still" if asked.stdout.strip() == "1" else "full"
 
 
 def main():
     settings.CACHE.mkdir(parents=True, exist_ok=True)
     settings.CACHE.chmod(0o700)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = Server(("127.0.0.1", 0), Handler)
     server.token = secrets.token_hex(32)
     store = Store(settings.CACHE / "sessions.sqlite")
     store.forget_unsaved()

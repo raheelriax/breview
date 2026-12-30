@@ -66,19 +66,19 @@ fn entries(s: State, line: u64) -> Vec<Entry> {
         let a = s.answers[n]
         let mine = a.kind == "draft"
         let asked = a.kind == "answer"
-        let (rows, hidden) = trimmed(markdown(a.answer, if mine { pending_text(s) } else { card_text(s) }), if open || mine { whole } else { PREVIEW })
+        let (rows, hidden) = trimmed(if mine { markdown(a.answer, pending_text(s)) } else { with_copy(markdown(a.answer, card_text(s)), a.answer) }, if open || mine { whole } else { PREVIEW })
         let who = if mine { "You" } else if a.author.is_empty() { "Agent" } else { "${a.author}'s agent" }
         out.push(Entry { key: a.id.clone(), look: if mine { .Pending } else if asked { .Question } else { .Agent }, who: who, tag: kind_tag(a), ask: a.question.clone(), when: if mine { a.when.clone() } else { note_meta(a, is_split(s, line)) },
             rows: move rows, hidden: hidden, at: .Some(n), act: if mine { .Draft } else if a.outdated { .Nothing } else if asked { .Again } else { .Add } })
     }
     if live_here(s, line) {
-        let said = markdown(s.live.text, card_text(s))
+        let said = markdown(s.live.text.split("`````comment")[0], card_text(s))
         out.push(Entry { key: "live", look: .Question, who: "Agent", tag: if s.failed { "Failed" } else { "Working" }, ask: s.live.question.clone(), when: s.live.status.clone(), rows: if s.live.text.is_empty() { [] } else { move said }, hidden: 0, at: .None, act: .Nothing })
     }
     out
 }
 
-fn ask_rows(e: Entry, room: f32) -> u64 { wrapped(e.ask, room) }
+fn asked_rows(e: Entry, room: f32) -> Vec<MdRow> { markdown(e.ask, room) }
 
 fn entry_height(e: Entry, room: f32) -> f32 {
     let said = rows_tall(e.rows) + (if e.hidden > 0 { CARD_MORE } else { 0.0 })
@@ -87,12 +87,10 @@ fn entry_height(e: Entry, room: f32) -> f32 {
         Look.Agent => SPACE_10 * 2.0 + CONTROL_SMALL + said,
         Look.Person => SPACE_10 * 2.0 + CARD_ROW + said,
         Look.Pending => SPACE_16 * 2.0 + CONTROL_SMALL + said,
-        Look.Question => SPACE_10 * 2.0 + SPACE_4 + CONTROL_SMALL + (ask_rows(e, room) - 1).to_f32() * CARD_ROW + said + (if e.key == "live" { CARD_ROW } else { 0.0 }),
+        Look.Question => SPACE_10 * 2.0 + SPACE_12 + CONTROL_SMALL + rows_tall(asked_rows(e, room)) + said + (if e.key == "live" { CARD_ROW } else { 0.0 }),
     }
 }
 
-fn box_height(c: Composer) -> f32 { rows_height(box_lines(c), 2) }
-fn summary_height(c: Composer) -> f32 { rows_height(box_lines(c), 3) }
 fn rows_height(rows: u64, least: u64) -> f32 { std.num.clamp(rows, least, box_most()).to_f32() * CARD_ROW + SPACE_8 * 2.0 }
 fn previewing(s: State, which: Which) -> bool { if s.preview is .Some(on) { on == which } else { false } }
 fn preview_rows(s: State, which: Which) -> Vec<MdRow> {
@@ -101,9 +99,8 @@ fn preview_rows(s: State, which: Which) -> Vec<MdRow> {
     markdown(value_of(s.box), shown_text(s))
 }
 fn mid_height(s: State, which: Which) -> f32 {
-    let comment = which == Which.Comment
-    let least: u64 = if comment { 2 } else { 3 }
-    if !previewing(s, which) { return rows_height(box_lines(if comment { s.box } else { s.summary }), least) }
+    if !previewing(s, which) { return box_tall(s, which) }
+    let least = least_rows(s, which)
     let rows = preview_rows(s, which)
     std.num.clamp(rows_tall(rows), least.to_f32() * CARD_ROW, box_most().to_f32() * CARD_ROW) + SPACE_8 * 2.0
 }
@@ -112,7 +109,7 @@ fn write_height(s: State) -> f32 { BOX_TABS + TOOLBAR + mid_height(s, .Comment) 
 
 fn talk_height(s: State, line: u64) -> f32 {
     let h: f32 = 0.0
-    for e in entries(s, line) { h += entry_height(e, question_text(s)) }
+    for e in entries(s, line) { h += entry_height(e, card_text(s)) }
     h
 }
 
@@ -181,7 +178,7 @@ fn md_row(mut v: ui.View<Msg>, t: Theme, key: str, r: MdRow, soft: bool) {
 
 fn said_rows(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
     let t = s.theme
-    for k in 0..e.rows.len() { md_row(mut v, t, "r$k", e.rows[k], e.key == "live" || is_fresh(s, line)) }
+    md_rows(s, mut v, e.key, e.rows, e.key == "live" || is_fresh(s, line))
     if e.hidden > 0 {
         let more = v.style(words(.Body, t.accent))
         v.row("more", ui.Box { h: .Fixed { pt: CARD_MORE }, align: .Center }) { mut v =>
@@ -238,6 +235,7 @@ fn draw_note(s: State, mut v: ui.View<Msg>, e: Entry, line: u64, top: bool) {
                 }
                 if s.unseen.contains(e.key) { new_tag(mut v, t) }
                 v.text_box("when", e.when, .Fill, .Fixed { pt: LINE_BODY }, dim)
+                if e.at is .Some(i) { copy_button(s, mut v, e.key, s.answers[i].answer) }
                 if e.at is .Some(i) && e.act is .Add { press_button(mut v, "add", "Add to review", true, agent_look(t), Msg.AddToReview { answer: i }) }
             }
             said_rows(s, mut v, e, line)
@@ -261,6 +259,7 @@ fn draw_pending(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
                         v.text("l", e.tag, tag)
                     }
                     if e.at is .Some(i) {
+                        if s.sending && s.posting_said == e.key { v.text("posting", dotted(s, "Posting"), v.style(words(.Small, t.muted))) } else { plain(mut v, t, "post", "Post now", Msg.PostSaid { id: s.answers[i].id.clone() }) }
                         plain(mut v, t, "edit", "Edit", Msg.EditDraft { answer: i })
                         danger(mut v, t, "remove", "Delete", Msg.RemoveDraft { answer: i })
                     }
@@ -274,24 +273,19 @@ fn draw_pending(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
 fn draw_question(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
     let t = s.theme
     let who = v.style(words(.BodyStrong, t.text))
-    let ink = v.style(words(.Body, t.text))
     let dim = v.style(words(.Small, t.muted))
     let live = e.key == "live"
     let state = v.style(words(if s.failed { Type.Body } else { Type.Small }, if s.failed { t.danger } else { t.agent }))
-    let short = ask_rows(e, question_text(s)) == 1
-    let high = CONTROL_SMALL + (ask_rows(e, question_text(s)) - 1).to_f32() * CARD_ROW
     v.col("asked", ui.Box { h: .Fill, gap: SPACE_4, pad: ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
-        v.row("head", ui.Box { h: .Fixed { pt: high }, gap: SPACE_8 }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_8 }) { mut v =>
             avatar(mut v, s, "You", AVATAR)
             v.row("who", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, align: .Center }) { mut v => v.text("l", "You asked", who) }
-            if short { v.row("q", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, align: .Center }) { mut v => v.text("l", e.ask, ink) } } else {
-                v.col("q", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { top: SPACE_2 } }) { mut v => v.text_box("l", e.ask, .Fill, .Fill, ink) }
-            }
             v.row("private", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_2, align: .Center }) { mut v =>
                 icon(mut v, "i", ICON_PRIVATE, GLYPH_BADGE, t.muted)
                 v.text("l", if live || e.when.is_empty() { "private" } else { "private · ${e.when}" }, dim)
             }
-            if short { v.row("rest", ui.Box { w: .Fill, h: .Fill }) { _v => } }
+            v.row("rest", ui.Box { w: .Fill, h: .Fill }) { _v => }
+            if e.at is .Some(i) { copy_button(s, mut v, e.key, s.answers[i].answer) }
             if e.at is .Some(i) && e.act is .Again {
                 if composing(s, line) { labelled(mut v, "again", ICON_REFRESH, "Ask again", true, t.muted, plain_look(t, t.muted), Msg.AskAgain { question: e.ask.clone() }) }
                 plain(mut v, t, "add", "Add to review", Msg.AddToReview { answer: i })
@@ -299,6 +293,8 @@ fn draw_question(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
             if live && s.busy { plain(mut v, t, "stop", "Stop", Msg.Stop) }
             if live && s.failed && composing(s, line) { labelled(mut v, "again", ICON_REFRESH, "Try again", true, t.muted, plain_look(t, t.muted), Msg.AskAgain { question: e.ask.clone() }) }
         }
+        let asked = asked_rows(e, card_text(s))
+        v.col("question", ui.Box { h: .Fixed { pt: rows_tall(asked) + SPACE_4 }, pad: ui.Insets { left: AVATAR + SPACE_8 } }) { mut v => md_rows(s, mut v, "ask-${e.key}", asked, false) }
         v.row("answer", ui.Box { h: .Fill, gap: SPACE_8 }) { mut v =>
             agent_avatar(mut v, s, live && s.busy)
             v.col("said", ui.Box { w: .Fill, h: .Fill }) { mut v =>
@@ -306,7 +302,7 @@ fn draw_question(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
                 if live {
                     v.row("now", ui.Box { h: .Fixed { pt: CARD_ROW }, gap: SPACE_4, align: .Center }) { mut v =>
                         if s.failed { icon(mut v, "i", ICON_WARNING, GLYPH, t.danger) }
-                        v.text_box("l", e.when, .Fill, .Fixed { pt: LINE_BODY }, state)
+                        v.text_box("l", if s.failed { e.when.clone() } else { dotted(s, e.when) }, .Fill, .Fixed { pt: LINE_BODY }, state)
                     }
                 }
             }
@@ -317,7 +313,7 @@ fn draw_question(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
 fn draw_entry(s: State, mut v: ui.View<Msg>, e: Entry, line: u64, top: bool) {
     let t = s.theme
     let rule = v.style(fill(t.border_subtle))
-    v.col(e.key, ui.Box { h: .Fixed { pt: entry_height(e, question_text(s)) } }) { mut v =>
+    v.col(e.key, ui.Box { h: .Fixed { pt: entry_height(e, card_text(s)) } }) { mut v =>
         match e.look {
             Look.Folded => draw_folded(mut v, t, e, line),
             Look.Person => draw_person(s, mut v, e, line),

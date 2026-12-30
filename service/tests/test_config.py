@@ -85,9 +85,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert commands.expand("/check-pr {link}", folder, values) == "Look at http://x/1 closely."
     assert commands.expand("{title}", folder, values) == "/tidy {link} $ARGUMENTS", "a title is only text"
     assert commands.fill("{link} {other} {base}", values) == "http://x/1 {other} {base}"
-system, _ = review.guides([], asked="Look for leftovers.")
-assert system.startswith(review.SYSTEM) and "<request>\nLook for leftovers.\n</request>" in system and "read-only" in system
-assert review.guides([])[0] == review.SYSTEM
+system, _ = review.guides([], asked="Look for leftovers.", lead="Lead")
+assert system == "Lead\n\n<request>\nLook for leftovers.\n</request>" and review.guides([], lead="Lead") == ("", ())
 
 import json as _json, tempfile as _tempfile
 from pathlib import Path as _Path

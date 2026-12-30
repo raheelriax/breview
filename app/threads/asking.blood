@@ -12,6 +12,7 @@ fn ask(mut s: State, question: str, fresh: bool) {
             code: code, excerpt: around, question: question.clone(), fresh: fresh, thread: move ids,
         })
         s.live_line = held.1
+        s.live_typing = Typing {}
         s.live = Live { repo: s.repo.clone(), number: s.number, place: p, question: question.clone() }
         s.busy = true
         s.failed = false
@@ -23,6 +24,7 @@ fn ask(mut s: State, question: str, fresh: bool) {
 fn take_answers(mut s: State, line: str) fails { std.json.Bad } {
     let e = std.json.decode<AnswersEvent>(line)?
     if e.repo != s.repo || e.number != s.number { return }
+    if !s.live_typing.late.is_empty() { s.live_typing = Typing {}; s.busy = false }
     let before: Vec<str> = []
     for a in s.answers { before.push(a.id.clone()) }
     s.answers = move e.answers
@@ -36,6 +38,7 @@ fn take_answers(mut s: State, line: str) fails { std.json.Bad } {
 
 fn ask_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"answers\"") {
+        if !s.live_typing.wait.is_empty() { s.live_typing.late = line.clone(); return }
         s.busy = false
         take_answers(mut s, line)?
         if job_of(s, s.repo, s.number) is .Some(j) { if s.jobs[j].running { let at = s.jobs[j].seconds; add_deed(mut s, j, Deed { kind: "answer", text: s.live.question.clone(), seconds: at }) } }
@@ -43,12 +46,11 @@ fn ask_event(mut s: State, line: str) fails { std.json.Bad } {
     }
     if line.starts_with("{\"type\": \"done\"") { return }
     let e = std.json.decode<TextEvent>(line)?
-    if e.r#type == "error" { s.failed = true }
-    if e.r#type == "text" { s.live.text.push(e.text); s.live.status = "" } else { s.live.status = e.text.clone() }
+    if e.r#type == "error" { s.failed = true; s.live_typing = Typing {} }
+    if e.r#type == "clear" { s.live.text = ""; s.live_typing.wait = ""; return }
+    if e.r#type == "text" { if s.still { s.live.text.push(e.text) } else { s.live_typing.wait.push(e.text) }; s.live.status = "" } else { s.live.status = e.text.clone() }
     if live_here(s, s.live_line) { weave(mut s) }
 }
-
-fn edit_box(mut c: Composer, move change: ui.FieldChange) { box_change(mut c, move change) }
 
 fn ask_typed(mut s: State) {
     if s.busy { return }

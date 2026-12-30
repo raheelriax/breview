@@ -18,7 +18,7 @@ fn draw_agent_state(s: State, mut v: ui.View<Msg>, j: u64) {
     let (mark, told, ink) = job_state(s, j)
     v.row("state", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_6, align: .Center }) { mut v =>
         agent_icon(mut v, s, "i", mark, GLYPH, ink, job.running)
-        v.text_box("t", told, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, ink)))
+        v.text_box("t", if job.running { dotted(s, told) } else { told }, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, ink)))
         v.text("time", spent(job.seconds), v.style(words(.Small, t.muted)))
     }
     let done = if job.total == 0 { 0.0 } else { job.done.to_f32() / job.total.to_f32() }
@@ -87,7 +87,7 @@ fn draw_deed(s: State, mut v: ui.View<Msg>, slot: u64, j: u64, at: u64) {
         v.row("line", ui.Box { h: .Fixed { pt: FILE_ROW }, gap: SPACE_8, align: .Center, style: v.style(if d.words.is_empty() { ui.Style.plain() } else { row_look(t) }), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
             if !d.words.is_empty() { v.on_click(Msg.OpenDeed { at: at }) }
             agent_icon(mut v, s, "i", mark, GLYPH, if now { t.agent } else { t.muted }, now)
-            v.text_box("t", if now { doing(d) } else { done_text(s, d) }, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, if now { t.agent } else { t.text })))
+            v.text_box("t", if now { dotted(s, doing(d)) } else { done_text(s, d) }, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, if now { t.agent } else { t.text })))
             v.text("time", clock_text(if now { job.seconds } else { d.seconds }), v.style(words(.Caption, t.muted)))
             v.row("open", ui.Box { w: .Fixed { pt: GLYPH }, align: .Center }) { mut v => if !d.words.is_empty() { icon(mut v, "c", if open { ICON_FOLD_OPEN } else { ICON_FOLD_SHUT }, GLYPH_TINY, t.muted) } }
         }
@@ -171,7 +171,7 @@ fn draw_agent(s: State, mut v: ui.View<Msg>) {
             v.col("more", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: SPACE_12 + chat_foot(s) } }) { mut v => arrived_button(mut v, t, if below == 1 { "1 new note" } else { "$below new notes" }, Msg.PanelEnd) }
         }
     }
-    v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Agent, move e) }
+    if !covered(s) { v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Agent, move e) } }
 }
 
 // Names a new note that landed outside the visible part of the diff.

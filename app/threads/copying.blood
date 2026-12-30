@@ -1,0 +1,177 @@
+namespace breview
+
+@derive(Copy, Eq) pub enum Sweeping { Start, Move, End }
+
+// Text being selected in one message: the two ends of the drag, measured from the message's top left corner.
+pub struct Sweep { key: str = "", x0: f32 = 0.0, y0: f32 = 0.0, x1: f32 = 0.0, y1: f32 = 0.0, held: bool = false }
+
+fn sweep(mut s: State, key: str, phase: Sweeping, x: f32, y: f32) {
+    if phase == Sweeping.Start { s.sweep = Sweep { key: key.clone(), x0: x, y0: y, x1: x, y1: y, held: true }; return }
+    if !s.sweep.held || s.sweep.key != key { return }
+    s.sweep.x1 = x
+    s.sweep.y1 = y
+    s.sweep.held = phase == Sweeping.Move
+}
+
+fn just_clicked(s: State) -> bool { s.sweep.x0 == s.sweep.x1 && s.sweep.y0 == s.sweep.y1 }
+
+fn copy_text(mut s: State, text: str, mark: str) {
+    s.want_copy = text.clone()
+    s.copied_mark = mark.clone()
+}
+
+// The comments an answer suggests: each quote in it, without its quote marks.
+fn quotes(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let (fenced, open) = (false, false)
+    for l in text.lines() {
+        let line = l.trim()
+        if line.starts_with("```") { fenced = !fenced }
+        if fenced || !line.starts_with(">") { open = false; continue }
+        let body = line[(if line.starts_with("> ") { 2 } else { 1 })..line.len()].clone()
+        if open { let last = out.len() - 1; out[last].push("\n$body") } else { out.push(body) }
+        open = true
+    }
+    out
+}
+
+fn with_copy(rows: Vec<MdRow>, text: str) -> Vec<MdRow> {
+    let found = quotes(text)
+    let out: Vec<MdRow> = []
+    let n: u64 = 0
+    for i in 0..rows.len() {
+        out.push(rows[i].clone())
+        if !rows[i].quote || (i + 1 < rows.len() && rows[i + 1].quote) || n >= found.len() { continue }
+        out.push(MdRow { spans: [], block: false, tall: CONTROL_SMALL + SPACE_4, copy: found[n].clone() })
+        n += 1
+    }
+    out
+}
+
+fn row_text(r: MdRow) -> str {
+    let out = ""
+    for p in r.spans { out.push(p.t) }
+    out
+}
+
+fn inset(mut v: ui.View<Msg>, r: MdRow) -> f32 {
+    if r.tone == Tone.Head { return SPACE_10 }
+    if r.tone != Tone.Plain { return SPACE_10 * 2.0 + v.measure_text(if r.tone == Tone.Add { "+" } else { "−" }, font_of(.CodeBlock)) }
+    let left = if r.block { SPACE_10 } else if r.under.is_empty() { 0.0 } else { v.measure_text(r.under, font_of(.Body)) }
+    if r.quote { left + SPACE_12 } else { left }
+}
+
+fn ink_font(r: MdRow, ink: Ink) -> ui.Font {
+    if r.tone == Tone.Head { return font_of(.Small) }
+    if r.block { return font_of(if ink == Ink.Strong { .CodeStrong } else { .CodeBlock }) }
+    font_of(match ink { Ink.Strong => .BodyStrong, Ink.Italic => .BodyItalic, Ink.Code => .CodeBlock, Ink.File => .CodeBlock, _ => .Body })
+}
+
+// The letter boundary nearest to x: how many bytes come before it, and where it is.
+fn letter_at(mut v: ui.View<Msg>, r: MdRow, x: f32) -> (u64, f32) {
+    let left = inset(mut v, r)
+    let before: u64 = 0
+    let (best, place) = (0u64, left)
+    for p in r.spans {
+        let pad = if !r.block && (p.ink == Ink.Code || p.ink == Ink.File) { SPACE_4 } else { 0.0 }
+        let font = ink_font(r, p.ink)
+        let i: u64 = 0
+        while i < p.t.len() {
+            i += 1
+            while i < p.t.len() && p.t.byte(i) >= 0x80 && p.t.byte(i) < 0xC0 { i += 1 }
+            let here = left + pad + v.measure_text(p.t[0..i], font)
+            if here - x > x - place { return (best, place) }
+            best = before + i
+            place = here
+        }
+        left += pad * 2.0 + v.measure_text(p.t, font)
+        before += p.t.len()
+    }
+    (best, place)
+}
+
+// The selected bytes of each row and where they start and end, empty rows left out.
+fn swept(s: State, mut v: ui.View<Msg>, key: str, rows: Vec<MdRow>) -> Vec<(u64, u64, u64, f32, f32)> {
+    let out: Vec<(u64, u64, u64, f32, f32)> = []
+    let w = s.sweep
+    if w.key != key || just_clicked(s) { return out }
+    let top: f32 = 0.0
+    let (one, two) = (row_at(rows, w.y0), row_at(rows, w.y1))
+    let back = two < one || (two == one && w.x1 < w.x0)
+    let (first, last) = if back { (two, one) } else { (one, two) }
+    let (from, to) = if back { (w.x1, w.x0) } else { (w.x0, w.x1) }
+    for k in first..last + 1 {
+        if k >= rows.len() || rows[k].spans.is_empty() { continue }
+        let (a, left) = if k == first { letter_at(mut v, rows[k], from) } else { (0u64, inset(mut v, rows[k])) }
+        let (b, right) = letter_at(mut v, rows[k], if k == last { to } else { s.width })
+        if b > a { out.push((k, a, b, left, right)) }
+    }
+    out
+}
+
+fn row_at(rows: Vec<MdRow>, y: f32) -> u64 {
+    let end: f32 = 0.0
+    for k in 0..rows.len() { end += rows[k].tall; if y < end { return k } }
+    if rows.is_empty() { 0 } else { rows.len() - 1 }
+}
+
+fn swept_text(rows: Vec<MdRow>, parts: Vec<(u64, u64, u64, f32, f32)>) -> str {
+    let out = ""
+    for i in 0..parts.len() {
+        let (k, a, b, _l, _r) = parts[i]
+        if i > 0 && !rows[k].more {
+            out.push("\n")
+            let (above, _a, _b, _c, _d) = parts[i - 1]
+            for g in above + 1..k { if rows[g].spans.is_empty() && !rows[g].block && rows[g].copy.is_empty() { out.push("\n") } }
+        }
+        let t = row_text(rows[k])
+        let part = t[a..b].clone()
+        out.push(if part.trim().starts_with("•  ") { part.replace("•  ", "- ") } else { part })
+    }
+    out
+}
+
+// The rows of one message, with text that can be selected by dragging and copied with ⌘C.
+fn md_rows(s: State, mut v: ui.View<Msg>, key: str, rows: Vec<MdRow>, soft: bool) {
+    let t = s.theme
+    let parts = swept(s, mut v, key, rows)
+    if !parts.is_empty() { v.key(.Char { ch: 'c' }, ui.Mods { cmd: true }, Msg.CopyText { text: swept_text(rows, parts), mark: "" }) }
+    let over = v.style(ui.Style.plain().with_bg(ui.Color.from_rgb(t.accent, SELECTED_ALPHA)))
+    v.col("rows", ui.Box { h: .Fixed { pt: rows_tall(rows) } }) { mut v =>
+        let next: u64 = 0
+        for k in 0..rows.len() {
+            if !rows[k].copy.is_empty() {
+                let mark = "$key/$k"
+                v.row("r$k", ui.Box { h: .Fixed { pt: rows[k].tall }, align: .End }) { mut v =>
+                    labelled(mut v, "copy", ICON_COPY, if s.copied_mark == mark { "Copied" } else { "Copy comment" }, true, t.muted, plain_look(t, t.muted), Msg.CopyText { text: rows[k].copy.clone(), mark: mark })
+                }
+                continue
+            }
+            if next < parts.len() {
+                let (at, _a, _b, left, right) = parts[next]
+                if at == k {
+                    next += 1
+                    v.stack("s$k", ui.Box { h: .Fixed { pt: rows[k].tall } }) { mut v =>
+                        md_row(mut v, t, "r$k", rows[k], false)
+                        v.row("picked", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: left } }) { mut v => v.row("over", ui.Box { w: .Fixed { pt: right - left }, h: .Fill, style: over }) { _v => } }
+                    }
+                    continue
+                }
+            }
+            md_row(mut v, t, "r$k", rows[k], soft)
+        }
+    }
+    let name = key.clone()
+    v.on_input_masked(ui.InputMask.of(.Down).with(.Move).with(.Up)) { move e => match move e.kind {
+        .Down { button, .. } => if button == ui.Button.Left { .Send(Msg.Sweep { key: name.clone(), phase: .Start, x: e.x, y: e.y }) } else { .Pass },
+        .Move => if s.sweep.held { .Send(Msg.Sweep { key: name.clone(), phase: .Move, x: e.x, y: e.y }) } else { .Pass },
+        .Up { .. } => if s.sweep.held { .Send(Msg.Sweep { key: name.clone(), phase: .End, x: e.x, y: e.y }) } else { .Pass },
+        _ => .Pass,
+    } }
+}
+
+fn copy_button(s: State, mut v: ui.View<Msg>, key: str, text: str) {
+    let mark = "$key/all"
+    let done = s.copied_mark == mark
+    icon_button(mut v, s.theme, "copy", if done { ICON_CHECK } else { ICON_COPY }, if done { "Copied" } else { "Copy the answer" }, Msg.CopyText { text: text.clone(), mark: mark })
+}

@@ -83,13 +83,16 @@ The shop in these pictures is made up. The agent's review and answer on its "Ret
 
 - **Uses the agent you already have.** Claude, Codex, OpenCode, or a local model with Ollama. Sign in with your Claude or
   ChatGPT plan; no API key needed.
-- **Follows your team's rules.** Give each repository its own review prompt, such as `/review-pr focus on security`, and your
-  own skill files.
+- **Follows your team's rules.** Give each repository its own review command, prompt or skill files, such as `/review-pr focus on security`.
+  The agent then follows them step by step over the whole pull request. Whatever they say, nothing is posted until you submit, unless you
+  turn that on.
 - **Remembers.** Answers are saved with the code and reused until that code changes.
+- **Shows if it can be merged.** Failed checks, conflicts, the review decision and labels are in the list and above the diff.
 - **One column or two.** Read the diff unified or side by side.
 - **Reviews several at once.** Start one, read another, and a green tick tells you when the first is done.
 - **Private questions stay private.** What you ask the agent is never posted unless you add the answer to your review.
   Sharing notes with your team is off until you turn it on.
+- **Turn a talk into a comment.** Ask the agent to post what you agreed on. It puts the comment on the right lines, and one click posts it.
 - **The agent only reads.** It cannot edit your code or approve a pull request. Want its findings posted without a check?
   That is a setting, and it is off.
 
@@ -202,6 +205,8 @@ Reviews you posted and notes you shared with your team stay on GitHub. `gh`, Pyt
 
 `python -m tests review sharing` runs only those files. The app is written in Blood and the agent service in Python; how it is
 laid out is in [docs/design.md](docs/design.md#layout).
+
+Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

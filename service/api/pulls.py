@@ -40,6 +40,8 @@ class Pulls:
         for name, job in jobs.items():
             if job.exception():
                 emit({"type": "error", "text": f"{name}: {job.exception()}"})
+        self.refresh_standings()
+        self.emit_prs(emit)
 
     def refresh(self, repo: dict):
         host = get(repo)
@@ -67,7 +69,7 @@ class Pulls:
 
     def emit_prs(self, emit):
         repos, now, facts = self.repos, datetime.now().astimezone(), self.store.facts()
-        emit({"type": "prs", "prs": [{**p, **about(p, facts, now), "mode": r["after_review"], "notes": r["show_notes"], "confirm": r["confirm_submit"], "fold": r["fold_viewed"], "split": r["diff_view"] == "split"}
+        emit({"type": "prs", "prs": [{**p, **about(p, facts, now), **self.standing(p["repo"], p["number"]), "mode": r["after_review"], "notes": r["show_notes"], "confirm": r["confirm_submit"], "fold": r["fold_viewed"], "split": r["diff_view"] == "split"}
                                      for p in self.store.prs() if (r := repos.get(p["repo"]))]})
 
     def open_pr(self, args, emit):

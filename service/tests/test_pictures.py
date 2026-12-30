@@ -1,10 +1,13 @@
 """Pictures of people and the agent."""
-import os, struct, tempfile, time, zlib
+import os, struct, sys, tempfile, time, zlib
 from pathlib import Path
 
 from api import pictures
 from api.service import Service
 from notes.store import Store
+
+if sys.platform != "darwin":
+    sys.exit(0)  # pictures are read with sips, which only a Mac has
 
 
 def png(wide, high, paint):

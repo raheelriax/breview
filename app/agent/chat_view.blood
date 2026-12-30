@@ -21,11 +21,11 @@ fn draw_talk(s: State, mut v: ui.View<Msg>, slot: u64, at: u64) {
                     }
                 } else {
                     let rows = talk_rows(s, talk_text(s, at))
-                    v.col("rows", ui.Box { h: .Fill }) { mut v => for k in 0..rows.len() { md_row(mut v, t, "r$k", rows[k], live) } }
+                    md_rows(s, mut v, "chat${c.id}", rows, live)
                 }
                 v.row("acts", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_4, align: .Center }) { mut v =>
                     if live {
-                        v.text_box("status", s.chat_status, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Small, t.agent)))
+                        v.text_box("status", dotted(s, s.chat_status), .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Small, t.agent)))
                         labelled(mut v, "halt", ICON_STOP, "Stop answer", true, t.muted, plain_look(t, t.muted), Msg.StopChat)
                     } else if !wrong.is_empty() {
                         labelled(mut v, "again", ICON_REFRESH, "Try again", true, t.muted, plain_look(t, t.muted), Msg.AskChat { question: c.question.clone(), again: c.id })
@@ -36,12 +36,42 @@ fn draw_talk(s: State, mut v: ui.View<Msg>, slot: u64, at: u64) {
                 }
             }
         }
+        for x in c.comments { draw_said_comment(s, mut v, x) }
         if c.moved {
             v.row("moved", ui.Box { h: .Fixed { pt: CHAT_DIVIDER }, gap: SPACE_10, align: .Center, pad: sides }) { mut v =>
                 let line = v.style(fill(t.border_subtle))
                 v.row("a", ui.Box { w: .Fill, h: .Fixed { pt: EDGE }, style: line }) { _v => }
                 v.text("t", moved_text(c), v.style(words(.Small, t.muted)))
                 v.row("b", ui.Box { w: .Fill, h: .Fixed { pt: EDGE }, style: line }) { _v => }
+            }
+        }
+    }
+}
+
+fn draw_said_comment(s: State, mut v: ui.View<Msg>, c: Said) {
+    let t = s.theme
+    let open = c.state == "open"
+    let look = v.style((if open { fill(t.pending_soft).with_border(EDGE, rgb(t.pending_border)) } else { fill(t.canvas).with_border(EDGE, rgb(t.border)) }).with_radius(RADIUS))
+    let at: Option<u64> = .None
+    for i in 0..s.answers.len() { if s.answers[i].id == c.id { at = .Some(i) } }
+    v.row("said-${c.id}", ui.Box { h: .Fixed { pt: said_tall(c) + SPACE_8 }, pad: ui.Insets { left: SPACE_12 + AVATAR + SPACE_8, right: SPACE_12, bottom: SPACE_8 } }) { mut v =>
+        v.col("card", ui.Box { w: .Fill, h: .Fill, style: look, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+            v.row("top", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, align: .Center }) { mut v =>
+                if at is .Some(i) { v.on_click(Msg.OpenNote { answer: i }) }
+                v.text_box("place", "${file_name(c.path)}:${if c.first == c.last { "" } else { "${c.first}–" }}${c.last}", .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.CodeBlock, t.text)))
+            }
+            v.text_box("b", c.body, .Fill, .Fill, v.style(words(.Body, t.text)))
+            v.row("acts", ui.Box { h: .Fixed { pt: CONTROL_SMALL + SPACE_6 }, gap: SPACE_4, align: .Center, pad: ui.Insets { top: SPACE_6 } }) { mut v =>
+                if !open {
+                    icon(mut v, "i", if c.state == "posted" { ICON_DONE } else { ICON_TRASH }, GLYPH, if c.state == "posted" { t.success } else { t.muted })
+                    v.text("l", if c.state == "posted" { "Posted to GitHub" } else { "Deleted" }, v.style(words(.Small, t.muted)))
+                } else if s.sending && s.posting_said == c.id { v.text("l", dotted(s, "Posting"), v.style(words(.Small, t.muted))) } else {
+                    press_button(mut v, "post", "Post now", true, primary_look(t), Msg.PostSaid { id: c.id.clone() })
+                    if at is .Some(i) {
+                        plain(mut v, t, "edit", "Edit", Msg.EditDraft { answer: i })
+                        danger(mut v, t, "remove", "Delete", Msg.RemoveDraft { answer: i })
+                    }
+                }
             }
         }
     }
@@ -80,28 +110,11 @@ fn draw_chat_empty(s: State, mut v: ui.View<Msg>) {
 
 fn draw_chat_foot(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
-    let c = s.chat_box
-    let empty = value_of(c).trim().is_empty()
     let dim = v.style(words(.Small, t.muted))
-    let line = v.style(words(.Body, t.text))
-    let field = v.style(words(.Body, if empty { t.muted } else { t.text }).with_bg(ui.Color.clear()).with_pad_xy(0.0, SPACE_2))
     v.row("foot-line", ui.Box { h: .Fixed { pt: EDGE }, style: v.style(fill(t.border_subtle)) }) { _v => }
     v.col("foot", ui.Box { h: .Fixed { pt: chat_foot(s) - EDGE }, gap: SPACE_6, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_10, bottom: SPACE_12 } }) { mut v =>
         v.row("ask", ui.Box { h: .Fixed { pt: chat_box_height(s) }, gap: SPACE_8, align: .End }) { mut v =>
-            v.col("area", ui.Box { w: .Fill, h: .Fill, justify: .Center, style: v.style(fill(t.surface).with_border(EDGE, rgb(if empty { t.border } else { t.accent })).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
-                let (first, end) = box_window(c, CHAT_LINES)
-                for k in first..std.num.min(c.before.len(), end) { v.text_box("b$k", c.before[k].t, .Fill, .Fixed { pt: LINE_BODY }, line) }
-                v.text_field("field", if c.before.is_empty() && c.after.is_empty() { "Ask about this pull request" } else { " " }, c.line, ui.FieldSpec { style: field, h: .Fixed { pt: LINE_BODY } }) { move change => Msg.Edit { which: .Chat, change: move change } }
-                v.on_key(.Enter, ui.Mods {}, Msg.SendChat)
-                v.on_key(.Enter, ui.Mods { shift: true }, Msg.Key { which: .Chat, key: .Break })
-                v.on_key(.Escape, ui.Mods {}, Msg.LeaveChat)
-                if !c.before.is_empty() {
-                    v.on_key(.Up, ui.Mods {}, Msg.Key { which: .Chat, key: .Up })
-                    if c.line.selection.caret == 0 && c.line.selection.anchor == 0 { v.on_key(.Backspace, ui.Mods {}, Msg.Key { which: .Chat, key: .Join }) }
-                }
-                if !c.after.is_empty() { v.on_key(.Down, ui.Mods {}, Msg.Key { which: .Chat, key: .Down }) }
-                for k in 0..end - c.before.len() - 1 { v.text_box("a$k", c.after[c.after.len() - 1 - k].t, .Fill, .Fixed { pt: LINE_BODY }, line) }
-            }
+            v.col("box", ui.Box { w: .Fill, h: .Fill }) { mut v => text_box(s, mut v, s.chat_box, .Chat, "Ask about this pull request") }
             if s.chat_busy { idle_button(mut v, t, "send", "Ask", .Hug) } else { labelled(mut v, "send", s.mark, "Ask", false, t.agent, agent_look(t), Msg.SendChat) }
         }
         v.row("private", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>
