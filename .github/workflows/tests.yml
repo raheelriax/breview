@@ -1,0 +1,48 @@
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  service:
+    name: Service tests
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -q --disable-pip-version-check --require-hashes --only-binary :all: -r service/requirements.txt
+      - run: python -m tests
+        working-directory: service
+  app:
+    name: App tests
+    runs-on: macos-latest
+    timeout-minutes: 20
+    env:
+      BLOOD_VERSION: 0.0.26
+      BLOOD_SHA256: d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Blood
+        run: |
+          grep -q "toolchain: \"$BLOOD_VERSION\"" app/package.blood || { echo "::error::Blood here and in app/package.blood differ"; exit 1; }
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/blood.tar.gz" "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-macos-arm64.tar.gz"
+          echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tar.gz" | shasum -a 256 -c
+          mkdir -p "$HOME/.blood/toolchains/v$BLOOD_VERSION"
+          tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$HOME/.blood/toolchains/v$BLOOD_VERSION"
+          echo "$HOME/.blood/toolchains/v$BLOOD_VERSION" >> "$GITHUB_PATH"
+      - run: blood check
+        working-directory: app
+      - run: blood test --timeout 60
+        working-directory: app

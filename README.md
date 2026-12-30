@@ -203,6 +203,8 @@ Reviews you posted and notes you shared with your team stay on GitHub. `gh`, Pyt
 `python -m tests review sharing` runs only those files. The app is written in Blood and the agent service in Python; how it is
 laid out is in [docs/design.md](docs/design.md#layout).
 
+Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 [MIT](LICENSE)
