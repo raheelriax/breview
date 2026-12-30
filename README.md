@@ -104,9 +104,16 @@ You need a Mac with Apple Silicon and macOS 15 or newer.
     brew install raheelriax/tap/breview
     breview install
 
-The second line adds BReview to your Applications folder: press Cmd+Space and type BReview.
+Homebrew only adds the `breview` command. `breview install` makes it an app you can open like any other:
 
-To update, run `brew upgrade breview`.
+- It puts BReview in the Applications folder of your home folder, `~/Applications`. Press Cmd+Space and type BReview.
+- The first time, it downloads the Python packages the agent needs. They get a folder of their own, so your other Python
+  projects are not touched.
+- It remembers where `gh` and your agent are installed, because apps opened from Spotlight do not know your terminal's `PATH`.
+
+It needs no password. You can also skip it and start BReview by typing `breview` in a terminal.
+
+To update, run `brew upgrade breview`. You do not have to run `breview install` again.
 
 ### Build from source
 
@@ -140,7 +147,8 @@ Everything else, from keys and settings to sharing notes, is in the [guide](docs
     rm -r ~/Applications/BReview.app
 
 Built from source? Delete the folder and the link instead of the first line. Your settings stay in `~/.config/breview`, and
-saved answers and unsent drafts in `~/.cache/breview`.
+saved answers and unsent drafts in `~/.cache/breview`. The downloaded Python packages are in
+`~/Library/Application Support/breview`.
 
 ## Develop
 
