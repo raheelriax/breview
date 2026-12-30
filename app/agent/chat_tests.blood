@@ -79,3 +79,24 @@ test "a full stop stays with the code before it" {
         for r in markdown("- See `retry.ts:44`.", room.to_f32()) { assert r.spans.is_empty() || r.spans[0].t != "." }
     }
 }
+
+test "a comment from the chat is posted by one click, and only once" {
+    let s = reviewed()
+    s.head = "h1"
+    let c = Said { id: "d5", path: "src/a.ts", side: "new", first: 5, last: 5, body: "Please rename this.", state: "open" }
+    chat_hear(mut s, talk_line(s, [Talk { comments: [c.clone()], ..one_talk(1, "Ready below.") }]))
+    assert s.talks[0].comments.len() == 1 && chat_height(s, 0) > question_height(s, 0) + answer_height(s, 0) + CONTROL
+    s.changes = []
+    press(mut s, Msg.PostSaid { id: "d5" })
+    press(mut s, Msg.PostSaid { id: "d5" })
+    let sent = std.json.decode<DraftRequest>(s.changes[0].body)?
+    assert s.changes.len() == 1 && sent.action == "post" && sent.id == "d5" && sent.head == "h1" && s.sending
+}
+
+test "the block of a comment is not shown while the answer is typed" {
+    let s = reviewed()
+    s.still = true
+    press(mut s, Msg.AskChat { question: "Post it", again: 0 })
+    chat_hear(mut s, "{\"type\": \"text\", \"text\": \"Ready below. `````comment src/a.ts:5 new\"}")
+    assert talk_text(s, 0).trim() == "Ready below."
+}

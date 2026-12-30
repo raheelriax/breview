@@ -142,6 +142,7 @@ pub enum Msg {
     CopyStep { step: u64 }
     OpenStep { step: u64 }
     Age
+    PostSaid { id: str }
     Type
     Dots
     CheckStatus { asked: bool }

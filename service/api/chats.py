@@ -2,9 +2,9 @@
 import asyncio, subprocess
 from concurrent.futures import ThreadPoolExecutor
 
-from agents import cli, prompts, review, sdk
+from agents import cli, comments, prompts, review, sdk
 from config import settings
-from github import client, others
+from github import client, diff, others
 
 
 class Chats:
@@ -15,7 +15,8 @@ class Chats:
             raise ValueError("Type a question first")
         clone = client.bare_clone(repo, self.cache)
         head, tree = client.tree(clone, number)
-        said = [c for c in self.store.chat(name, number) if c["answer"]]
+        wrote = self.store.chat_drafts(name, number)
+        said = [{**c, "answer": comments.recalled({**c, "comments": wrote.get(f"chat{c['id']}", [])})} for c in self.store.chat(name, number) if c["answer"]]
         id = self.store.ask_chat(name, number, question, head, int(args["again"]), repo["save_notes"])
         self.emit_chat(clone, name, number, emit)
         emit({"type": "status", "text": "Reading the description and comments"})
@@ -33,8 +34,19 @@ class Chats:
 
         prompt = prompts.chat_for(question, about, names, notes, said, prompts.others_for(*rest) + more)
         answer, _, _ = asyncio.run(sdk.until_stopped(sdk.ask(root, indexed, prompt, tell, settings.brain(repo), prompts.CHAT, 30, rest[1], *tools), emit.closed))
+        if comments.BLOCK.search(answer):
+            answer = self.place_comments(clone, name, number, answer, f"chat{id}")
+            self.emit_answers(clone, name, number, emit)
         self.store.answer_chat(id, answer)
         self.emit_chat(clone, name, number, emit)
+
+    def place_comments(self, clone, name, number, answer, origin) -> str:
+        """Puts the comments of an answer in the draft and returns the rest of the answer."""
+        files = {f["path"]: f for f in diff.parse_patch(*client.stored_patch(clone, number), limit=None)}
+        answer, placed = comments.taken(answer, files)
+        for one in placed:
+            self.store.draft_from_chat(name, number, {**one, "origin": origin})
+        return answer
 
     def chats(self, args, emit):
         repo, number = self.repos[args["repo"]], int(args["number"])
@@ -48,8 +60,9 @@ class Chats:
         self.emit_chat(clone, repo["name"], number, emit)
 
     def emit_chat(self, clone, name, number, emit):
-        said = self.store.chat(name, number)
+        said, wrote = self.store.chat(name, number), self.store.chat_drafts(name, number)
         heads = [c["head"] for c in said[1:]] + [client.tree(clone, number)[0]] if said else []
         emit({"type": "chat", "repo": name, "number": number, "talks": [
-            {"id": c["id"], "question": c["question"], "answer": c["answer"], "moved": c["head"] != after, "commits": client.commits_between(clone, c["head"], after)}
+            {"id": c["id"], "question": c["question"], "answer": c["answer"], "moved": c["head"] != after, "commits": client.commits_between(clone, c["head"], after),
+             "comments": [{"id": f"d{d['id']}", "path": d["path"], "side": d["side"], "first": d["first"], "last": d["last"], "body": d["body"], "state": d["state"]} for d in wrote.get(f"chat{c['id']}", [])]}
             for c, after in zip(said, heads)]})

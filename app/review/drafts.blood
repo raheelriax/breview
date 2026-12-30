@@ -16,12 +16,19 @@ fn draft_ids(s: State) -> Vec<str> {
     ids
 }
 
+fn post_said(mut s: State, id: str) {
+    if s.sending { return }
+    change(mut s, "post", id, blank(), "")
+    s.sending = true
+    s.posting_said = id.clone()
+}
+
 fn change(mut s: State, action: str, id: str, a: Answer, body: str) {
     s.notice = ""
     s.confirm = false
     s.changes.push(Post { path: "/draft", body: std.json.encode(DraftRequest {
         repo: s.repo.clone(), number: s.number, action: action.clone(), id: id.clone(), path: a.path.clone(), side: a.side.clone(), first: a.first, last: a.last,
-        code: a.code.clone(), body: body.clone(), origin: "", verdict: s.verdict.clone(),
+        code: a.code.clone(), body: body.clone(), origin: "", verdict: s.verdict.clone(), head: s.head.clone(),
     }) })
 }
 

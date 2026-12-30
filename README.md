@@ -92,6 +92,7 @@ The shop in these pictures is made up. The agent's review and answer on its "Ret
 - **Reviews several at once.** Start one, read another, and a green tick tells you when the first is done.
 - **Private questions stay private.** What you ask the agent is never posted unless you add the answer to your review.
   Sharing notes with your team is off until you turn it on.
+- **Turn a talk into a comment.** Ask the agent to post what you agreed on. It puts the comment on the right lines, and one click posts it.
 - **The agent only reads.** It cannot edit your code or approve a pull request. Want its findings posted without a check?
   That is a setting, and it is off.
 

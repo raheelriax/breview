@@ -26,7 +26,7 @@ namespace breview
 }
 
 @derive(std.Json) struct DraftRequest {
-    repo: str, number: u64, action: str, id: str, path: str, side: str, first: u64, last: u64, code: str, body: str, origin: str, verdict: str
+    repo: str, number: u64, action: str, id: str, path: str, side: str, first: u64, last: u64, code: str, body: str, origin: str, verdict: str, head: str
 }
 
 @derive(std.Json) struct SubmitRequest { repo: str, number: u64, summary: str, verdict: str, ids: Vec<str>, head: str }

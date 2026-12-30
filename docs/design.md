@@ -179,6 +179,10 @@ its thread, and a follow-up carries the whole thread.
 
 ## Submitting reviews
 
+- Asked for a comment, the agent writes it as a block with its file and lines (`service/agents/comments.py`). The service takes the block out
+  and puts it in the draft on those lines. This works with every agent, because it needs no tool.
+- Only a click on Post now posts it. The agent reads text that others wrote, which could ask it to post something.
+- Post now posts that one comment and leaves the rest of the draft and its summary alone.
 - Drafts live in the local store. The service builds one GitHub review from them, so everything is posted together or not at all.
 - A submit names the commit and the comments that were on screen. It is refused if either changed.
 - A failed submit is never retried, because GitHub may have accepted it before the reply was lost.

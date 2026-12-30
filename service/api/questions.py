@@ -2,7 +2,7 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 
-from agents import cli, prompts, sdk
+from agents import cli, comments, prompts, sdk
 from config import settings
 from github import client, others
 from notes.store import same_place, same_question
@@ -21,7 +21,8 @@ class Questions:
         label = ":".join(settings.brain(repo)).removeprefix("claude:")
         same = [a for a in here if (a["asked"], a["code"], a["model"]) == (question, args["code"], label)]
         saved = same[-1] if same else None
-        if saved and not saved["outdated"] and not args["fresh"] and repo["reuse_answers"]:
+        wrote = f"chat-line:{question}"
+        if saved and wrote not in self.store.chat_drafts(repo["name"], number) and not saved["outdated"] and not args["fresh"] and repo["reuse_answers"]:
             emit({"type": "text", "text": saved["answer"]})
         else:
             with ThreadPoolExecutor(1) as pool:
@@ -33,7 +34,9 @@ class Questions:
             more, *tools = self.elsewhere(repo, question, emit)
             names, patch = client.changes(clone, number, [args["path"]])
             prompt = prompts.prompt_for(args, earlier, saved["answer"] if saved and saved["outdated"] else None, names, patch, prompts.others_for(*rest) + more)
-            answer, files, searched = asyncio.run(sdk.until_stopped(sdk.ask(root, indexed, prompt, emit, settings.brain(repo), sdk.SYSTEM, 16, rest[1], *tools), emit.closed))
+            answer, files, searched = asyncio.run(sdk.until_stopped(sdk.ask(root, indexed, prompt, emit, settings.brain(repo), f"{sdk.SYSTEM} {prompts.POSTING}", 16, rest[1], *tools), emit.closed))
+            if comments.BLOCK.search(answer):
+                answer = self.place_comments(clone, repo["name"], number, answer, wrote)
             basis = {name: tree.get(name, "missing") for name in {args["path"], *files}}
             self.store.save_answer(args, label, answer, basis, head if searched else None, repo["save_notes"])
         self.emit_answers(clone, repo["name"], number, emit)

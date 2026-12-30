@@ -113,6 +113,7 @@ pub struct State {
     chat_typing: Typing = Typing {}
     live_typing: Typing = Typing {}
     dots: u64 = 0
+    posting_said: str = ""
     chat_status: str = ""
     chat_error: str = ""
     chat_copied: u64 = 0
