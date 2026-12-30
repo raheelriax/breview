@@ -61,11 +61,9 @@ class Pulls:
     def refresh_mine(self):
         if not self.repos:
             return
-        names = {name.lower(): repo for name, repo in self.repos.items()}
         # All repos share one host for now; once a second host exists this needs to group repos by host.
-        for found in get(next(iter(self.repos.values()))).my_reviews(list(self.repos.values())):
-            if review := home.my_review(found, names):
-                self.store.keep_review(review["pr"]["repo"], review["pr"]["number"], review["decision"], review["head"])
+        for review in get(next(iter(self.repos.values()))).my_reviews(list(self.repos.values())):
+            self.store.keep_review(review["pr"]["repo"], review["pr"]["number"], review["decision"], review["head"])
 
     def emit_prs(self, emit):
         repos, now, facts = self.repos, datetime.now().astimezone(), self.store.facts()

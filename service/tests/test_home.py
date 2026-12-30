@@ -21,11 +21,11 @@ node = {"number": 7, "title": "T", "author": None, "headRefName": "b", "headRefO
 names = {"acme/orders": repo}
 review = lambda state, day, oid: {"state": state, "submittedAt": f"2026-12-{day}T10:00:00Z", "commit": {"oid": oid}}
 commits = {"nodes": [{"commit": {"oid": f"c{n}", "committedDate": f"2026-12-2{n}T10:00:00Z"}} for n in (1, 2, 3)]}
-mine = home.my_review({**node, "commits": commits, "reviews": {"nodes": [review("CHANGES_REQUESTED", 21, "c1"), review("COMMENTED", 21, "c1")]}}, names)
+mine = github.my_review({**node, "commits": commits, "reviews": {"nodes": [review("CHANGES_REQUESTED", 21, "c1"), review("COMMENTED", 21, "c1")]}}, names)
 assert mine["decision"] == "CHANGES_REQUESTED" and mine["commits"] == 2 and mine["pr"]["author"] == "ghost"
-assert home.my_review({**node, "commits": commits, "reviews": {"nodes": [review("COMMENTED", 22, "gone")]}}, names)["commits"] == 1
-assert home.my_review({**node, "commits": commits, "reviews": {"nodes": [review("APPROVED", 24, "c3")]}}, names)["commits"] == 0
-assert home.my_review({**node, "commits": commits, "reviews": {"nodes": [{"state": "PENDING", "submittedAt": None, "commit": None}]}}, names) is None
+assert github.my_review({**node, "commits": commits, "reviews": {"nodes": [review("COMMENTED", 22, "gone")]}}, names)["commits"] == 1
+assert github.my_review({**node, "commits": commits, "reviews": {"nodes": [review("APPROVED", 24, "c3")]}}, names)["commits"] == 0
+assert github.my_review({**node, "commits": commits, "reviews": {"nodes": [{"state": "PENDING", "submittedAt": None, "commit": None}]}}, names) is None
 
 folder = Path(tempfile.mkdtemp())
 config = folder / "config.json"
@@ -41,9 +41,9 @@ store.add_note("acme/orders", 7, {**draft, "kind": "concern", "text": "Check thi
 real_viewer, real_waiting, real_reviewed = github.viewer, github.waiting_for, github.reviewed_by
 try:
     github.viewer = lambda: "me"
-    github.waiting_for = lambda repos: [{**node, "number": 9, "timelineItems": {"nodes": [{"createdAt": "2026-12-28T10:00:00Z", "actor": {"login": "sam"}, "requestedReviewer": {"login": "me"}}]}}]
+    github.waiting_for = lambda repos: [github.asked({**node, "number": 9, "timelineItems": {"nodes": [{"createdAt": "2026-12-28T10:00:00Z", "actor": {"login": "sam"}, "requestedReviewer": {"login": "me"}}]}}, names, "me")]
     today = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    github.reviewed_by = lambda repos, me, since, live: [] if live else [{**node, "number": 8, "state": "MERGED", "commits": commits, "reviews": {"nodes": [{"state": "APPROVED", "submittedAt": today, "commit": {"oid": "c3"}}]}}]
+    github.reviewed_by = lambda repos, me, since, live: [] if live else [github.my_review({**node, "number": 8, "state": "MERGED", "commits": commits, "reviews": {"nodes": [{"state": "APPROVED", "submittedAt": today, "commit": {"oid": "c3"}}]}}, names)]
     events = []
     service.home({}, events.append)
     assert [e["reach"] for e in events] == ["loading", "loading", "ok"] and not events[0]["waiting"]

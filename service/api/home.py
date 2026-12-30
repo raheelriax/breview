@@ -49,7 +49,7 @@ class Home:
                                     bugs=sum(n["kind"] == "bug" for n in notes), checks=sum(n["kind"] == "concern" for n in notes),
                                     line=diff.shown(first_line(worst["text"])), unread=len(fresh)))
         found = remote or {"waiting": [], "reviewed": []}
-        waiting = [row(key_of(p), f"{who} asked {when(at)}" if who else f"asked {when(at)}", p) for p, who, at in found["waiting"]]
+        waiting = [row(key_of(w["pr"]), f"{w['asked_by']} asked {when(w['asked_at'])}" if w["asked_by"] else f"asked {when(w['asked_at'])}", w["pr"]) for w in found["waiting"]]
         fresh, recent, counts = [], [], {name: {"repo": name, "today": 0, "week": 0, "month": 0} for name in repos}
         days = starts(datetime.now().astimezone())
         for r in found["reviewed"]:
@@ -117,10 +117,6 @@ def starts(now: datetime, weekday: int | None = None) -> dict:
     return {"today": midnight.timestamp(), "week": (midnight - timedelta(days=back)).timestamp(), "month": midnight.replace(day=1).timestamp()}
 
 
-def stamp(text: str) -> float:
-    return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
-
-
 def from_github(repos: list[dict]):
     """First what is open, which is quick, then everything."""
     if not repos:
@@ -128,38 +124,13 @@ def from_github(repos: list[dict]):
         return
     # All repos share one host for now; once a second host exists this needs to group repos by host and merge results.
     host = get(repos[0])
-    by_name, me = {r["name"].lower(): r for r in repos}, host.viewer()
+    me = host.viewer()
     since = min(starts(datetime.now().astimezone()).values())
     with ThreadPoolExecutor(3) as pool:
         asking = pool.submit(host.waiting_for, repos)
         live, closed = (pool.submit(host.reviewed_by, repos, me, since, on) for on in (True, False))
-        waiting = sorted((asked(p, by_name, me) for p in asking.result()), key=lambda w: w[2])
+        waiting = sorted(asking.result(), key=lambda w: w["asked_at"])
         for whole in (False, True):
             found = live.result() + (closed.result() if whole else [])
-            reviewed = sorted((r for p in found if (r := my_review(p, by_name))), key=lambda r: r["times"][-1], reverse=True)
+            reviewed = sorted(found, key=lambda r: r["times"][-1], reverse=True)
             yield {"waiting": waiting, "reviewed": reviewed, "whole": whole}
-
-
-def described(pr: dict, by_name: dict) -> dict:
-    repo = by_name[pr["repository"]["nameWithOwner"].lower()]
-    return get(repo).summary(repo, {**pr, "author": pr["author"] or {"login": "ghost"}})
-
-
-def asked(pr: dict, by_name: dict, me: str) -> tuple:
-    events = pr["timelineItems"]["nodes"]
-    mine = [e for e in events if (e["requestedReviewer"] or {}).get("login") == me] or events
-    last = mine[-1] if mine else {"createdAt": pr["createdAt"], "actor": None}
-    return described(pr, by_name), (last["actor"] or {}).get("login", ""), stamp(last["createdAt"])
-
-
-def my_review(pr: dict, by_name: dict) -> dict | None:
-    mine = [r for r in pr["reviews"]["nodes"] if r["submittedAt"]]
-    if not mine:
-        return None
-    decided = [r["state"] for r in mine if r["state"] in ("APPROVED", "CHANGES_REQUESTED")]
-    seen, at = (mine[-1]["commit"] or {}).get("oid"), stamp(mine[-1]["submittedAt"])
-    commits = [n["commit"] for n in pr.get("commits", {"nodes": []})["nodes"]]
-    ids = [c["oid"] for c in commits]
-    newer = [] if seen == pr["headRefOid"] else commits[ids.index(seen) + 1:] if seen in ids else [c for c in commits if stamp(c["committedDate"]) > at]
-    return {"pr": described(pr, by_name), "decision": decided[-1] if decided else mine[-1]["state"], "head": seen, "times": [stamp(r["submittedAt"]) for r in mine],
-            "commits": len(newer), "pushed": stamp(newer[-1]["committedDate"]) if newer else 0}

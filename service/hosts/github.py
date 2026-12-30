@@ -58,18 +58,54 @@ def search(repos: list[dict], wanted: str, fields: str, me: str = "", since: flo
     return found
 
 
+def _stamp(text: str) -> float:
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+
+
+def described(pr: dict, by_name: dict) -> dict:
+    repo = by_name[pr["repository"]["nameWithOwner"].lower()]
+    return summary(repo, {**pr, "author": pr["author"] or {"login": "ghost"}})
+
+
+def asked(pr: dict, by_name: dict, me: str) -> dict:
+    events = pr["timelineItems"]["nodes"]
+    mine = [e for e in events if (e["requestedReviewer"] or {}).get("login") == me] or events
+    last = mine[-1] if mine else {"createdAt": pr["createdAt"], "actor": None}
+    return {"pr": described(pr, by_name), "asked_by": (last["actor"] or {}).get("login", ""), "asked_at": _stamp(last["createdAt"])}
+
+
+def my_review(pr: dict, by_name: dict) -> dict | None:
+    mine = [r for r in pr["reviews"]["nodes"] if r["submittedAt"]]
+    if not mine:
+        return None
+    decided = [r["state"] for r in mine if r["state"] in ("APPROVED", "CHANGES_REQUESTED")]
+    seen, at = (mine[-1]["commit"] or {}).get("oid"), _stamp(mine[-1]["submittedAt"])
+    commits = [n["commit"] for n in pr.get("commits", {"nodes": []})["nodes"]]
+    ids = [c["oid"] for c in commits]
+    newer = [] if seen == pr["headRefOid"] else commits[ids.index(seen) + 1:] if seen in ids else [c for c in commits if _stamp(c["committedDate"]) > at]
+    return {"pr": described(pr, by_name), "decision": decided[-1] if decided else mine[-1]["state"], "head": seen, "times": [_stamp(r["submittedAt"]) for r in mine],
+            "commits": len(newer), "pushed": _stamp(newer[-1]["committedDate"]) if newer else 0}
+
+
 def waiting_for(repos: list[dict]) -> list[dict]:
-    return search(repos, "is:open draft:false review-requested:@me", ASKED)
+    by_name = {r["name"].lower(): r for r in repos}
+    return [asked(p, by_name, viewer()) for p in search(repos, "is:open draft:false review-requested:@me", ASKED)]
 
 
 def reviewed_by(repos: list[dict], me: str, since: float, live: bool) -> list[dict]:
     """Only open pull requests come with their commits, because those are slow to get."""
-    return search(repos, f"is:{'open' if live else 'closed'} reviewed-by:@me -author:@me", MINE + (PUSHED if live else ""), me, since)
+    by_name = {r["name"].lower(): r for r in repos}
+    found = search(repos, f"is:{'open' if live else 'closed'} reviewed-by:@me -author:@me", MINE + (PUSHED if live else ""), me, since)
+    return [r for p in found if (r := my_review(p, by_name))]
 
 
 def my_reviews(repos: list[dict]) -> list[dict]:
     """Every open pull request the user reviewed, without its commits."""
-    return search(repos, "is:open reviewed-by:@me -author:@me", MINE, viewer()) if repos else []
+    if not repos:
+        return []
+    by_name = {r["name"].lower(): r for r in repos}
+    found = search(repos, "is:open reviewed-by:@me -author:@me", MINE, viewer())
+    return [r for p in found if (r := my_review(p, by_name))]
 
 
 def overview(repo: dict, number: int) -> dict:
@@ -87,7 +123,7 @@ def threads(repo: dict, number: int) -> tuple[list[dict], int]:
     owner, name = repo["name"].split("/")
     out = localgit.run("gh", "api", "graphql", "-f", f"query={THREADS}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}")
     found = json.loads(out)["data"]["repository"]["pullRequest"]["reviewThreads"]
-    return [{"path": t["path"], "line": t["line"], "side": t["diffSide"], "resolved": t["isResolved"], "outdated": t["isOutdated"],
+    return [{"path": t["path"], "line": t["line"], "side": "old" if t["diffSide"] == "LEFT" else "new", "resolved": t["isResolved"], "outdated": t["isOutdated"],
              "comments": [{"author": (c["author"] or {}).get("login", "ghost"), "body": c["body"],
                            "created": datetime.fromisoformat(c["createdAt"].replace("Z", "+00:00")).timestamp()} for c in t["comments"]["nodes"]]}
             for t in found["nodes"]], found["totalCount"]

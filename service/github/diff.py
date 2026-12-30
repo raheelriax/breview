@@ -77,7 +77,7 @@ def outside(files: list[dict], threads: list[dict]) -> list[dict]:
     lost = [t for t in threads if t["path"] not in known]
     if not lost:
         return []
-    rows = [r for t in lost for r in (row("note", t["path"]), *comment_rows(t))]
+    rows = [r for t in lost for r in (row("note", t["path"] or "General comment"), *comment_rows(t))]
     return [{"path": "Comments outside this diff", "from": "", "added": 0, "deleted": 0, "rows": rows,
              "digest": hashlib.sha256(repr(rows).encode()).hexdigest()}]
 
@@ -110,7 +110,7 @@ def comment_rows(thread: dict) -> list[dict]:
 def with_threads(file: dict, threads: list[dict]) -> list[dict]:
     at, top = {}, []
     for thread in threads:
-        side = "o" if thread["side"] == "LEFT" else "n"
+        side = "o" if thread["side"] == "old" else "n"
         index = next((i for i, r in enumerate(file["rows"]) if thread["line"] and r[side] == thread["line"]), None)
         (top if index is None else at.setdefault(index, [])).extend(comment_rows(thread))
     out = list(top)
