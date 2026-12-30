@@ -117,7 +117,7 @@ Homebrew only adds the `breview` command. `breview install` makes it an app you 
 It needs no password. You can also skip it and start BReview by typing `breview` in a terminal.
 
 BReview looks for a new version when it opens and every hour, and has Homebrew install it in the background. You get it the next time
-BReview opens. To decide yourself, turn off "Update BReview automatically" in Settings and run `brew upgrade breview`. Versions up to
+BReview opens. To decide yourself, turn off "Update BReview automatically" under About in Settings and run `brew upgrade breview`. Versions up to
 0.3.0 cannot update themselves, so run that once.
 
 ### Build from source

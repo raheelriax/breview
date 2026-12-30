@@ -5,6 +5,7 @@ from pathlib import Path
 from github import client
 
 SIDE = 64
+LOGO = Path(__file__).resolve().parents[2] / "assets/logo.rgba"
 DAY = 86400
 MOST = 10 * 1024 * 1024
 LOGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?")
@@ -115,6 +116,8 @@ class Pictures:
             self.store.set_pref(f"{who}_picture", value)
             if who == "agent" and value != "image":
                 self.store.set_pref("agent_mark", value)
+        if action == "start":
+            emit({"type": "picture", "name": "app:logo", "path": str(LOGO)})
         if action == "start" and not self.store.pref("login", ""):
             try:
                 self.store.set_pref("login", client.viewer())

@@ -56,7 +56,10 @@ pub enum Msg {
     CheckUpdate
     UpdateDue
     InstallUpdate
-    UpdateNotes
+    HideUpdate
+    StopHolding
+    Spend
+    About
     Restart
     CloseHere
     LoadHome

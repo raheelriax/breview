@@ -68,8 +68,8 @@ namespace breview
 @derive(std.Json) pub struct Step { title: str, about: str, command: str, link: str, state: str }
 @derive(std.Json) struct GuideEvent { r#type: str, agent: str, agents: Vec<Choice>, steps: Vec<Step> }
 
-// "state" is current, available, installing, ready, offline, failed or source, and empty before the first check.
-@derive(std.Json) pub struct UpdateEvent { r#type: str = "", state: str = "", version: str = "", latest: str = "", text: str = "", checked: str = "" }
+@derive(std.Json) struct VersionEvent { r#type: str, version: str, source: bool, hidden: str }
+@derive(std.Json) pub struct UpdateEvent { r#type: str = "", state: str = "", latest: str = "", text: str = "" }
 @derive(std.Json) struct UpdateRequest { action: str, version: str }
 @derive(std.Json) struct ReadyEvent { r#type: str, ready: bool }
 @derive(std.Json) struct GuideRequest { action: str, agent: str, step: u64 }

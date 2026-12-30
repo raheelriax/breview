@@ -1,0 +1,82 @@
+namespace breview
+
+priv fn restarted(before: State) -> State {
+    let s = new_state()
+    s.kept = std.json.decode<Session>(std.json.encode(keep_session(before))) catch { _ => { assert false; Session {} } }
+    s.prs = sample_prs()
+    reopen(mut s)
+    s
+}
+
+// Loads the same pull request again, as the service would send it.
+priv fn load_again(mut s: State, from: State, head: str) {
+    s.head = head.clone()
+    s.files = from.files.clone()
+    s.lines = from.lines.clone()
+    s.folded = [false, false]
+    weave(mut s)
+    open_event(mut s, "{\"type\": \"done\"}") catch { _ => assert false }
+}
+
+test "tabs, half-typed text and stopped reviews come back after a restart" {
+    let s = reviewed()
+    s.head = "h1"
+    s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }, Mark { repo: "be", number: 2, title: "PR 2" }]
+    s.jobs = [Job { repo: "be", number: 2, done: 4, total: 12, notes: 3, inbox: std.bytes.Bytes.new() }]
+    press(mut s, Msg.Pick { row: 4, extend: false })
+    write_text(mut s.box, "half a thought")
+    write_text(mut s.chat_box, "and a question")
+    write_text(mut s.summary, "almost done")
+    s.folded = [false, true]
+    let new = restarted(s)
+    assert new.marks.len() == 2 && new.repo == "fe" && new.number == 1 && new.loading
+    assert new.jobs[0].stopped && !new.jobs[0].running && new.jobs[0].done == 4
+    load_again(mut new, s, "h1")
+    assert where(new) == where(s) && value_of(new.box) == "half a thought" && value_of(new.chat_box) == "and a question"
+    assert value_of(new.summary) == "almost done" && new.folded[1] && new.kept.pages.is_empty()
+}
+
+test "a tab that was not opened since the restart keeps its text through another one" {
+    let s = reviewed()
+    s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }]
+    press(mut s, Msg.Pick { row: 4, extend: false })
+    write_text(mut s.box, "half a thought")
+    let again = restarted(restarted(s))
+    load_again(mut again, s, "h1")
+    assert value_of(again.box) == "half a thought"
+}
+
+test "text about a file that is gone moves to the chat, and a closed tab forgets its text" {
+    let s = reviewed()
+    s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }]
+    press(mut s, Msg.Pick { row: 4, extend: false })
+    write_text(mut s.box, "half a thought")
+    let new = restarted(s)
+    new.kept.pages[0].path = "gone.ts"
+    load_again(mut new, s, "h2")
+    assert value_of(new.box).is_empty() && value_of(new.chat_box) == "half a thought"
+    let closed = restarted(s)
+    close_tab(mut closed, 0)
+    assert closed.kept.pages.is_empty() && closed.number == 0
+}
+
+test "the question of an answer that was cut off is put back in its box" {
+    let s = reviewed()
+    s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }]
+    press(mut s, Msg.Pick { row: 4, extend: false })
+    write_text(mut s.box, "why?")
+    ask_typed(mut s)
+    assert s.busy && value_of(s.box).is_empty()
+    let new = restarted(s)
+    load_again(mut new, s, "h1")
+    assert value_of(new.box) == "why?" && !new.busy
+}
+
+test "a restart on the Home page comes back to it" {
+    let s = reviewed()
+    s.marks = [Mark { repo: "fe", number: 1, title: "PR 1" }]
+    park(mut s)
+    show_home(mut s)
+    let new = restarted(s)
+    assert new.number == 0 && new.marks.len() == 1
+}

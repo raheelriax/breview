@@ -1,54 +1,111 @@
 namespace breview
 
-priv fn version_told(mut s: State, state: str) {
-    version_event(mut s, "{\"type\": \"update\", \"state\": \"$state\", \"version\": \"0.3.0\", \"latest\": \"0.4.0\", \"text\": \"\", \"checked\": \"21:04\"}") catch { _ => assert false }
+priv fn version_said(mut s: State, state: str, next: str, text: str = "") {
+    version_event(mut s, "{\"type\": \"update\", \"state\": \"$state\", \"latest\": \"$next\", \"text\": \"$text\"}") catch { _ => assert false }
 }
 
-test "checking, installing and reading about a version each ask the service" {
+priv fn version_known(source: bool, hidden: str = "") -> State {
     let s = new_state()
-    press(mut s, Msg.CheckUpdate)
-    assert s.version.state == "checking" && std.json.decode<UpdateRequest>(s.want_update)?.action == "check"
-    version_told(mut s, "available")
-    assert s.version.state == "available" && s.version.latest == "0.4.0" && s.version.checked == "21:04"
-    press(mut s, Msg.InstallUpdate)
-    assert s.version.state == "installing" && std.json.decode<UpdateRequest>(s.want_update)?.action == "install"
-    press(mut s, Msg.UpdateNotes)
-    let sent = std.json.decode<UpdateRequest>(s.outbox[0].body)?
-    assert s.outbox[0].path == "/update" && sent.action == "notes" && sent.version == "0.4.0"
-    version_event(mut s, "{\"type\": \"error\", \"text\": \"broken\"}")?
-    assert s.version.state == "failed" && s.version.text == "broken"
+    version_event(mut s, "{\"type\": \"version\", \"version\": \"1.4.2\", \"source\": $source, \"hidden\": \"$hidden\"}") catch { _ => assert false }
+    s
 }
 
-test "the hourly check does not disturb what is shown" {
-    let s = new_state()
-    version_told(mut s, "ready")
+priv fn update_asked(s: State) -> str { (std.json.decode<UpdateRequest>(s.want_update) catch { _ => UpdateRequest { action: "", version: "" } }).action }
+
+test "the version row says each state in the words of the design" {
+    let s = version_known(false)
+    assert version_told(s).text == "Checking for updates…"
+    version_said(mut s, "offline", "1.4.2")
+    assert version_told(s).text == "Could not check. You are offline."
+    version_said(mut s, "current", "1.4.2")
+    s.version.checked = .Some(720)
+    assert version_told(s).text == "Up to date. Last checked 12 min ago."
+    version_said(mut s, "offline", "1.4.2")
+    assert version_told(s).text == "Could not check. You are offline. Last checked 12 min ago."
+    version_said(mut s, "available", "1.5.0")
+    assert version_told(s).text == "BReview 1.5.0 is available."
+    version_said(mut s, "installing", "1.5.0")
+    s.version.spent = 40
+    assert version_told(s).text == "Installing BReview 1.5.0… 40 s so far. You can keep working."
+    s.version.spent = 370
+    assert version_told(s).text == "Installing BReview 1.5.0… 6 min so far. This is slower than usual. You can keep working."
+    version_said(mut s, "ready", "1.5.0")
+    assert version_told(s).text == "BReview 1.5.0 is installed. Restart to use it."
+    version_said(mut s, "failed", "1.5.0", "There is not enough disk space.")
+    assert version_told(s).text == "Could not install BReview 1.5.0. There is not enough disk space."
+    let own = version_known(true)
+    version_said(mut own, "available", "1.5.0")
+    assert version_told(own).text.ends_with("pull the latest code and build it again.") && update_sign(own).is_empty()
+}
+
+test "a check asked for is shown for a moment, and the hourly one is not" {
+    let s = version_known(false)
+    version_said(mut s, "current", "1.4.2")
     press(mut s, Msg.UpdateDue)
-    assert s.version.state == "ready" && !s.want_update.is_empty()
+    assert s.version.state == "current" && update_asked(s) == "check"
+    press(mut s, Msg.CheckUpdate)
+    version_said(mut s, "available", "1.5.0")
+    assert s.version.state == "checking"
+    press(mut s, Msg.StopHolding)
+    assert s.version.state == "available" && !s.version.holding
+}
+
+test "the sign shows what waits, and the cross hides it until the next version" {
+    let s = version_known(false)
+    version_said(mut s, "available", "1.5.0")
+    assert update_sign(s) == "Update available"
+    press(mut s, Msg.OpenMenu { menu: .Update })
+    press(mut s, Msg.HideUpdate)
+    let sent = std.json.decode<UpdateRequest>(s.outbox[0].body)?
+    assert update_sign(s).is_empty() && s.menu == Menu.Closed && sent.action == "hide" && sent.version == "1.5.0"
+    press(mut s, Msg.InstallUpdate)
+    assert update_asked(s) == "install" && update_sign(s).is_empty()
+    version_said(mut s, "ready", "1.5.0")
+    assert update_sign(s) == "Restart to update"
+    let later = version_known(false, "1.5.0")
+    version_said(mut later, "ready", "1.5.0")
+    assert update_sign(later).is_empty()
+    version_said(mut later, "ready", "1.6.0")
+    assert update_sign(later) == "Restart to update"
+}
+
+test "a failed install shows in the sign only when the user started it" {
+    let s = version_known(false)
+    version_said(mut s, "failed", "1.5.0", "x")
+    assert update_sign(s).is_empty()
+    press(mut s, Msg.InstallUpdate)
+    s.menu = .Update
+    version_said(mut s, "failed", "1.5.0", "x")
+    assert update_sign(s) == "Update available" && popup_words(s).title == "BReview 1.5.0 was not installed" && s.menu == Menu.Update
+    version_said(mut s, "current", "1.4.2")
+    assert s.menu == Menu.Closed
 }
 
 test "turning updates on installs the version that was found before" {
-    let s = new_state()
+    let s = version_known(false)
     let sent = "{\"type\": \"settings\", \"repo\": \"\", \"repos\": [], \"items\": [{\"key\": \"auto_update\", \"section\": \"Updates\", \"label\": \"U\", \"about\": \"x\", \"value\": \"on\", \"own\": true, \"options\": []}]}"
     change_event(mut s, sent)?
     assert s.want_update.is_empty()
-    version_told(mut s, "available")
+    version_said(mut s, "available", "1.5.0")
     change_event(mut s, sent)?
-    assert std.json.decode<UpdateRequest>(s.want_update)?.action == "check"
+    assert update_asked(s) == "check"
 }
 
-test "a restart asks first while an agent works, and is forgotten when refused" {
+test "a restart asks first while an agent works, and ends with the work" {
     let s = reviewed()
     s.busy = true
-    let cmds = ui.Cmds.new<Msg>()
-    update(mut s, Msg.Restart, mut cmds)
-    assert s.restart && s.question == Question.Quit
-    press(mut s, Msg.Keep)
-    assert !s.restart && !asking_now(s)
-    update(mut s, Msg.Restart, mut cmds)
+    s.live = Live { repo: "fe", number: 1, place: Place { path: "", side: "", first: 0, last: 0 }, question: "why?" }
+    press(mut s, Msg.Restart)
+    assert wording(s).title == "Restart and stop the answer in #1?"
+    s.jobs = [Job { repo: "be", number: 2, done: 4, total: 12, inbox: std.bytes.Bytes.new() }]
+    assert wording(s).title == "Restart and stop the agent in 2 pull requests?" && wording(s).about.ends_with("An unfinished answer is lost.")
     s.busy = false
+    assert wording(s).title == "Restart and stop the review of #2?" && wording(s).about == "The agent is still working: 4 of 12 files. The notes already written and your unposted comments are kept."
+    s.jobs = []
     settle_question(mut s)
-    assert !s.restart && !asking_now(s)
-    let before = cmds.len()
-    update(mut s, Msg.Restart, mut cmds)
-    assert s.restart && cmds.len() == before + 1
+    assert !asking_now(s) && !s.changes.any({ c => c.path == "/keep" })
+    press(mut s, Msg.Restart)
+    assert !asking_now(s) && s.changes.any({ c => c.path == "/keep" }) && !s.leaving
+    change_event(mut s, "{\"type\": \"stored\"}")?
+    assert s.leaving
 }

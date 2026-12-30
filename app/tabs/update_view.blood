@@ -1,0 +1,40 @@
+namespace breview
+
+fn draw_update_sign(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let said = update_sign(s)
+    if said.is_empty() { return }
+    let look = moving(ui.Style.plain().with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS), hover_motion())
+    v.row("update", ui.Box { w: .Hug, h: .Fill, align: .Center }) { mut v =>
+        v.row("sign", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, align: .Center, style: v.style(passing(fill(t.surface).with_border(EDGE, rgb(t.border)).with_radius(RADIUS), panel_motion())), pad: ui.Insets { left: EDGE, right: EDGE } }) { mut v =>
+            v.row("open", ui.Box { w: .Hug, h: .Fixed { pt: SEGMENT }, gap: SPACE_6 - GLYPH_ROOM / 2.0, align: .Center, style: v.style(if s.menu == Menu.Update { look.with_bg(rgb(t.selected)) } else { look }), pad: ui.Insets { left: SPACE_8, right: SPACE_6 } }) { mut v =>
+                v.on_click(Msg.OpenMenu { menu: .Update })
+                v.describe_label(said)
+                icon(mut v, "i", if s.version.state == "ready" { ICON_RESTART } else { ICON_UPDATE }, GLYPH, t.accent)
+                v.text("l", said, v.style(words(.Small, t.text)))
+            }
+            small_button(mut v, t, "hide", ICON_CLOSE, "Hide until the next version", SEGMENT, SEGMENT, GLYPH_BADGE, true, Msg.HideUpdate)
+        }
+    }
+}
+
+fn draw_update_popup(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let x = popup_words(s)
+    v.row("menu", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: SPACE_8, top: SPACE_6 + CONTROL_SMALL + SPACE_6 } }) { mut v =>
+        v.col("box", ui.Box { w: .Fixed { pt: UPDATE_POPUP }, h: .Hug, gap: SPACE_4, style: v.style(arriving(floating(t), menu_motion())), pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_12, bottom: SPACE_12 } }) { mut v =>
+            v.on_click(Msg.Stay)
+            v.row("head", ui.Box { gap: SPACE_8 - GLYPH_ROOM / 2.0, align: .Center }) { mut v =>
+                agent_icon(mut v, s, "i", x.sign, GLYPH_LARGE, x.ink, updating(s))
+                v.text("t", x.title, v.style(words(.BodyStrong, t.text)))
+            }
+            v.row("about", ui.Box { pad: ui.Insets { left: GLYPH_LARGE + GLYPH_ROOM + SPACE_8 - GLYPH_ROOM / 2.0 } }) { mut v => v.text_box("t", x.text, .Fill, .Hug, v.style(words(.Small, t.muted))) }
+            if s.version.state == "installing" { return }
+            v.row("foot", ui.Box { align: .Center, pad: ui.Insets { top: SPACE_4 } }) { mut v =>
+                if s.version.state != "failed" { news_link(mut v, s) }
+                v.row("gap", ui.Box { w: .Fill }) { _v => }
+                version_button(mut v, s)
+            }
+        }
+    }
+}

@@ -1,0 +1,94 @@
+namespace breview
+
+// What the user had open in one tab: how far it was scrolled, and text that was not saved yet.
+@derive(std.Json) pub struct Kept {
+    repo: str = "", number: u64 = 0, head: str = "", at: i64 = 0, shift: u64 = 0, folded: Vec<bool> = [], opened: Vec<u64> = []
+    picked: bool = false, path: str = "", side: str = "", first: u64 = 0, last: u64 = 0, code: str = "", text: str = "", editing: str = ""
+    summary: str = "", verdict: str = "", chat: str = ""
+}
+@derive(std.Json) struct KeptJob { repo: str, number: u64, done: u64, total: u64, notes: u64, seconds: u64 }
+@derive(std.Json) pub struct Session { tabs: Vec<Pr> = [], pages: Vec<Kept> = [], jobs: Vec<KeptJob> = [], repo: str = "", number: u64 = 0 }
+@derive(std.Json) struct KeepRequest { action: str, text: str }
+
+fn keep(mut s: State, action: str, text: str) { s.changes.push(Post { path: "/keep", body: std.json.encode(KeepRequest { action: action.clone(), text: text.clone() }) }) }
+
+fn kept_at(s: State, repo: str, number: u64) -> Option<u64> {
+    for i in 0..s.kept.pages.len() { if s.kept.pages[i].repo == repo && s.kept.pages[i].number == number { return .Some(i) } }
+    .None
+}
+
+// The open tab. One that has not loaded again since the last restart still has what was kept then.
+fn keep_page(s: State) -> Kept {
+    if kept_at(s, s.repo, s.number) is .Some(i) { return s.kept.pages[i].clone() }
+    let page = Kept { repo: s.repo.clone(), number: s.number, head: s.head.clone(), at: s.diff_list.offset(), shift: s.shift, folded: s.folded.clone(), opened: s.opened.clone(),
+        summary: if value_of(s.summary) == s.saved_summary { "" } else { value_of(s.summary) }, verdict: s.verdict.clone(), chat: value_of(s.chat_box) }
+    if s.lines.is_empty() { return page }
+    let held = s.picked
+    let text = value_of(s.box)
+    if text.trim().is_empty() && answering(s, s.repo, s.number) { held = .Some((s.live_line, s.live_line)); text = s.live.question.clone() }
+    if held is .Some((from, to)) {
+        let p = place_of(s, from, to)
+        page.picked = true
+        page.path = p.path.clone()
+        page.side = p.side.clone()
+        page.first = p.first
+        page.last = p.last
+        page.code = excerpt(s, from, to).0
+        page.text = text
+        page.editing = s.editing.clone()
+    }
+    page
+}
+
+fn keep_session(s: State) -> Session {
+    let all = Session { repo: s.repo.clone(), number: s.number }
+    for m in s.marks {
+        if pr_at(s, m.repo, m.number) is .Some(i) { all.tabs.push(s.prs[i].clone()) }
+        if is_open(s, m) { all.pages.push(keep_page(s)); continue }
+        let found = false
+        for p in s.parked { if p.repo == m.repo && p.number == m.number { all.pages.push(p.kept.clone()); found = true } }
+        if !found { if kept_at(s, m.repo, m.number) is .Some(i) { all.pages.push(s.kept.pages[i].clone()) } }
+    }
+    for j in s.jobs { if j.running || j.stopped { all.jobs.push(KeptJob { repo: j.repo.clone(), number: j.number, done: j.done, total: j.total, notes: j.notes, seconds: j.seconds }) } }
+    all
+}
+
+fn leave(mut s: State) { let text = std.json.encode(keep_session(s)); keep(mut s, "keep", text) }
+
+// Tabs come back once the list is there, and the text of each when its pull request has loaded.
+fn reopen(mut s: State) {
+    if s.kept.tabs.is_empty() || s.prs.is_empty() { return }
+    for p in move std.mem.take(mut s.kept.tabs) {
+        if pr_at(s, p.repo, p.number) is .None { s.prs.push(p.clone()) }
+        if !s.marks.any({ m => m.repo == p.repo && m.number == p.number }) { s.marks.push(Mark { repo: p.repo.clone(), number: p.number, title: p.title.clone() }) }
+    }
+    for j in move std.mem.take(mut s.kept.jobs) {
+        if job_of(s, j.repo, j.number) is .None { s.jobs.push(Job { repo: j.repo.clone(), number: j.number, status: "Review stopped", running: false, start: false, stopped: true, seen: true, done: j.done, total: j.total, notes: j.notes, known: j.notes, seconds: j.seconds, inbox: std.bytes.Bytes.new() }) }
+    }
+    let (repo, number) = (s.kept.repo.clone(), s.kept.number)
+    if number == 0 { if s.number > 0 { park(mut s); show_home(mut s) } } else if pr_at(s, repo, number) is .Some(i) { open_pr(mut s, i) }
+    rebuild_nav(mut s)
+}
+
+fn bring_back(mut s: State) {
+    let i = kept_at(s, s.repo, s.number) ?? { return }
+    if s.lines.is_empty() { return }
+    let k = s.kept.pages.remove(i) ?? { return }
+    let same = k.head == s.head
+    if same && k.folded.len() == s.files.len() { s.folded = k.folded.clone(); s.opened = k.opened.clone() }
+    if !k.summary.is_empty() { write_text(mut s.summary, k.summary) }
+    if !k.verdict.is_empty() { s.verdict = k.verdict.clone() }
+    let chat = k.chat.clone()
+    if k.picked {
+        let spot = locate(s, Answer { id: "", source: 0, path: k.path.clone(), side: k.side.clone(), first: k.first, last: k.last, code: k.code.clone(), kind: "", question: "", answer: "", outdated: false, author: "", when: "" })
+        if spot.shown {
+            s.picked = .Some((spot.from, spot.to))
+            s.editing = k.editing.clone()
+            write_text(mut s.box, k.text)
+        } else if !k.text.trim().is_empty() { chat = if chat.is_empty() { k.text.clone() } else { "$chat\n\n${k.text}" } }
+    }
+    if !chat.is_empty() { write_text(mut s.chat_box, chat) }
+    s.shift = k.shift
+    weave(mut s)
+    if same { let _ = s.diff_list.scroll_to(k.at) } else if s.picked is .Some(held) { reveal(mut s, held.1) }
+}

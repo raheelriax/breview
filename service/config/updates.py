@@ -1,10 +1,21 @@
 """Finding and installing new versions. Only a copy that Homebrew installed can be updated from the app."""
-import os, plistlib, re, subprocess, urllib.request
+import os, plistlib, re, subprocess, urllib.error, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[2]
 RELEASES = "https://github.com/raheelriax/breview/releases"
 VERSION = re.compile(r"\d+(\.\d+)+")
+UNFINISHED = "Homebrew could not finish."
+CAUSES = (
+    (r"no space left|not enough (disk )?space|disk full", "There is not enough disk space."),
+    (r"already locked|another active homebrew|already running", "Homebrew is busy. Try again in a few minutes."),
+    (r"permission denied|not writable|operation not permitted", "BReview has no permission to change its files."),
+    (r"curl:|could not resolve|failed to download|download failed|unable to access|timed out", "The download stopped. Check your internet connection."),
+)
+
+
+class Unanswered(Exception):
+    """The release page was reached and said something else than a version."""
 
 
 def number(text: str) -> tuple:
@@ -21,9 +32,11 @@ def running(here: Path = HERE) -> str:
 
 def latest() -> str:
     """The newest release, from where its page leads. This needs no sign-in and does not count against the API limit."""
-    with urllib.request.urlopen(urllib.request.Request(f"{RELEASES}/latest", method="HEAD"), timeout=15) as page:
-        tag = page.geturl().rsplit("/", 1)[-1]
-    return ".".join(map(str, number(tag)))
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"{RELEASES}/latest", method="HEAD"), timeout=15) as page:
+            return ".".join(map(str, number(page.geturl().rsplit("/", 1)[-1])))
+    except (urllib.error.HTTPError, TimeoutError, ValueError) as error:
+        raise Unanswered from error
 
 
 def prefix(here: Path = HERE) -> Path | None:
@@ -49,10 +62,11 @@ def install(log: Path, here: Path = HERE):
         for step in (("update",), ("upgrade", "--formula", "breview")):
             done = subprocess.run([brew, *step], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env, cwd="/", start_new_session=True, timeout=1800)
             if done.returncode:
-                raise RuntimeError(reason(log.read_text(errors="replace")))
+                raise RuntimeError(log.read_text(errors="replace"))
 
 
-def reason(output: str) -> str:
-    lines = [line.strip() for line in output.splitlines() if line.strip()]
-    failed = next((line.removeprefix("Error: ") for line in reversed(lines) if line.startswith("Error: ")), lines[-1] if lines else "Homebrew failed")
-    return failed[:200]
+def reason(error: Exception) -> str:
+    """Why an install failed, in words for the reader. The whole output stays in the log."""
+    if isinstance(error, FileNotFoundError):
+        return "Homebrew was not found on this Mac."
+    return next((said for pattern, said in CAUSES if re.search(pattern, str(error), re.I)), UNFINISHED)

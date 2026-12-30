@@ -185,10 +185,12 @@ pub struct State {
     over_checks: bool = false
     folded_checks: Vec<str> = []
     list_age: Option<u64> = .None
-    version: UpdateEvent = UpdateEvent {}
+    version: Version = Version {}
     version_in: std.bytes.Bytes
     want_update: str = ""
-    restart: bool = false
+    about: bool = false
+    kept: Session = Session {}
+    leaving: bool = false
 }
 
 pub struct Post { path: str, body: str }

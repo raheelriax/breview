@@ -5,6 +5,7 @@ from pathlib import Path
 
 from api.updates import Updates
 from config import settings, updates
+from notes.store import Store
 
 BREW = """#!/bin/bash
 echo "$1 cleanup=$HOMEBREW_NO_INSTALL_CLEANUP" >> "{home}/asked"
@@ -26,7 +27,7 @@ def link(home: Path, version: str):
 
 
 @contextmanager
-def copy(latest, does="true", auto=None, brewed=True, linked="1.0.0"):
+def copy(latest, does="true", auto=None, brewed=True, linked="1.0.0", latest_error=OSError("offline")):
     """An app that runs version 1.0.0, while the newest release is another."""
     real = updates.latest, updates.HERE, updates.running, updates.prefix, updates.installed, updates.install
     with tempfile.TemporaryDirectory() as folder:
@@ -40,13 +41,13 @@ def copy(latest, does="true", auto=None, brewed=True, linked="1.0.0"):
         (home / "bin/brew").write_text(BREW.format(home=home, does=does.format(home=home)))
         (home / "bin/brew").chmod(0o755)
         app = Updates()
-        app.config, app.cache, app.updating = home / "config.json", home, threading.Lock()
+        app.config, app.cache, app.updating, app.store = home / "config.json", home, threading.Lock(), Store(home / "s.sqlite")
         if auto is not None:
             settings.save({"defaults": {"auto_update": auto}}, app.config)
 
         def release():
             if latest is None:
-                raise OSError("offline")
+                raise latest_error
             return latest
 
         updates.latest = release
@@ -59,6 +60,8 @@ def copy(latest, does="true", auto=None, brewed=True, linked="1.0.0"):
             seen = []
             app.update({"action": action, "version": ""}, seen.append)
             asked = home / "asked"
+            told, *seen = seen
+            assert told == {"type": "version", "version": "1.0.0", "source": not brewed, "hidden": ""}, told
             return [e["state"] for e in seen], seen[-1], asked.read_text().split("\n")[:-1] if asked.exists() else []
 
         try:
@@ -72,7 +75,7 @@ BOTH = ["update cleanup=1", "upgrade cleanup=1"]
 
 with copy("1.0.0") as ask:
     states, last, asked = ask()
-    assert states == ["current"] and last["version"] == "1.0.0" and not asked
+    assert states == ["current"] and last["latest"] == "1.0.0" and not asked
 with copy("2.0.0", LINK) as ask:
     states, last, asked = ask()
     assert states == ["installing", "ready"] and last["latest"] == "2.0.0" and asked == BOTH, "on by default"
@@ -86,17 +89,35 @@ with copy("3.0.0", "true", linked="2.0.0") as ask:
     assert ask()[0] == ["installing", "ready"], "a version newer than the waiting one is installed too"
 with copy("2.0.0", 'echo "Error: no space left"; echo "see the log"; exit 1') as ask:
     states, last, _ = ask()
-    assert states == ["installing", "failed"] and last["text"] == "no space left"
+    assert states == ["installing", "failed"] and last["text"] == "There is not enough disk space."
 with copy("2.0.0") as ask:
-    assert ask()[1]["state"] == "failed", "released, but not in the tap yet"
+    states, last, _ = ask()
+    assert states[-1] == "failed" and last["text"] == updates.UNFINISHED, "released, but not in the tap yet"
 with copy("2.0.0", brewed=False) as ask:
     for action in ("check", "install"):
         states, _, asked = ask(action)
-        assert states == ["source"] and not asked, "a copy built from source is left alone"
+        assert states == ["available"] and not asked, "a copy built from source is left alone"
 with copy(None) as ask:
     assert ask()[0] == ["offline"]
+with copy(None, latest_error=updates.Unanswered()) as ask:
+    assert ask()[0] == ["unanswered"]
 with copy(None, linked="2.0.0") as ask:
     assert ask()[0] == ["ready"]
+with copy("3.0.0", linked="2.0.0", auto=False) as ask:
+    states, last, asked = ask()
+    assert states == ["ready"] and last["latest"] == "2.0.0" and not asked, "when off, the waiting version stays on offer"
+with copy("3.0.0", "exit 1", linked="2.0.0") as ask:
+    assert ask()[0] == ["installing", "ready"], "a failed newer version does not hide the one that waits"
+
+with tempfile.TemporaryDirectory() as folder:
+    app, seen = Updates(), []
+    app.store = Store(Path(folder) / "s.sqlite")
+    app.update({"action": "hide", "version": "2.0.0"}, seen.append)
+    assert app.store.pref("hidden_version", "") == "2.0.0" and not seen
+    app.keep({"action": "keep", "text": "{}"}, seen.append)
+    app.keep({"action": "take", "text": ""}, seen.append)
+    app.keep({"action": "take", "text": ""}, seen.append)
+    assert seen == [{"type": "stored"}, {"type": "kept", "text": "{}"}], "what was open comes back once"
 
 assert updates.number("v0.10.0") > updates.number("0.9.1") and updates.number("1.0.0_1") == updates.number("1.0.0")
 for wrong in ("releases", "1", "1.0/../x", ""):
@@ -105,6 +126,9 @@ for wrong in ("releases", "1", "1.0/../x", ""):
         raise SystemExit(f"accepted {wrong!r}")
     except ValueError:
         pass
-assert updates.reason("") == "Homebrew failed" and updates.reason("a\nlast\n") == "last"
+for said, cause in (("Error: No space left on device", "disk space"), ("Error: A `brew upgrade` process has already locked /x", "busy"), ("Permission denied @ dir", "permission"),
+                    ("curl: (6) Could not resolve host", "connection"), ("Error: something new", "could not finish"), ("", "could not finish")):
+    assert cause in updates.reason(RuntimeError(said)), (said, cause)
+assert "not found" in updates.reason(FileNotFoundError("brew"))
 assert updates.running(), "this copy knows its own version"
 assert "auto_update" not in [i["key"] for i in settings.listing({"repos": []}, {"name": "o/r"})], "only for the whole app"
