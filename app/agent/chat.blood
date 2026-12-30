@@ -1,7 +1,10 @@
 namespace breview
 
 // A private question about the whole pull request. moved is true when commits came after the answer.
-@derive(std.Json) pub struct Talk { id: u64, question: str, answer: str, moved: bool, commits: u64 }
+@derive(std.Json) pub struct Talk { id: u64, question: str, answer: str, moved: bool, commits: u64, comments: Vec<Said> = [] }
+
+// A comment that the agent wrote in the chat. "state" is open, posted or removed.
+@derive(std.Json) pub struct Said { id: str, path: str, side: str, first: u64, last: u64, body: str, state: str }
 @derive(std.Json) struct ChatEvent { r#type: str, repo: str, number: u64, talks: Vec<Talk> }
 @derive(std.Json) struct ChatRequest { repo: str, number: u64, question: str, again: u64 }
 @derive(std.Json) struct ChatsRequest { repo: str, number: u64, action: str, id: u64 }
@@ -63,6 +66,7 @@ fn chat_event(mut s: State, line: str) fails { std.json.Bad } {
         if !s.chat_typing.wait.is_empty() { s.chat_typing.late = line.clone(); return }
         return take_talks(mut s, line)?
     }
+    if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
     if line.starts_with("{\"type\": \"done\"") { return }
     let e = std.json.decode<TextEvent>(line)?
     if e.r#type == "clear" { s.chat_text = ""; s.chat_typing.wait = ""; lay_agent(mut s); return }
@@ -118,7 +122,7 @@ fn talk_rows(s: State, text: str) -> Vec<MdRow> {
     rows
 }
 
-fn talk_text(s: State, at: u64) -> str { if chat_live(s, at) { s.chat_text.clone() } else { s.talks[at].answer.clone() } }
+fn talk_text(s: State, at: u64) -> str { if chat_live(s, at) { s.chat_text.split("`````comment")[0].clone() } else { s.talks[at].answer.clone() } }
 
 fn talk_wrong(s: State, at: u64) -> str {
     if !s.talks[at].answer.is_empty() || chat_live(s, at) { return "" }
@@ -134,7 +138,14 @@ fn answer_height(s: State, at: u64) -> f32 {
     SPACE_4 + std.num.max(said, AVATAR) + CONTROL_SMALL + SPACE_8
 }
 
-fn chat_height(s: State, at: u64) -> f32 { question_height(s, at) + answer_height(s, at) + (if s.talks[at].moved { CHAT_DIVIDER } else { 0.0 }) }
+fn chat_height(s: State, at: u64) -> f32 { question_height(s, at) + answer_height(s, at) + said_height(s.talks[at]) + (if s.talks[at].moved { CHAT_DIVIDER } else { 0.0 }) }
+
+fn said_tall(c: Said) -> f32 { SPACE_8 * 2.0 + CONTROL_SMALL + wrapped(c.body, SAID_TEXT).to_f32() * LINE_BODY + SPACE_6 + CONTROL_SMALL }
+fn said_height(c: Talk) -> f32 {
+    let tall: f32 = 0.0
+    for x in c.comments { tall += said_tall(x) + SPACE_8 }
+    tall
+}
 
 fn moved_text(t: Talk) -> str { if t.commits == 0 { "New commits since this answer" } else { "${counted(t.commits, "new commit")} since this answer" } }
 

@@ -13,7 +13,6 @@ fn card_width(s: State) -> f32 { std.num.clamp(diff_width(s) - NUMBERS - SPACE_8
 fn card_text(s: State) -> f32 { card_width(s) - SPACE_14 * 2.0 - PERSON_INDENT - SPACE_4 }
 fn pending_text(s: State) -> f32 { card_text(s) - SPACE_12 - SPACE_2 }
 fn shown_text(s: State) -> f32 { card_width(s) - SPACE_8 * 2.0 - SPACE_10 * 2.0 - SPACE_4 }
-fn question_text(s: State) -> f32 { std.num.max(card_text(s) - ASKED - ASK_SIDE, ASK_SIDE / 2.0) }
 
 fn frame(move key: str) -> ui.Id { ui.key("root").child("frame").child("main").child(key) }
 

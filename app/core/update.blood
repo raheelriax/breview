@@ -417,6 +417,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Refresh => { s.want_list = true; s.want_home = true; s.list_status = "Refreshing"; ask_status(mut s) },
         Msg.Type => type_on(mut s),
         Msg.Dots => s.dots += 1,
+        Msg.PostSaid { id } => post_said(mut s, id),
         Msg.Age => grow_older(mut s),
         Msg.CheckStatus { asked } => { s.status_asked = asked; ask_status(mut s) },
         Msg.OpenLink { url } => s.outbox.push(Post { path: "/status", body: std.json.encode(StatusRequest { action: "open", repo: s.repo.clone(), number: s.number, url: url }) }),

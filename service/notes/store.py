@@ -152,9 +152,27 @@ class Store:
                        (repo, number, *(draft[k] for k in ("path", "side", "first", "last", "code", "body", "origin")), time.time()))
         return True
 
+    def draft_from_chat(self, repo: str, number: int, draft: dict):
+        """Asked for by the reviewer, so it is added even when the same one was posted or removed before."""
+        with self.db() as db:
+            same = db.execute("UPDATE drafts SET origin=? WHERE repo=? AND number=? AND path=? AND side=? AND first=? AND last=? AND body=? AND state='open'",
+                              (draft["origin"], repo, number, *(draft[k] for k in ("path", "side", "first", "last", "body")))).rowcount
+        if not same:
+            with self.db() as db:
+                db.execute("INSERT INTO drafts VALUES(NULL,?,?,?,?,?,?,?,?,?,'open',?)",
+                           (repo, number, *(draft[k] for k in ("path", "side", "first", "last", "code", "body", "origin")), time.time()))
+
+    def chat_drafts(self, repo: str, number: int) -> dict[str, list[dict]]:
+        """The comments written in the chat, by the question they belong to."""
+        names, out = ("id", "path", "side", "first", "last", "body", "state", "origin"), {}
+        with self.db() as db:
+            for row in db.execute(f"SELECT {', '.join(names)} FROM drafts WHERE repo=? AND number=? AND origin LIKE 'chat%' ORDER BY id", (repo, number)):
+                out.setdefault(row[-1], []).append(dict(zip(names, row)))
+        return out
+
     def edit_draft(self, repo: str, number: int, id: int, body: str):
         with self.db() as db:
-            db.execute("UPDATE drafts SET body=?, origin='' WHERE id=? AND repo=? AND number=? AND state='open'", (body, id, repo, number))
+            db.execute("UPDATE drafts SET body=?, origin=CASE WHEN origin LIKE 'chat%' THEN origin ELSE '' END WHERE id=? AND repo=? AND number=? AND state='open'", (body, id, repo, number))
             db.execute("INSERT OR REPLACE INTO edited VALUES(?,?)", (id, time.time()))
 
     def close_drafts(self, repo: str, number: int, ids: list[int], state: str):

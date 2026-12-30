@@ -85,7 +85,7 @@ fn draw_start(s: State, mut v: ui.View<Msg>) {
     let box = v.style(arriving(floating(t), menu_motion()))
     let clear = v.style(ui.Style.plain().with_bg(ui.Color.clear()))
     let edited = prompt_edited(s)
-    let right = v.measure_text(submit_label(s), font_of(.BodyStrong)) + SPACE_12 * 2.0 + (if narrow(s) { SPACE_12 + SPACE_8 } else { SPACE_16 + SPACE_12 })
+    let right = submit_width(s, mut v) + (if narrow(s) { SPACE_12 + SPACE_8 } else { SPACE_16 + SPACE_12 })
     v.row("aside", ui.Box { w: .Fill, h: .Fill, style: clear }) { mut v => v.on_click(Msg.CloseStart) }
     if !asking_now(s) { v.key(.Escape, ui.Mods {}, Msg.CloseStart) }
     if !s.starting { v.key(.Enter, ui.Mods {}, Msg.StartReview) }

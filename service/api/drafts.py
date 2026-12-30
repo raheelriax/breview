@@ -20,7 +20,16 @@ class Drafts:
             self.store.close_drafts(name, number, [int(args["id"][1:])], "removed")
         elif action == "summary":
             self.store.set_summary(name, number, body, args["verdict"] if args["verdict"] in posting.EVENTS else "comment")
-        self.emit_answers(client.bare_clone(repo, self.cache), name, number, emit)
+        elif action == "post":
+            chosen = [d for d in self.store.drafts(name, number) if f"d{d['id']}" == args["id"]]
+            if not chosen:
+                raise ValueError("This comment was already posted or removed")
+            emit({"type": "posted", "text": self.post(repo, number, None, "comment", chosen, args["head"])})
+            self.store.keep_review(name, number, DECISIONS["comment"], args["head"])
+        clone = client.bare_clone(repo, self.cache)
+        self.emit_answers(clone, name, number, emit)
+        if self.store.chat_drafts(name, number):
+            self.emit_chat(clone, name, number, emit)
 
     def submit(self, args, emit):
         repo, number, name = self.repos[args["repo"]], int(args["number"]), args["repo"]
@@ -33,10 +42,13 @@ class Drafts:
         text = self.post(repo, number, args["summary"], args["verdict"], drafts, args["head"])
         self.store.keep_review(name, number, DECISIONS[args["verdict"]], args["head"])
         self.emit_answers(client.bare_clone(repo, self.cache), name, number, emit)
+        if self.store.chat_drafts(name, number):
+            self.emit_chat(client.bare_clone(repo, self.cache), name, number, emit)
         self.emit_prs(emit)
         emit({"type": "posted", "text": text})
 
     def post(self, repo, number, summary, verdict, drafts, head) -> str:
+        """Without a summary, the one in the draft is left alone."""
         with self.posting:
             name, clone = repo["name"], client.bare_clone(repo, self.cache)
             waiting = {d["id"] for d in self.store.drafts(name, number)}
@@ -48,9 +60,10 @@ class Drafts:
             if verdict != "comment" and now["author"] == client.viewer():
                 raise ValueError("GitHub only allows comments on your own pull request")
             files = diff.parse_patch(*client.stored_patch(clone, number), limit=None)
-            client.submit(repo, number, posting.build(files, drafts, summary, verdict, head))
+            client.submit(repo, number, posting.build(files, drafts, summary or "", verdict, head))
             self.store.close_drafts(name, number, [d["id"] for d in drafts], "posted")
-            self.store.set_summary(name, number, "", "comment")
+            if summary is not None:
+                self.store.set_summary(name, number, "", "comment")
         count = len(drafts)
         return f"Posted {count} comment{'' if count == 1 else 's'} to GitHub" if count else "Posted your review to GitHub"
 
@@ -68,7 +81,7 @@ class Drafts:
         if drafts and (not summary or report and summary in [c["answer"] for c in self.store.chat(name, number)]):
             summary = report or posting.overview(findings)
             self.store.set_summary(name, number, summary, verdict)
-        own_work = any(not d["origin"] for d in drafts) or verdict != "comment" or summary != posting.overview(findings)
+        own_work = any(not d["origin"] or d["origin"].startswith("chat") for d in drafts) or verdict != "comment" or summary != posting.overview(findings)
         if not drafts:
             return ""
         new = {a["id"] for a in findings if a["created"] >= since}
