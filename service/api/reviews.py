@@ -5,7 +5,7 @@ from pathlib import Path
 
 from agents import cli, review, sdk, whole
 from config import commands, settings
-from github import client, diff, material, others
+from github import client, diff, lookups, material, others
 from notes import share
 
 
@@ -106,15 +106,21 @@ class Reviews:
             about = client.overview(repo, number)
         except (RuntimeError, subprocess.SubprocessError):
             about = json.loads(self.about(repo, number))
+        try:
+            about = {"live": lookups.state(repo, number), **about}
+        except (RuntimeError, subprocess.SubprocessError):
+            about = {"live": "not known", **about}
+        brain = settings.brain(repo)
         shown, long = whole.fitting(files)
-        kept = material.gather(clone, number, [f["path"] for f in files], long, self.cache.resolve() / "material" / name / str(number))
+        kept = material.gather(clone, number, [f["path"] for f in files], long, self.cache.resolve() / "material" / name / str(number),
+                               lookups.blames(clone, number, files) if brain[0] in cli.NAMES else "")
         source = commands.source(prompt, repo.get("path"))
         if browse and source.endswith("/SKILL.md") and Path(source).is_absolute():
             folders = (*folders, Path(source).resolve().parent)
         asked = whole.prompt_for(about, names, shown, long, kept, source, [a for a in known if a["path"] in fresh], [a for a in known if a["path"] not in fresh],
                                  sorted(fresh) if len(fresh) < len(files) else [], rest)
         self.store.start_review(name, number, sorted(fresh))
-        report = asyncio.run(sdk.until_stopped(whole.run(root, indexed, asked, files, save, emit, lead, (*folders, kept, *rest[1]), settings.brain(repo)), emit.closed))
+        report = asyncio.run(sdk.until_stopped(whole.run(root, indexed, asked, files, save, emit, lead, (*folders, kept, *rest[1]), brain, lookups.Lookups(clone, number)), emit.closed))
         self.store.finish_review(name, number, {f["path"]: f["digest"] for f in todo}, repo["save_notes"])
         if report:
             head = client.tree(clone, number)[0]

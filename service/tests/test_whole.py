@@ -1,9 +1,9 @@
 """A review led by the reviewer's own rules: what the agent gets, and what is kept of its work."""
-import asyncio, os, subprocess, tempfile
+import asyncio, json, os, subprocess, tempfile
 from pathlib import Path
 
 from agents import cli, review, whole
-from github import material
+from github import client, lookups, material
 from tests.helpers import good, lines, sized
 
 box = Path(tempfile.mkdtemp()).resolve()
@@ -34,6 +34,26 @@ assert not (kept / "rules/code.py").exists() and not (kept / "rules/.claude/poin
 assert (kept / "diff/1.diff").read_text() == "a diff"
 told = (kept / "history.md").read_text()
 assert "Ana: fix: change the code" in told.split("# Earlier")[0] and "Ana: feat: start" in told.split("## code.py")[1]
+
+ask = lookups.Lookups(clone, 1)
+assert "fix: change the code" in ask.history("code.py") and "fix:" not in ask.history("code.py", "old") and "+two" in ask.history("code.py", "new", 1, 1)
+assert "one" in ask.blame("code.py", "old", 1, 1) and "two" in ask.blame("code.py", "new", 1, 1)
+sha = lambda ref: subprocess.run(["git", "-C", str(work), "rev-parse", ref], capture_output=True, text=True).stdout.strip()
+assert "+two" in ask.commit(sha("change")) and "Approve" not in ask.commit(sha("change"), "code.py")
+git("checkout", "-qb", "private"); commit("wip: secret plan", **{"plan.py": "secret"}); git("checkout", "-q", "main")
+git("fetch", "-q", str(work), "private:private", at=clone)
+for bad in (lambda: ask.commit(sha("private")), lambda: ask.commit("private"), lambda: ask.commit("--output=/tmp/x"), lambda: ask.blame("plan.py", "new", 1, 1),
+            lambda: ask.blame("../code.py", "new", 1, 1), lambda: ask.blame("code.py", "private", 1, 1), lambda: ask.blame("code.py", "new", 1, 9999), lambda: ask.history("--all")):
+    try:
+        raise SystemExit(f"allowed: {bad()}")
+    except (ValueError, RuntimeError):
+        pass
+rows = [{"k": "del", "o": 1, "n": 0, "t": "one"}]
+assert "one" in lookups.blames(clone, 1, [{"path": "code.py", "from": "", "rows": rows}, {"path": "gone.py", "from": "", "rows": rows}])
+real_run, client.run = client.run, lambda *_, **__: json.dumps({"state": "OPEN", "isDraft": False, "mergeable": "CONFLICTING", "reviewDecision": "", "labels": [{"name": "ui"}], "statusCheckRollup": [
+    {"workflowName": "CI", "name": "unit", "conclusion": "FAILURE"}, {"workflowName": "CI", "name": "lint", "conclusion": "SUCCESS"}, {"context": "sonar", "state": "PENDING"}]})
+live = lookups.state({"name": "o/r"}, 1); client.run = real_run
+assert live["checks not passed"] == {"CI / unit": "failure", "sonar": "pending"} and live["checks passed"] == 1 and live["mergeable"] == "conflicting"
 
 git("symbolic-ref", "HEAD", "refs/heads/change", at=clone)
 assert (material.gather(clone, 1, [], {}, box / "again") / "rules/rules.md").read_text() == "Merged rule", "the clone's own HEAD is not the default branch"

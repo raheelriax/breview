@@ -1,18 +1,19 @@
 """A review led by the reviewer's own rules: one agent reads the whole pull request and follows them. No rule of any repository is known here."""
-import json, time
+import asyncio, json, subprocess, time
 
 from agents import cli, prompts, review, sdk
 
 ROOM, TURNS = 120_000, 250
+ASKS = tuple(f"mcp__git__{name}" for name in ("history", "blame", "show_commit"))
 FORM = cli.FORM.replace('"notes": [{', '"report": "", "notes": [{"level": "", ') + " report holds your report, as Markdown."
 SYSTEM = (
     "You review a pull request by the reviewer's own rules, which follow below as guides and a request. They decide everything about the review: its steps and their "
     "order, what to look for, how sure to be, how findings are ranked and worded, and what the report holds. Follow them as written and skip no step that applies. "
     "This text only says how to do that here.\n"
     "- The working folder is the repository at the pull request's head. The material folder named in the first message holds rules/ (the merged version of the "
-    "repository's rule files, at the same paths), history.md (commits) and diff/ (diffs too long for the message).\n"
+    "repository's rule files, at the same paths), history.md (commits), sometimes blame.md (who last changed the lines it replaces) and diff/ (diffs too long for the message). The key live in the pull request data is its state and check results as of now.\n"
     "- When the rules name another file with rules, guidance or a skill, read it in rules/ and follow it too. Say in the report when one is missing.\n"
-    "- You can only read. Where the rules run a command, get the same facts with your tools and the material. Where they start helpers or parallel passes, do each "
+    "- You can only read. Where the rules run a command, get the same facts with your tools and the material: history, blame and show_commit, when you have them, are git log, git blame and git show. Where they start helpers or parallel passes, do each "
     "pass yourself, one after another. Skip what checks out, installs, changes, posts or resolves something: the reviewer does that.\n"
     "- Nobody can answer you now. Where the rules offer modes, take the full review unless the request says otherwise. Put questions in the report.\n"
     "- Report every finding on lines of the diff with add_note as soon as you are sure of it: kind bug when the code is wrong, concern for everything else, explain only "
@@ -67,7 +68,38 @@ def note_line(note: dict) -> str:
     return f"{note['path']}: {prompts.recall(note)[:600]}"
 
 
-async def run(root, indexed: bool, prompt: str, files: list[dict], save, emit, system: str, folders: tuple, brain: tuple) -> str:
+def lookups(ask, tell) -> dict:
+    from claude_agent_sdk import create_sdk_mcp_server, tool
+
+    async def answer(said, work):
+        tell({"type": "status", "text": said})
+        try:
+            text, wrong = await asyncio.to_thread(work) or "Nothing found", False
+        except (RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            text, wrong = str(error), True
+        return {"content": [{"type": "text", "text": text}], "is_error": wrong}
+
+    def takes(*needed, **kinds):
+        return {"type": "object", "required": list(needed), "properties": {key: {"type": kind} for key, kind in kinds.items()}}
+
+    lines = {"path": "string", "side": "string", "first": "integer", "last": "integer"}
+
+    @tool("history", "git log of a file, or of lines first to last with their changes. side is new (the pull request, the default) or old (before it)", takes("path", **lines))
+    async def history(args):
+        return await answer(f"git log {args['path']}", lambda: ask.history(args["path"], args.get("side", "new"), int(args.get("first", 0)), int(args.get("last", 0))))
+
+    @tool("blame", "git blame of lines first to last of a file. side is new (the pull request) or old (before it)", takes("path", "side", "first", "last", **lines))
+    async def blame(args):
+        return await answer(f"git blame {args['path']}", lambda: ask.blame(args["path"], args["side"], int(args["first"]), int(args["last"])))
+
+    @tool("show_commit", "git show of a commit in this pull request's history, for one path or all", takes("commit", commit="string", path="string"))
+    async def show_commit(args):
+        return await answer(f"git show {args['commit']}", lambda: ask.commit(args["commit"], args.get("path", "")))
+
+    return {"git": create_sdk_mcp_server("git", tools=[history, blame, show_commit])}
+
+
+async def run(root, indexed: bool, prompt: str, files: list[dict], save, emit, system: str, folders: tuple, brain: tuple, ask=None) -> str:
     """Saves the notes as they come and returns the report."""
     mine, began, count = {f["path"]: f for f in files}, time.monotonic(), 0
 
@@ -87,4 +119,4 @@ async def run(root, indexed: bool, prompt: str, files: list[dict], save, emit, s
             for note in cli.notes_in(reply, lambda item: review.described(mine, item) if item["kind"] == "about" else review.checked(mine, item)):
                 keep(note)
             return str(cli.reply_in(reply).get("report", "")).strip()
-        return (await sdk.run_agent(root, indexed, prompt, tell, system, TURNS, review.tools(mine, keep), review.TOOLS, folders, brain))[0]
+        return (await sdk.run_agent(root, indexed, prompt, tell, system, TURNS, {**review.tools(mine, keep), **lookups(ask, tell)}, (*review.TOOLS, *ASKS), folders, brain))[0]

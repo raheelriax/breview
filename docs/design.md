@@ -142,6 +142,9 @@ its thread, and a follow-up carries the whole thread.
   order. The app knows no repository's rules: `agents/whole.py` only says what the agent can read and where its findings go.
 - Rule files are read from the default branch, so a pull request cannot change the rules it is reviewed by. The service copies them, the
   history of the changed files and the diffs that are too long for the prompt into `~/.cache/breview/material`.
+- Rules often start with `git` or `gh` commands. There is no shell: running a command could run the pull request's code. `github/lookups.py`
+  holds the few questions allowed instead: history, blame and one commit, only within the pull request's own history. Its state and check
+  results are in the prompt. Codex and OpenCode cannot get such tools, so they find the blame of the replaced lines in a file.
 - Rules often say to post, run or start something. The agent has no tool for that. Findings become notes with the rules' own word for how
   serious they are, and the report goes to the chat. What happens next is only up to the "After a review" setting.
 - The report fills in the summary of a draft. It is never posted automatically, because nobody has read it.

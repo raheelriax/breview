@@ -47,11 +47,13 @@ def history(clone: Path, number: int, paths: list[str]) -> str:
                         "# Earlier commits of each changed file", *files])
 
 
-def gather(clone: Path, number: int, paths: list[str], long: dict, folder: Path) -> Path:
+def gather(clone: Path, number: int, paths: list[str], long: dict, folder: Path, blamed: str = "") -> Path:
     """long holds the diffs that do not fit into the prompt, by path."""
     shutil.rmtree(folder, ignore_errors=True)
     write_rules(clone, folder / "rules")
     (folder / "history.md").write_text(client.shown(history(clone, number, paths)), encoding="utf-8")
+    if blamed:
+        (folder / "blame.md").write_text(blamed, encoding="utf-8")
     (folder / "diff").mkdir()
     for number, text in enumerate(long.values(), 1):
         (folder / "diff" / f"{number}.diff").write_text(text, encoding="utf-8")
