@@ -211,25 +211,16 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             see_typing(mut s)
             focus_box(s, mut cmds)
         },
-        Msg.Edit { which, change } => {
-            s.offer_at = 0
-            s.offer_off = false
-            match which { Which.Comment => edit_box(mut s.box, change), Which.Summary => { edit_box(mut s.summary, change); s.confirm = false }, Which.Prompt => { edit_box(mut s.prompt_box, change); s.prompt_dirty = true }, Which.Chat => { let lines = box_lines(s.chat_box); edit_box(mut s.chat_box, change); if box_lines(s.chat_box) != lines { lay_agent(mut s) } } }
-            if which == Which.Comment { settle(mut s); room_for_offers(mut s) }
-        },
-        Msg.Key { which, key } => {
-            match which { Which.Comment => { box_key(mut s.box, key); settle(mut s) }, Which.Summary => box_key(mut s.summary, key), Which.Prompt => { prompt_key(mut s.prompt_box, key); s.prompt_dirty = true }, Which.Chat => { box_key(mut s.chat_box, key); lay_agent(mut s) } }
-        },
-        Msg.GoLine { which, line, x } => {
-            match which { Which.Comment => go_line(mut s.box, line, x), Which.Summary => go_line(mut s.summary, line, x), Which.Prompt => go_line(mut s.prompt_box, line, x), Which.Chat => go_line(mut s.chat_box, line, x) }
-            match which { Which.Comment => focus_box(s, mut cmds), Which.Summary => cmds.focus(summary_id()), Which.Prompt => cmds.focus(prompt_id(s)), Which.Chat => cmds.focus(chat_id(s)) }
-        },
+        Msg.Box { which, e } => box_input(mut s, which, move e),
+        Msg.Blink => s.blink = !s.blink,
         Msg.TabTo { to } => { s.tab = to; s.preview = .None; settle(mut s); focus_box(s, mut cmds) },
         Msg.Format { which, how } => {
             s.more_tools = .None
-            s.offer_off = false
             if how == Format.Suggest { suggest(mut s); focus_box(s, mut cmds); return }
-            if which == Which.Comment { format_box(mut s.box, how); settle(mut s); room_for_offers(mut s); focus_box(s, mut cmds) } else { format_box(mut s.summary, how); s.confirm = false; cmds.focus(summary_id()) }
+            let c = take_box(mut s, which)
+            format_box(mut c, how)
+            put_box(mut s, which, move c, true)
+            cmds.focus(box_id(s, which))
         },
         Msg.Preview { which } => {
             let on = if s.preview is .Some(now) { now == which } else { false }
@@ -244,8 +235,10 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             let found = offers(s, which)
             if at >= found.len() { return }
             let text = found[at].write.clone()
-            if which == Which.Comment { take_offer(mut s.box, text); settle(mut s); focus_box(s, mut cmds) } else { take_offer(mut s.summary, text); cmds.focus(summary_id()) }
-            s.offer_at = 0
+            let c = take_box(mut s, which)
+            take_offer(mut c, text)
+            put_box(mut s, which, move c, true)
+            cmds.focus(box_id(s, which))
         },
         Msg.HideOffers => s.offer_off = true,
         Msg.Send => { if value_of(s.box).trim().is_empty() { return }; if s.tab == Tab.Ask && s.editing.is_empty() { ask_typed(mut s) } else { add_comment(mut s) } },
@@ -269,11 +262,10 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             start_review(mut s, .Some(text), save)
         },
         Msg.CloseStart => { if s.starting { stop_review(mut s) }; s.starting = false; s.start_open = false },
-        Msg.EditPrompt => { s.prompt_on = true; cmds.focus(prompt_id(s)) },
-        Msg.Insert { what } => { insert_text(mut s.prompt_box, what); s.prompt_on = true; s.prompt_dirty = true; cmds.focus(prompt_id(s)) },
+        Msg.Insert { what } => { insert_text(mut s.prompt_box, what); s.prompt_dirty = true; cmds.focus(prompt_id(s)) },
         Msg.UndoPrompt => { let text = s.prompt.saved.clone(); fill_prompt(mut s, text); s.prompt_dirty = true; s.start_save = false },
-        Msg.SavePrompt => { let at = s.scope.clone(); let text = value_of(s.prompt_box); s.prompt_on = false; setting(mut s, "set", at, "prompt", text) },
-        Msg.OwnPrompt => { s.prompt_own = true; s.prompt_on = true; cmds.focus(prompt_id(s)) },
+        Msg.SavePrompt => { let at = s.scope.clone(); let text = value_of(s.prompt_box); setting(mut s, "set", at, "prompt", text) },
+        Msg.OwnPrompt => { s.prompt_own = true; cmds.focus(prompt_id(s)) },
         Msg.KeepPrompt => s.start_save = !s.start_save,
         Msg.MorePrompt => s.prompt_more = !s.prompt_more,
         Msg.CheckPrompt => { s.prompt_dirty = false; let text = value_of(s.prompt_box); ask_prompt(mut s, .Some(text)) },

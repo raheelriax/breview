@@ -80,8 +80,8 @@ test "a long comment box stops growing and keeps the line being typed in view" {
     assert box_window(c) == (0, 1)
     write_text(mut c, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20")
     let (first, end) = box_window(c)
-    assert end == 20 && end - first == box_most() && box_height(c) <= BOX_MOST
-    for _k in 0..19 { box_key(mut c, .Up) }
+    assert end == 20 && end - first == box_most() && rows_height(box_lines(c), 2) <= BOX_MOST
+    for _k in 0..19 { go(mut c, .Up, ui.Mods {}) }
     assert box_window(c).0 == 0
 }
 

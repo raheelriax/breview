@@ -185,7 +185,7 @@ fn typing_at(s: State) -> Option<(i64, i64)> {
     if s.picked is .Some(held) {
         let i = thread_slot(s, held.1) ?? { return .None }
         let end = s.tops[i] + slot_units(s, i)
-        let above = (s.box.before.len() - box_window(s.box).0).to_f32() * CARD_ROW
+        let above = (row_of(box_rows(s.box), s.box.caret) - box_window(s.box).0).to_f32() * CARD_ROW
         return .Some((end - ui.engine.units(GAP + EDGE + BOX_FOOT + mid_height(s, .Comment) - SPACE_8 - above), end))
     }
     .None

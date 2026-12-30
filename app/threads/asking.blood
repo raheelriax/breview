@@ -48,8 +48,6 @@ fn ask_event(mut s: State, line: str) fails { std.json.Bad } {
     if live_here(s, s.live_line) { weave(mut s) }
 }
 
-fn edit_box(mut c: Composer, move change: ui.FieldChange) { box_change(mut c, move change) }
-
 fn ask_typed(mut s: State) {
     if s.busy { return }
     let q = value_of(s.box)

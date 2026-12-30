@@ -83,3 +83,7 @@ priv fn read(rows: Vec<MdRow>) -> str {
     }
     out
 }
+
+priv fn box_event(which: Which, move kind: ui.InputKind) -> Msg {
+    Msg.Box { which: which, e: ui.InputEvent { kind: move kind, x: 0.0, y: 0.0, rect: ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, mods: ui.Mods {}, time_ns: 0 } }
+}

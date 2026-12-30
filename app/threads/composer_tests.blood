@@ -1,30 +1,113 @@
 namespace breview
 
-test "the comment box breaks, joins and moves between lines" {
-    let c = Composer {}
-    write_text(mut c, "one\ntwo")
-    assert value_of(c) == "one\ntwo" && box_lines(c) == 2
-    box_key(mut c, .Up)
-    put_caret(mut c.line, 1)
-    box_key(mut c, .Break)
-    assert value_of(c) == "o\nne\ntwo" && c.line.value == "ne"
-    box_key(mut c, .Join)
-    assert value_of(c) == "one\ntwo" && c.line.selection.caret == 1
-    box_key(mut c, .Down)
-    assert c.line.value == "two"
+priv fn box_of(text: str, anchor: u64, caret: u64) -> Composer { let c = Composer {}; write_text(mut c, text); select_text(mut c, anchor, caret); c }
+priv fn tap(mut c: Composer, key: ui.KeyIn, m: ui.Mods = ui.Mods {}) { let _ = press_key(mut c, key, m) }
+
+test "typing replaces the selection, and Backspace takes a whole letter" {
+    let c = box_of("one two", 4, 7)
+    type_text(mut c, "é")
+    assert value_of(c) == "one é"
+    tap(mut c, .Backspace)
+    assert value_of(c) == "one " && c.caret == 4
+    let two = box_of("a\nb", 2, 2)
+    tap(mut two, .Backspace)
+    assert value_of(two) == "ab" && two.caret == 1
+    tap(mut two, .Delete)
+    assert value_of(two) == "a"
 }
 
-test "long text wraps on screen but stays one paragraph, and pasted lines are kept" {
-    let c = Composer {}
-    let long = "word word word word word word word word word word word word word word word word word word word word word end"
-    write_text(mut c, long)
-    assert box_lines(c) == 2 && value_of(c) == long
-    let typed = Composer {}
-    typed.line.set(long)
-    put_caret(mut typed.line, long.len())
-    box_change(mut typed, ui.FieldChange { operation: .Type, selection: typed.line.selection, text: "s" })
-    assert box_lines(typed) == 2 && value_of(typed) == "${long}s"
-    let p = Composer {}
-    box_change(mut p, ui.FieldChange { operation: .Paste, selection: p.line.selection, text: "a\nb\nc" })
-    assert value_of(p) == "a\nb\nc" && box_lines(p) == 3
+test "the caret moves by letter, word, line and text, and Shift selects on the way" {
+    let c = box_of("one two\nthree", 0, 0)
+    tap(mut c, .Right, ui.Mods { opt: true })
+    assert c.caret == 3
+    tap(mut c, .Right, ui.Mods { cmd: true, shift: true })
+    assert picked_words(c) == " two"
+    tap(mut c, .Right)
+    assert c.caret == 7 && c.anchor == 7
+    tap(mut c, .Down)
+    assert c.caret == 13
+    tap(mut c, .Up, ui.Mods { shift: true })
+    assert picked_text(c).1 == 13 && picked_words(c).contains("\n")
+    tap(mut c, .Up, ui.Mods { cmd: true })
+    assert c.caret == 0 && c.anchor == 0
+    tap(mut c, .Down, ui.Mods { cmd: true, shift: true })
+    assert picked_words(c) == "one two\nthree"
 }
+
+test "Up and Down keep the column through a short line" {
+    let c = box_of("aaaaaa\nb\naaaaaa", 5, 5)
+    tap(mut c, .Down)
+    assert c.caret == 8
+    tap(mut c, .Down)
+    assert c.caret == 14
+}
+
+test "Option and Cmd with Backspace delete a word and a line" {
+    let c = box_of("one two three", 13, 13)
+    tap(mut c, .Backspace, ui.Mods { opt: true })
+    assert value_of(c) == "one two "
+    tap(mut c, .Backspace, ui.Mods { cmd: true })
+    assert value_of(c).is_empty()
+}
+
+test "undo goes back word by word, and redo comes forward" {
+    let c = Composer {}
+    let letters: Vec<str> = ["o", "n", "e", " ", "t", "w", "o"]
+    for l in letters { type_text(mut c, l) }
+    let cmd = ui.Mods { cmd: true }
+    tap(mut c, .Char { ch: 'z' }, cmd)
+    assert value_of(c) == "one"
+    tap(mut c, .Char { ch: 'z' }, cmd)
+    assert value_of(c).is_empty()
+    tap(mut c, .Char { ch: 'z' }, ui.Mods { cmd: true, shift: true })
+    tap(mut c, .Char { ch: 'Z' }, ui.Mods { cmd: true, shift: true })
+    assert value_of(c) == "one two"
+}
+
+test "an accent being put together is replaced by the finished letter and undone at once" {
+    let c = box_of("caf", 3, 3)
+    compose_text(mut c, "´", 2)
+    assert value_of(c) == "caf´"
+    type_text(mut c, "é")
+    assert value_of(c) == "café" && c.composing is .None
+    compose_text(mut c, "x", 1)
+    compose_text(mut c, "", 0)
+    assert value_of(c) == "café"
+}
+
+test "long text wraps between words, a word too long for the box is cut, and the text stays the same" {
+    let c = Composer { room: 60.0, cell: 10.0 }
+    write_text(mut c, "aaa bbb cccccccccc")
+    let rows = box_rows(c)
+    let out = ""
+    for r in rows { out.push(c.text[r.from..r.to]); out.push("|") }
+    assert out == "aaa |bbb |cccccc|cccc|"
+    for at in 0..c.text.len() + 1 { let r = rows[row_of(rows, at)]; assert at >= r.from && at <= r.to }
+}
+
+test "End on a wrapped line stays on that line" {
+    let c = Composer { room: 60.0, cell: 10.0 }
+    write_text(mut c, "aaa bbb ccc")
+    put_caret(mut c, 1)
+    tap(mut c, .End)
+    assert c.caret == 3
+    tap(mut c, .Home)
+    assert c.caret == 0
+}
+
+test "pasted Windows line ends become plain ones" {
+    let c = Composer {}
+    paste_text(mut c, "a\r\nb")
+    assert value_of(c) == "a\nb" && box_lines(c) == 2
+}
+
+test "an emoji made of several parts is one letter for the arrows and for Backspace" {
+    let c = Composer {}
+    type_text(mut c, "a👨‍👩‍👧é")
+    tap(mut c, .Left)
+    assert c.caret == c.text.len() - 2
+    tap(mut c, .Backspace)
+    assert value_of(c) == "aé" && c.caret == 1
+}
+
+test "an accented letter is as wide as the plain one" { assert span_room("café", 0, 5, 0.0) == span_room("cafe", 0, 4, 0.0) }

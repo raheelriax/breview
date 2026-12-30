@@ -10,8 +10,7 @@ fn ask_prompt(mut s: State, move text: Option<str>) {
 
 fn clear_prompt(mut s: State, room: f32) {
     s.prompt = PromptEvent {}
-    s.prompt_box = Composer { room: room, cell: PROMPT_CELL }
-    s.prompt_on = false
+    s.prompt_box = Composer { room: room }
     s.prompt_more = false
     s.prompt_dirty = false
     s.prompt_own = false
@@ -23,8 +22,7 @@ fn open_start(mut s: State) {
     s.start_open = true
     if s.prompt.repo == s.repo && s.prompt.number == s.number {
         let text = value_of(s.prompt_box)
-        s.prompt_on = false
-        ask_prompt(mut s, .Some(text))
+            ask_prompt(mut s, .Some(text))
         return
     }
     clear_prompt(mut s, PROMPT_TEXT)
@@ -39,7 +37,7 @@ fn auto_start(mut s: State) {
 }
 
 fn fill_prompt(mut s: State, text: str) {
-    s.prompt_box = Composer { room: s.prompt_box.room, cell: PROMPT_CELL }
+    s.prompt_box = Composer { room: s.prompt_box.room }
     write_text(mut s.prompt_box, text)
 }
 
@@ -52,16 +50,6 @@ fn prompt_event(mut s: State, line: str) fails { std.json.Bad } {
 }
 
 fn prompt_edited(s: State) -> bool { value_of(s.prompt_box).trim() != s.prompt.saved.trim() }
-
-// Lists are not continued here: a prompt is sent exactly as typed.
-fn prompt_key(mut c: Composer, k: BoxKey) { match k { BoxKey.Break => split_line(mut c), _ => box_key(mut c, k) } }
-
-fn insert_text(mut c: Composer, text: str) {
-    let (a, b) = picked_text(c)
-    let v = c.line.value.clone()
-    c.line.set("${v[0..a]}$text${v[b..v.len()]}")
-    put_caret(mut c.line, a + text.len())
-}
 
 // Splits a line around the values breview fills in.
 fn value_parts(line: str) -> Vec<(str, bool)> {
@@ -90,8 +78,6 @@ fn command_end(line: str) -> u64 {
 
 fn all_lines(c: Composer) -> Vec<str> {
     let out: Vec<str> = []
-    for l in c.before { out.push(l.t.clone()) }
-    out.push(c.line.value.clone())
-    for k in 0..c.after.len() { out.push(c.after[c.after.len() - 1 - k].t.clone()) }
+    for r in box_rows(c) { out.push(c.text[r.from..r.to].clone()) }
     out
 }

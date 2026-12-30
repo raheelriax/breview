@@ -32,8 +32,6 @@ priv fn click(mut s: State, mut w: ui.Scene<Msg>, x: f32, y: f32) {
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
 }
 
-priv fn typed(mut c: Composer, text: str) { box_change(mut c, ui.FieldChange { operation: .Type, selection: c.line.selection, text: text.clone() }) }
-
 priv fn enter(mut s: State, mut w: ui.Scene<Msg>) {
     w.input_with(mut s, .Key { key: .Enter, mods: ui.Mods {} }, draw, routed)
     let sh = ui.FakeShell {}
@@ -68,17 +66,82 @@ test "Enter keeps the text box on screen and focused under a conversation taller
 }
 
 
-test "a click anywhere in the text box keeps the focus in it" {
+test "a click anywhere in the text box puts the caret there and keeps the focus" {
+    let s = long_diff()
+    let w = write_at(mut s, 1)
+    write_text(mut s.box, "one\ntwo\nthree")
+    settle(mut s)
+    click_box(mut s, mut w)
+    assert w.focused() == field_id(4) && s.box.caret == 0 && s.typing is .Some(_)
+    let at = w.rect_of(field_id(4)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    click(mut s, mut w, at.x + 200.0, at.y + SPACE_8 + CARD_ROW * 2.5)
+    assert w.focused() == field_id(4) && s.box.caret == 13
+}
+
+priv fn hold(mut s: State, mut w: ui.Scene<Msg>, move key: ui.KeyIn, m: ui.Mods) {
+    w.input_with(mut s, .Key { key: move key, mods: m }, draw, routed)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+}
+
+test "dragging over several lines selects them, and Cmd C, X, V and Z work on the selection" {
     let s = long_diff()
     let w = write_at(mut s, 1)
     write_text(mut s.box, "one\ntwo\nthree")
     settle(mut s)
     click_box(mut s, mut w)
     let at = w.rect_of(field_id(4)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
-    click(mut s, mut w, at.x + 2.0, at.y - CARD_ROW * 1.5)
-    assert w.focused() == field_id(4) && s.box.line.value == "one" && s.box.line.selection.caret == 0
-    click(mut s, mut w, at.x + 200.0, at.y + CARD_ROW + 4.0)
-    assert w.focused() == field_id(4) && s.box.line.value == "three" && s.box.line.selection.caret == 5
+    let x = at.x + SPACE_10
+    let y = at.y + SPACE_8 + 5.0
+    w.input_with(mut s, .Down { x: x, y: y }, draw, routed)
+    w.input_with(mut s, .Move { x: x + 100.0, y: y + CARD_ROW }, draw, routed)
+    w.input_with(mut s, .Up { x: x + 100.0, y: y + CARD_ROW }, draw, routed)
+    assert picked_words(s.box) == "one\ntwo"
+    let cmd = ui.Mods { cmd: true }
+    hold(mut s, mut w, .Char { ch: 'c' }, cmd)
+    assert s.want_copy == "one\ntwo" && value_of(s.box) == "one\ntwo\nthree"
+    s.want_copy = ""
+    hold(mut s, mut w, .Char { ch: 'x' }, cmd)
+    assert s.want_copy == "one\ntwo" && value_of(s.box) == "\nthree"
+    hold(mut s, mut w, .Char { ch: 'v' }, cmd)
+    assert s.want_paste is .Some(_)
+    paste_box(mut s, .Comment, "new")
+    assert value_of(s.box) == "new\nthree"
+    hold(mut s, mut w, .Char { ch: 'z' }, cmd)
+    hold(mut s, mut w, .Char { ch: 'z' }, cmd)
+    assert value_of(s.box) == "one\ntwo\nthree"
+    hold(mut s, mut w, .Char { ch: 'a' }, cmd)
+    assert picked_words(s.box) == "one\ntwo\nthree"
+    hold(mut s, mut w, .Char { ch: 'b' }, cmd)
+    assert value_of(s.box) == "**one**\n**two**\n**three**" && w.focused() == field_id(4)
+}
+
+test "typed letters and spaces arrive once, and letters that are shortcuts elsewhere are just typed" {
+    let s = long_diff()
+    let w = write_at(mut s, 1)
+    click_box(mut s, mut w)
+    let letters: Vec<str> = ["c", "a", "t"]
+    for l in letters { w.input_with(mut s, .Commit { text: l.clone() }, draw, routed) }
+    hold(mut s, mut w, .Space, ui.Mods {})
+    w.input_with(mut s, .Commit { text: "é", composed: true }, draw, routed)
+    assert value_of(s.box) == "cat é" && w.focused() == field_id(4)
+}
+
+test "every text box types, selects and copies the same way" {
+    for which in [Which.Comment, .Summary, .Chat, .Prompt] {
+        let s = reviewed()
+        press(mut s, box_event(which, .Text { text: "one" }))
+        press(mut s, box_event(which, .Key { key: .Enter, repeat: false }))
+        press(mut s, box_event(which, .Text { text: "two" }))
+        let c = take_box(mut s, which)
+        assert value_of(c) == "one\ntwo"
+        let end = c.text.len()
+        select_text(mut c, 0, end)
+        put_box(mut s, which, move c, false)
+        let e = ui.InputEvent { kind: .Key { key: .Char { ch: 'c' }, repeat: false }, x: 0.0, y: 0.0, rect: ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, mods: ui.Mods { cmd: true }, time_ns: 0 }
+        press(mut s, Msg.Box { which: which, e: move e })
+        assert s.want_copy == "one\ntwo"
+    }
 }
 
 test "the empty row under a short text puts the caret in the text" {
@@ -107,44 +170,12 @@ test "an answer that grows above the text box leaves the line being typed on scr
     assert typing_seen(s)
 }
 
-test "typing in the middle of a full line wraps it and keeps the caret at the same letter" {
-    let c = Composer { room: 60.0, cell: 10.0 }
-    typed(mut c, "aaa bb")
-    assert box_lines(c) == 1
-    put_caret(mut c.line, 1)
-    typed(mut c, "x")
-    assert value_of(c) == "axaa bb" && box_lines(c) == 2
-    assert c.line.value == "axaa" && c.line.selection.caret == 2
-    box_key(mut c, .Right)
-    assert c.line.value == "axaa" || c.line.value == "bb"
-}
-
-test "taking letters out pulls the next words back up, and the text stays the same" {
-    let c = Composer { room: 60.0, cell: 10.0 }
-    typed(mut c, "aaaa bb cc")
-    assert box_lines(c) == 2 && value_of(c) == "aaaa bb cc"
-    box_key(mut c, .Up)
-    c.line.select(1, 4)
-    box_change(mut c, ui.FieldChange { operation: .Backspace, selection: c.line.selection })
-    assert value_of(c) == "a bb cc" && c.line.value == "a bb" && c.line.selection.caret == 1
-}
-
-test "Left and Right cross from one line to the next" {
-    let c = Composer {}
-    write_text(mut c, "one\ntwo")
-    put_caret(mut c.line, 0)
-    box_key(mut c, .Left)
-    assert c.line.value == "one" && c.line.selection.caret == 3
-    box_key(mut c, .Right)
-    assert c.line.value == "two" && c.line.selection.caret == 0
-}
-
 test "a letter typed on the last line of the diff does not scroll it" {
     let s = reviewed()
     s.answers = []
     press(mut s, Msg.Pick { row: 8, extend: false })
     let _ = s.diff_list.scroll_to(0)
     let before = s.diff_list.offset()
-    press(mut s, Msg.Edit { which: .Comment, change: ui.FieldChange { operation: .Type, selection: s.box.line.selection, text: "a" } })
+    press(mut s, box_event(.Comment, .Text { text: "a" }))
     assert s.diff_list.offset() == before
 }
