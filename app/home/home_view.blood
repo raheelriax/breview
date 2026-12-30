@@ -133,7 +133,7 @@ fn draw_home(s: State, mut v: ui.View<Msg>) {
     let busy = false
     for p in parts { if !home_rows(s, p).is_empty() { busy = true } }
     let dim = v.style(words(.Body, t.muted))
-    v.scroll("home", ui.Box { w: .Fill, h: .Fill, gap: SPACE_16, pad: ui.Insets { left: edge, right: edge, top: if narrow(s) { SPACE_20 } else { SPACE_24 }, bottom: SPACE_24 } }) { mut v =>
+    v.col("home", ui.Box { w: .Fill, h: .Fill, gap: SPACE_16, pad: ui.Insets { left: edge, right: edge, top: if narrow(s) { SPACE_20 } else { SPACE_24 } } }) { mut v =>
         v.row("title", ui.Box { gap: SPACE_12, align: .End }) { mut v =>
             v.text("t", "Home", v.style(words(.PageTitle, t.text)))
             v.text("d", if picked_in(s, "repo").is_empty() { s.home.date.clone() } else { "${s.home.date} · ${chip_text("repo", picked_in(s, "repo"))}" }, dim)
@@ -155,17 +155,17 @@ fn draw_home(s: State, mut v: ui.View<Msg>) {
                     v.text("a", "Nothing is waiting for you and nothing is left to submit.", dim)
                 }
             }
-            v.col("columns", ui.Box {}) { mut v => draw_part(s, mut v, .Recent) }
+            v.scroll("columns", ui.Box { w: .Fill, h: .Fill }) { mut v => draw_part(s, mut v, .Recent) }
             return
         }
-        v.row("columns", ui.Box { gap: home_gap(s) }) { mut v =>
-            v.col("left", ui.Box { w: .Fill }) { mut v =>
+        v.row("columns", ui.Box { h: .Fill, gap: home_gap(s) }) { mut v =>
+            v.scroll("left", ui.Box { w: .Fill, h: .Fill }) { mut v =>
                 for p in [Part.Ready, Part.Reviewing, Part.Waiting] { draw_part(s, mut v, p) }
                 if home_rows(s, .Feedback).is_empty() && home_rows(s, .Fresh).is_empty() && s.home.recent.is_empty() && s.home.known == "all" {
                     v.row("first", ui.Box { pad: ui.Insets { left: SPACE_8 } }) { mut v => v.text("t", "Reviews you submit, new commits and agent feedback will show here.", v.style(words(.Small, t.muted))) }
                 }
             }
-            v.col("right", ui.Box { w: .Fill }) { mut v => for p in [Part.Feedback, Part.Fresh, Part.Recent] { draw_part(s, mut v, p) } }
+            v.scroll("right", ui.Box { w: .Fill, h: .Fill }) { mut v => for p in [Part.Feedback, Part.Fresh, Part.Recent] { draw_part(s, mut v, p) } }
         }
     }
 }

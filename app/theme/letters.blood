@@ -15,10 +15,43 @@ fn letter_width(b: u8) -> f32 {
     if b >= 0xE1 { LETTER_WIDE } else if b >= 0xC0 { LETTER_ACCENT } else { 0.0 }
 }
 
+const LATIN: str = "AAAAAAWCEEEEIIIIDNOOOOOxOUUUUYPbaaaaaawceeeeiiiidnooooo-ouuuuypy"
+const TAB_SHOWN: str = "    "
+const EMOJI_WIDE: f32 = 16.5
+
+fn tab_width(cell: f32) -> f32 { advance(' ', cell) * TAB_SHOWN.len().to_f32() }
+
+// The width of the letter that starts here, however many bytes it has.
+fn sign_width(text: str, at: u64) -> f32 {
+    let b = text.byte(at)
+    if b == 0xC3 && at + 1 < text.len() { return letter_width(LATIN.byte((text.byte(at + 1) - 0x80).to_u64())) }
+    if b >= 0xF0 { return EMOJI_WIDE }
+    if b == 0xE2 && at + 2 < text.len() && text.byte(at + 1) == 0x80 {
+        return match text.byte(at + 2) { 0x93 => letter_width('-') * 1.4, 0x94 => letter_width('W') * 0.9, 0x98 => letter_width('.'), 0x99 => letter_width('.'), 0x9C => letter_width('"'), 0x9D => letter_width('"'), 0xA6 => letter_width('.') * 3.0, _ => LETTER_ACCENT }
+    }
+    letter_width(b)
+}
+
 fn advance(b: u8, cell: f32) -> f32 { if cell > 0.0 { cells(b).to_f32() * cell } else { letter_width(b) } }
 
 fn text_width(text: str) -> f32 {
     let w: f32 = 0.0
     for i in 0..text.len() { w += letter_width(text.byte(i)) }
     w
+}
+
+fn wrap_plain(text: str, room: f32, cell: f32 = 0.0) -> Vec<str> {
+    let out: Vec<str> = []
+    let from: u64 = 0
+    let cut: u64 = 0
+    let w: f32 = 0.0
+    let i: u64 = 0
+    while i < text.len() {
+        w += advance(text.byte(i), cell)
+        if text.byte(i) == ' ' { cut = i }
+        i += 1
+        if w > room && cut > from { out.push(text[from..cut].clone()); from = cut + 1; i = from; w = 0.0 }
+    }
+    out.push(text[from..text.len()].clone())
+    out
 }

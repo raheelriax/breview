@@ -171,7 +171,7 @@ fn draw_agent(s: State, mut v: ui.View<Msg>) {
             v.col("more", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: SPACE_12 + chat_foot(s) } }) { mut v => arrived_button(mut v, t, if below == 1 { "1 new note" } else { "$below new notes" }, Msg.PanelEnd) }
         }
     }
-    v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Agent, move e) }
+    if !covered(s) { v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Agent, move e) } }
 }
 
 // Names a new note that landed outside the visible part of the diff.

@@ -1,130 +1,206 @@
 namespace breview
 
-// A multi-line text box: the line being typed is a TextField, the others are plain text around it.
-pub struct Composer { before: Vec<Typed> = [], line: ui.TextField = ui.TextField {}, soft: bool = false, after: Vec<Typed> = [], room: f32 = BOX_TEXT, cell: f32 = 0.0 }
+@derive(Copy, Eq) pub enum Stroke { None, Typing, Erasing }
+pub struct Past { text: str, anchor: u64, caret: u64 }
 
-@derive(Copy) pub enum BoxKey { Break, Join, Up, Down }
-
-fn value_of(c: Composer) -> str {
-    let out = ""
-    for l in c.before { out.push(l.t); out.push(if l.soft { " " } else { "\n" }) }
-    out.push(c.line.value)
-    let soft = c.soft
-    for k in 0..c.after.len() {
-        let l = c.after[c.after.len() - 1 - k]
-        out.push(if soft { " " } else { "\n" })
-        out.push(l.t)
-        soft = l.soft
-    }
-    out
+// A multi-line text box: the whole text, the selection in it, and its history. A tab counts as four spaces on screen.
+pub struct Composer {
+    text: str = "", anchor: u64 = 0, caret: u64 = 0, room: f32 = BOX_TEXT, cell: f32 = 0.0, top: u64 = 0, follow: bool = true, goal: f32 = -1.0, held: bool = false
+    composing: Option<(u64, u64)> = .None, past: Vec<Past> = [], next: Vec<Past> = [], stroke: Stroke = .None, slid: f32 = 0.0
 }
 
-fn box_lines(c: Composer) -> u64 { c.before.len() + 1 + c.after.len() }
-fn put_caret(mut f: ui.TextField, at: u64) { f.select(at, at) }
+// One line on screen: bytes from..to of the text. "soft" lines go on in the next one.
+pub struct BoxRow { from: u64, to: u64, soft: bool, code: bool }
+
+fn value_of(c: Composer) -> str { c.text.clone() }
+
+fn clean_text(text: str) -> str { text.replace("\r\n", "\n").replace("\r", "\n") }
 
 fn write_text(mut c: Composer, text: str) {
-    let all: Vec<Typed> = []
-    for l in text.lines() {
-        let parts = wrap_plain(l, c.room, c.cell)
-        for i in 0..parts.len() { all.push(Typed { t: parts[i].clone(), soft: i + 1 < parts.len() }) }
-    }
-    c.after = []
-    c.soft = false
-    c.line.set(if all.is_empty() { "" } else { all[all.len() - 1].t })
-    c.before = []
-    for i in 0..all.len() { if i + 1 < all.len() { c.before.push(all[i].clone()) } }
-    let end = c.line.value.len()
-    put_caret(mut c.line, end)
+    c.text = clean_text(text)
+    c.past = []
+    c.next = []
+    c.stroke = .None
+    c.composing = .None
+    c.top = 0
+    let end = c.text.len()
+    put_caret(mut c, end)
 }
 
-fn wrap_plain(text: str, room: f32, cell: f32 = 0.0) -> Vec<str> {
-    let out: Vec<str> = []
-    let from: u64 = 0
-    let cut: u64 = 0
+fn picked_text(c: Composer) -> (u64, u64) {
+    let (a, b) = (std.num.min(c.anchor, c.text.len()), std.num.min(c.caret, c.text.len()))
+    (std.num.min(a, b), std.num.max(a, b))
+}
+
+fn picked_words(c: Composer) -> str { let (a, b) = picked_text(c); c.text[a..b].clone() }
+
+fn select_text(mut c: Composer, anchor: u64, caret: u64) {
+    c.anchor = anchor
+    c.caret = caret
+    c.goal = -1.0
+    c.follow = true
+}
+
+fn put_caret(mut c: Composer, at: u64) { select_text(mut c, at, at) }
+
+fn remember(mut c: Composer, stroke: Stroke) {
+    let same = stroke != Stroke.None && stroke == c.stroke
+    c.stroke = stroke
+    c.next = []
+    if same { return }
+    if c.past.len() >= HISTORY_MOST { let _ = c.past.remove(0) ?? Past { text: "", anchor: 0, caret: 0 } }
+    c.past.push(Past { text: c.text.clone(), anchor: c.anchor, caret: c.caret })
+}
+
+fn edit_text(mut c: Composer, from: u64, to: u64, text: str, stroke: Stroke = .None) {
+    remember(mut c, stroke)
+    c.text = "${c.text[0..from]}$text${c.text[to..c.text.len()]}"
+    put_caret(mut c, from + text.len())
+}
+
+fn insert_text(mut c: Composer, text: str) {
+    let (a, b) = picked_text(c)
+    edit_text(mut c, a, b, text)
+}
+
+fn go_back(mut c: Composer, forward: bool) {
+    if (if forward { c.next.len() } else { c.past.len() }) == 0 { return }
+    let none = Past { text: "", anchor: 0, caret: 0 }
+    let found = if forward { c.next.pop() ?? none } else { c.past.pop() ?? none }
+    let now = Past { text: c.text.clone(), anchor: c.anchor, caret: c.caret }
+    if forward { c.past.push(move now) } else { c.next.push(move now) }
+    c.text = found.text.clone()
+    c.stroke = .None
+    select_text(mut c, found.anchor, found.caret)
+}
+
+// The next and previous whole letter: an emoji made of several parts counts as one.
+fn later(text: str, at: u64) -> u64 {
+    if at >= text.len() { return text.len() }
+    if text.byte(at) < 0x80 && (at + 1 == text.len() || text.byte(at + 1) < 0x80) { return at + 1 }
+    std.text.next_grapheme(text, at)
+}
+
+fn earlier(text: str, at: u64) -> u64 {
+    if at == 0 { return 0 }
+    if text.byte(at - 1) < 0x80 { return at - 1 }
+    std.text.prev_grapheme(text, at)
+}
+
+fn in_word(b: u8) -> bool { b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b == '_' || b >= 0x80 }
+
+fn word_end(text: str, at: u64) -> u64 {
+    let i = at
+    while i < text.len() && !in_word(text.byte(i)) { i += 1 }
+    while i < text.len() && in_word(text.byte(i)) { i += 1 }
+    i
+}
+
+fn word_start(text: str, at: u64) -> u64 {
+    let i = at
+    while i > 0 && !in_word(text.byte(i - 1)) { i -= 1 }
+    while i > 0 && in_word(text.byte(i - 1)) { i -= 1 }
+    i
+}
+
+// The word around a place, empty when there is none.
+fn word_at(text: str, at: u64) -> (u64, u64) {
+    let (a, b) = (at, at)
+    while a > 0 && in_word(text.byte(a - 1)) { a -= 1 }
+    while b < text.len() && in_word(text.byte(b)) { b += 1 }
+    (a, b)
+}
+
+fn line_start(text: str, at: u64) -> u64 { let i = at; while i > 0 && text.byte(i - 1) != '\n' { i -= 1 }; i }
+fn line_end(text: str, at: u64) -> u64 { let i = at; while i < text.len() && text.byte(i) != '\n' { i += 1 }; i }
+
+fn span_room(text: str, from: u64, to: u64, cell: f32) -> f32 {
     let w: f32 = 0.0
-    let i: u64 = 0
-    while i < text.len() {
-        w += advance(text.byte(i), cell)
-        if text.byte(i) == ' ' { cut = i }
-        i += 1
-        if w > room && cut > from { out.push(text[from..cut].clone()); from = cut + 1; i = from; w = 0.0 }
+    let i = from
+    while i < to {
+        let end = std.num.min(later(text, i), to)
+        w += if text.byte(i) == '\t' { tab_width(cell) } else if cell > 0.0 { span_cells(text, i, end).to_f32() * cell } else { sign_width(text, i) }
+        i = end
     }
-    out.push(text[from..text.len()].clone())
+    w
+}
+
+fn span_cells(text: str, from: u64, to: u64) -> u64 { let n: u64 = 0; for i in from..to { n += cells(text.byte(i)) }; std.num.min(n, 2) }
+
+fn row_cell(c: Composer, r: BoxRow) -> f32 { if c.cell > 0.0 { c.cell } else if r.code { CELL } else { 0.0 } }
+
+fn wrap_line(mut out: Vec<BoxRow>, text: str, from: u64, to: u64, room: f32, cell: f32, code: bool) {
+    let (start, cut, i) = (from, from, from)
+    let w: f32 = 0.0
+    while i < to {
+        let end = later(text, i)
+        let wide = span_room(text, i, end, cell)
+        if w + wide > room && i > start && text.byte(i) != ' ' {
+            let at = if cut > start { cut } else { i }
+            out.push(BoxRow { from: start, to: at, soft: true, code: code })
+            start = at
+            w = span_room(text, start, i, cell)
+            continue
+        }
+        w += wide
+        i = end
+        if text.byte(i - 1) == ' ' { cut = i }
+    }
+    out.push(BoxRow { from: start, to: to, soft: false, code: code })
+}
+
+fn box_rows(c: Composer) -> Vec<BoxRow> {
+    let out: Vec<BoxRow> = []
+    let (from, open) = (0u64, false)
+    while true {
+        let to = line_end(c.text, from)
+        let mark = c.text[from..to].trim().starts_with("```")
+        let code = open || mark
+        wrap_line(mut out, c.text, from, to, c.room, if c.cell > 0.0 { c.cell } else if code { CELL } else { 0.0 }, code)
+        if mark { open = !open }
+        if to >= c.text.len() { break }
+        from = to + 1
+    }
     out
 }
 
-fn split_line(mut c: Composer) {
-    let at = std.num.min(c.line.selection.caret, c.line.value.len())
-    let head = c.line.value[0..at].clone()
-    let rest = c.line.value[at..c.line.value.len()].clone()
-    c.before.push(Typed { t: head, soft: false })
-    c.line.set(rest)
-    put_caret(mut c.line, 0)
+fn box_lines(c: Composer) -> u64 { box_rows(c).len() }
+
+fn row_of(rows: Vec<BoxRow>, at: u64) -> u64 {
+    let k = rows.len() - 1
+    while k > 0 && rows[k].from > at { k -= 1 }
+    k
 }
 
-fn box_key(mut c: Composer, k: BoxKey) {
-    match k {
-        BoxKey.Break => break_line(mut c),
-        BoxKey.Join => {
-            if c.before.is_empty() { return }
-            let up = c.before.pop() ?? Typed { t: "", soft: false }
-            let at = up.t.len()
-            let joined = "${up.t}${c.line.value}"
-            c.line.set(joined)
-            put_caret(mut c.line, at)
-        },
-        BoxKey.Up => {
-            if c.before.is_empty() { return }
-            let up = c.before.pop() ?? Typed { t: "", soft: false }
-            let at = c.line.selection.caret
-            c.after.push(Typed { t: c.line.value.clone(), soft: c.soft })
-            c.line.set(up.t)
-            c.soft = up.soft
-            put_caret(mut c.line, std.num.min(at, up.t.len()))
-        },
-        BoxKey.Down => {
-            if c.after.is_empty() { return }
-            let down = c.after.pop() ?? Typed { t: "", soft: false }
-            let at = c.line.selection.caret
-            c.before.push(Typed { t: c.line.value.clone(), soft: c.soft })
-            c.line.set(down.t)
-            c.soft = down.soft
-            put_caret(mut c.line, std.num.min(at, down.t.len()))
-        },
+fn row_stop(c: Composer, r: BoxRow) -> u64 { if r.soft { earlier(c.text, r.to) } else { r.to } }
+
+fn place_x(c: Composer, r: BoxRow, at: u64) -> f32 { span_room(c.text, r.from, std.num.clamp(at, r.from, r.to), row_cell(c, r)) }
+
+// The letter boundary of a row nearest to x.
+fn nearest(c: Composer, r: BoxRow, x: f32) -> u64 {
+    let (at, last) = (r.from, row_stop(c, r))
+    let w: f32 = 0.0
+    while at < last {
+        let end = later(c.text, at)
+        let wide = span_room(c.text, at, end, row_cell(c, r))
+        if w + wide / 2.0 > x { break }
+        w += wide
+        at = end
     }
+    at
 }
 
-fn is_link(text: str) -> bool { (text.starts_with("https://") || text.starts_with("http://")) && !text.contains(" ") }
+// The rows on screen: all of them until the box is full, then the ones around the caret.
+fn box_window(c: Composer, most: u64 = box_most()) -> (u64, u64) { window_of(c, box_rows(c), most) }
 
-fn box_change(mut c: Composer, move change: ui.FieldChange) {
-    let pasted = change.operation is .Paste && change.text.contains("\n")
-    if pasted {
-        let parts = change.text.lines()
-        let after = c.after.clone()
-        let soft = c.soft
-        for i in 0..parts.len() {
-            let _ = c.line.paste(parts[i])
-            if i + 1 < parts.len() { split_line(mut c) }
-        }
-        c.after = after
-        c.soft = soft
-        return
+fn window_of(c: Composer, rows: Vec<BoxRow>, most: u64) -> (u64, u64) {
+    let all = rows.len()
+    if all <= most { return (0, all) }
+    let first = std.num.min(c.top, all - most)
+    if c.follow {
+        let row = row_of(rows, c.caret)
+        if row < first { first = row }
+        if row >= first + most { first = row + 1 - most }
     }
-    let (a, b) = picked_text(c)
-    if change.operation is .Paste && b > a && is_link(change.text.trim()) {
-        let v = c.line.value.clone()
-        let link = "[${v[a..b]}](${change.text.trim()})"
-        c.line.set("${v[0..a]}$link${v[b..v.len()]}")
-        put_caret(mut c.line, a + link.len())
-        return
-    }
-    let _ = c.line.apply_change(change)
-    let end = c.line.value.len()
-    if (if c.cell > 0.0 { cell_count(c.line.value).to_f32() * c.cell } else { text_width(c.line.value) }) <= c.room || c.line.selection.caret != end { return }
-    let parts = wrap_plain(c.line.value, c.room, c.cell)
-    if parts.len() < 2 { return }
-    for i in 0..parts.len() - 1 { c.before.push(Typed { t: parts[i].clone(), soft: true }) }
-    c.line.set(parts[parts.len() - 1])
-    let last = c.line.value.len()
-    put_caret(mut c.line, last)
+    (first, first + most)
 }

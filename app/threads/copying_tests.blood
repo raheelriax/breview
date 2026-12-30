@@ -1,0 +1,95 @@
+namespace breview
+
+const SUGGESTS: str = "Yes, do it.\n\nA comment you could post:\n\n> Optional: use `Form` here.\n> It is shorter.\n\nThat is all."
+
+priv fn answered(mut s: State) -> ui.Scene<Msg> {
+    s.answers = [Answer { answer: SUGGESTS, ..known("q1", "answer", 5, 5, "new\n") }]
+    press(mut s, Msg.Pick { row: 4, extend: false })
+    let w = ui.Scene.open<Msg>(4096, 1560.0, 900.0)
+    w.prefer(.Instant)
+    redraw(s, mut w)
+    w
+}
+
+priv fn redraw(s: State, mut w: ui.Scene<Msg>) {
+    let sh = ui.FakeShell {}
+    w.invalidate()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+}
+
+priv fn answer_id() -> ui.Id { frame("split").child("diff").child("lines").child("t4").child("card").child("q1").child("asked").child("answer").child("said").child("rows") }
+
+priv fn at(w: ui.Scene<Msg>, id: ui.Id) -> ui.Rect { w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 } }
+
+priv fn drag(mut s: State, mut w: ui.Scene<Msg>, x0: f32, y0: f32, x1: f32, y1: f32) {
+    w.input_with(mut s, .Down { x: x0, y: y0 }, draw, routed)
+    w.input_with(mut s, .Move { x: x1, y: y1 }, draw, routed)
+    w.input_with(mut s, .Up { x: x1, y: y1 }, draw, routed)
+    redraw(s, mut w)
+}
+
+test "dragging over an answer selects its text and Cmd C copies it" {
+    let s = reviewed()
+    let w = answered(mut s)
+    let r = at(w, answer_id())
+    assert r.w > 0.0
+    drag(mut s, mut w, r.x + 1.0, r.y + 5.0, r.x + r.w - 5.0, r.y + CARD_ROW * 2.0 + PARAGRAPH - 5.0)
+    w.input_with(mut s, .Key { key: .Char { ch: 'c' }, mods: ui.Mods { cmd: true } }, draw, routed)
+    assert s.want_copy == "Yes, do it.\n\nA comment you could post:"
+}
+
+test "a drag upwards selects the same text" {
+    let s = reviewed()
+    let w = answered(mut s)
+    let r = at(w, answer_id())
+    drag(mut s, mut w, r.x + r.w - 5.0, r.y + 5.0, r.x + 1.0, r.y + 5.0)
+    w.input_with(mut s, .Key { key: .Char { ch: 'c' }, mods: ui.Mods { cmd: true } }, draw, routed)
+    assert s.want_copy == "Yes, do it."
+}
+
+test "a click on an answer selects nothing" {
+    let s = reviewed()
+    let w = answered(mut s)
+    let r = at(w, answer_id())
+    drag(mut s, mut w, r.x + 20.0, r.y + 5.0, r.x + 20.0, r.y + 5.0)
+    w.input_with(mut s, .Key { key: .Char { ch: 'c' }, mods: ui.Mods { cmd: true } }, draw, routed)
+    assert s.want_copy.is_empty()
+}
+
+test "a suggested comment has its own button that copies it as Markdown" {
+    let s = reviewed()
+    let w = answered(mut s)
+    let rows = with_copy(markdown(SUGGESTS, card_text(s)), SUGGESTS)
+    let k: u64 = 0
+    while rows[k].copy.is_empty() { k += 1 }
+    let r = at(w, answer_id().child("r$k").child("copy"))
+    assert r.w > 0.0
+    drag(mut s, mut w, r.x + 5.0, r.y + 5.0, r.x + 5.0, r.y + 5.0)
+    assert s.want_copy == "Optional: use `Form` here.\nIt is shorter."
+    assert s.copied_mark == "q1/$k"
+}
+
+test "every quote is a comment of its own, and code is not one" {
+    let found = quotes("> a\n>\n> b\n\n> c\n\n```\n> d\n```")
+    assert found.len() == 2 && found[0] == "a\n\nb" && found[1] == "c"
+}
+
+test "a line broken by the window is copied as one line" {
+    let rows = markdown("one two three four five six seven eight", 60.0)
+    assert rows.len() > 1
+    let parts: Vec<(u64, u64, u64, f32, f32)> = []
+    for k in 0..rows.len() { parts.push((k, 0, row_text(rows[k]).len(), 0.0, 0.0)) }
+    assert swept_text(rows, parts) == "one two three four five six seven eight"
+}
+
+test "a click on an answer leaves the focus in the comment box" {
+    let s = reviewed()
+    let w = answered(mut s)
+    let box = at(w, field_id(4))
+    drag(mut s, mut w, box.x + 5.0, box.y + 5.0, box.x + 5.0, box.y + 5.0)
+    assert w.focused() == field_id(4)
+    let r = at(w, answer_id())
+    w.input_with(mut s, .Down { x: r.x + 20.0, y: r.y + 5.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: r.x + 20.0, y: r.y + 5.0 }, draw, routed)
+    assert w.focused() == field_id(4)
+}

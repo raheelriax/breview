@@ -122,13 +122,13 @@ test "typing in the comment box grows it, and Cmd Enter adds the comment" {
     update(mut s, Msg.Pick { row: 4, extend: false }, mut cmds)
     let short = slot_units(s, s.slot_of[4] + 1)
     for part in ["one", "two", "three", "four", "five"] {
-        press(mut s, Msg.Edit { which: .Comment, change: ui.FieldChange { operation: .Type, selection: s.box.line.selection, text: part.clone() } })
-        press(mut s, Msg.Key { which: .Comment, key: .Break })
+        press(mut s, box_event(.Comment, .Text { text: part.clone() }))
+        press(mut s, box_event(.Comment, .Key { key: .Enter, repeat: false }))
     }
-    assert laid_height(s, s.slot_of[4] + 1) == short + ui.engine.units(CARD_ROW * 4.0)
+    assert s.tops[s.slot_of[4] + 2] - s.tops[s.slot_of[4] + 1] == short + ui.engine.units(CARD_ROW * 4.0)
     press(mut s, Msg.Send)
     let sent = std.json.decode<DraftRequest>(s.changes[0].body)?
-    assert sent.body == "one\ntwo\nthree\nfour\nfive" && laid_height(s, s.slot_of[4] + 1) == short
+    assert sent.body == "one\ntwo\nthree\nfour\nfive" && s.tops[s.slot_of[4] + 2] - s.tops[s.slot_of[4] + 1] == short
 }
 
 test "opening a line finds its comment box, so it can take the cursor" {

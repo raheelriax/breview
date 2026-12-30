@@ -63,10 +63,17 @@ Click a line, shift-click to extend to a range, or click a file header. The comm
 tab, type a question and press Cmd+Enter.
 Answers are saved per line and reused while the code is unchanged. Blue line numbers have saved answers.
 
+Drag over a message to select its text and press Cmd+C to copy it. An answer has a copy button, and so does every comment the
+agent suggests in it: "Copy comment" copies that comment as Markdown, ready to paste.
+
 ## Comments
 
 Comments and the review summary are written in Markdown, with a toolbar for headings, bold, italic, quotes, code, links and
 lists. Cmd+B, Cmd+I, Cmd+E and Cmd+K do bold, italic, code and link. Enter continues a list. Preview shows how the text looks.
+
+Every text box works the same way: drag, double-click or hold Shift to select, Cmd+C, X and V to copy, cut and paste, Cmd+Z and
+Shift+Cmd+Z to undo and redo. Cmd+B, I, E and K make the selection bold, italic, code or a link, and the same key takes it off.
+The tools work on every selected line.
 
 "Suggest a change" (Cmd+G) copies the chosen lines into a block you can edit, which the author can accept on GitHub. Type @ for
 people and # for pull requests. Pasting a link over chosen text links it.

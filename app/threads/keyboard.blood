@@ -1,0 +1,138 @@
+namespace breview
+
+fn control_key(ch: u32) -> bool { ch == 'a' || ch == 'e' || ch == 'k' || ch == 'd' || ch == 'h' }
+
+// Whether the box uses this key. The others go on to the app's own shortcuts.
+fn takes(c: Composer, key: ui.KeyIn, m: ui.Mods) -> bool {
+    match key {
+        ui.KeyIn.Left => !m.ctrl, ui.KeyIn.Right => !m.ctrl, ui.KeyIn.Up => !m.ctrl, ui.KeyIn.Down => !m.ctrl,
+        ui.KeyIn.Home => true, ui.KeyIn.End => true, ui.KeyIn.Backspace => true, ui.KeyIn.Delete => true,
+        ui.KeyIn.Enter => !m.cmd && !m.ctrl,
+        ui.KeyIn.Space => !m.cmd && !m.ctrl,
+        ui.KeyIn.Char { ch } => {
+            if m.ctrl { return !m.cmd && control_key(ch) }
+            if !m.cmd || m.opt { return false }
+            if ch == 'c' || ch == 'x' { let (a, b) = picked_text(c); return a != b }
+            ch == 'a' || ch == 'v' || ch == 'z' || ch == 'Z'
+        },
+        _ => false,
+    }
+}
+
+// Where a movement key leads. "goal" keeps the column while moving through shorter lines.
+fn led_to(mut c: Composer, key: ui.KeyIn, m: ui.Mods) -> u64 {
+    let rows = box_rows(c)
+    let k = row_of(rows, c.caret)
+    match key {
+        ui.KeyIn.Left => if m.cmd { rows[k].from } else if m.opt { word_start(c.text, c.caret) } else { earlier(c.text, c.caret) },
+        ui.KeyIn.Right => if m.cmd { row_stop(c, rows[k]) } else if m.opt { word_end(c.text, c.caret) } else { later(c.text, c.caret) },
+        ui.KeyIn.Home => rows[k].from,
+        ui.KeyIn.End => row_stop(c, rows[k]),
+        ui.KeyIn.Up => {
+            if m.cmd { return 0 }
+            if m.opt { let at = line_start(c.text, c.caret); return if at == c.caret && at > 0 { line_start(c.text, at - 1) } else { at } }
+            if c.goal < 0.0 { c.goal = place_x(c, rows[k], c.caret) }
+            if k == 0 { 0 } else { nearest(c, rows[k - 1], c.goal) }
+        },
+        ui.KeyIn.Down => {
+            if m.cmd { return c.text.len() }
+            if m.opt { let at = line_end(c.text, c.caret); return if at == c.caret && at < c.text.len() { line_end(c.text, at + 1) } else { at } }
+            if c.goal < 0.0 { c.goal = place_x(c, rows[k], c.caret) }
+            if k + 1 == rows.len() { c.text.len() } else { nearest(c, rows[k + 1], c.goal) }
+        },
+        _ => c.caret,
+    }
+}
+
+fn go(mut c: Composer, key: ui.KeyIn, m: ui.Mods) {
+    let (a, b) = picked_text(c)
+    let plain = !m.shift && !m.cmd && !m.opt && a != b
+    let at = match key {
+        ui.KeyIn.Left => if plain { a } else { led_to(mut c, key, m) },
+        ui.KeyIn.Right => if plain { b } else { led_to(mut c, key, m) },
+        _ => led_to(mut c, key, m),
+    }
+    let goal = match key { ui.KeyIn.Up => c.goal, ui.KeyIn.Down => c.goal, _ => -1.0 }
+    c.stroke = .None
+    let from = if m.shift { c.anchor } else { at }
+    select_text(mut c, from, at)
+    c.goal = goal
+}
+
+fn erase(mut c: Composer, forward: bool, m: ui.Mods) {
+    let (a, b) = picked_text(c)
+    if a != b { edit_text(mut c, a, b, ""); return }
+    let key: ui.KeyIn = if forward { .Right } else { .Left }
+    let at = led_to(mut c, key, m)
+    if m.cmd && at == c.caret { at = if forward { later(c.text, at) } else { earlier(c.text, at) } }
+    if at == c.caret { return }
+    let (from, to) = (std.num.min(at, a), std.num.max(at, a))
+    edit_text(mut c, from, to, "", .Erasing)
+}
+
+fn type_text(mut c: Composer, text: str) {
+    let (a, b) = if c.composing is .Some(held) { held } else { picked_text(c) }
+    c.composing = .None
+    if a == b && (text == " " || text == "\n") { c.stroke = .None }
+    edit_text(mut c, a, b, clean_text(text), .Typing)
+}
+
+// Letters still being put together, such as an accent or Japanese text.
+fn compose_text(mut c: Composer, text: str, caret: u64) {
+    let (a, b) = if c.composing is .Some(held) { held } else { picked_text(c) }
+    if text.is_empty() && c.composing is .None { return }
+    if c.composing is .None { remember(mut c, .None) }
+    c.text = "${c.text[0..a]}$text${c.text[b..c.text.len()]}"
+    c.composing = if text.is_empty() { .None } else { .Some((a, a + text.len())) }
+    put_caret(mut c, a + std.num.min(caret, text.len()))
+}
+
+// Returns what the key asks from the clipboard.
+@derive(Copy, Eq) pub enum Board { None, Copy, Paste }
+
+fn press_key(mut c: Composer, key: ui.KeyIn, m: ui.Mods) -> Board {
+    match key {
+        ui.KeyIn.Backspace => erase(mut c, false, m),
+        ui.KeyIn.Delete => erase(mut c, true, m),
+        ui.KeyIn.Space => type_text(mut c, " "),
+        ui.KeyIn.Enter => break_line(mut c),
+        ui.KeyIn.Char { ch } => {
+            if m.ctrl {
+                if ch == 'a' { go(mut c, .Home, ui.Mods { shift: m.shift }) }
+                if ch == 'e' { go(mut c, .End, ui.Mods { shift: m.shift }) }
+                if ch == 'k' { erase(mut c, true, ui.Mods { cmd: true }) }
+                if ch == 'd' { erase(mut c, true, ui.Mods {}) }
+                if ch == 'h' { erase(mut c, false, ui.Mods {}) }
+                return .None
+            }
+            if ch == 'a' { let end = c.text.len(); c.stroke = .None; select_text(mut c, 0, end) }
+            if ch == 'z' || ch == 'Z' { let forward = m.shift; go_back(mut c, forward) }
+            if ch == 'c' || ch == 'x' { return .Copy }
+            if ch == 'v' { return .Paste }
+        },
+        _ => go(mut c, key, m),
+    }
+    .None
+}
+
+fn paste_text(mut c: Composer, text: str) {
+    let (a, b) = picked_text(c)
+    let link = text.trim().clone()
+    c.stroke = .None
+    if b > a && is_link(link) && !is_link(c.text[a..b]) && !c.text[a..b].contains("\n") { insert_text(mut c, "[${picked_words(c)}]($link)") } else { insert_text(mut c, clean_text(text)) }
+}
+
+fn is_link(text: str) -> bool { (text.starts_with("https://") || text.starts_with("http://")) && !text.contains(" ") && !text.contains("\n") }
+
+// A press puts the caret, two pick a word, three a line, and Shift or a drag extends the selection.
+fn press_at(mut c: Composer, at: u64, clicks: u32, extend: bool) {
+    c.stroke = .None
+    c.composing = .None
+    c.held = clicks < 2
+    if clicks == 2 { let (a, b) = word_at(c.text, at); select_text(mut c, a, b); return }
+    if clicks > 2 { let (a, b) = (line_start(c.text, at), line_end(c.text, at)); select_text(mut c, a, b); return }
+    let from = if extend { c.anchor } else { at }
+    select_text(mut c, from, at)
+}
+
+fn drag_to(mut c: Composer, at: u64) { let from = c.anchor; if c.held { select_text(mut c, from, at) } }

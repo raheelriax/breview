@@ -10,7 +10,7 @@ fn ready_questions() -> Vec<str> { ["What is this pull request about?", "What sh
 
 fn chat_id(s: State) -> ui.Id {
     let panel = if agent_over(s) { ui.key("root").child("beside") } else { frame("split") }
-    panel.child("agent").child("all").child("foot").child("ask").child("area").child("field")
+    panel.child("agent").child("all").child("foot").child("ask").child("box").child("area").child("field")
 }
 
 fn chatting(s: State, repo: str, number: u64) -> bool { s.chat_busy && s.chat_repo == repo && s.chat_number == number }
@@ -104,7 +104,7 @@ fn go_to_place(mut s: State, text: str) {
 }
 
 fn talk_rows(s: State, text: str) -> Vec<MdRow> {
-    let rows = markdown(text, CHAT_TEXT)
+    let rows = with_copy(markdown(text, CHAT_TEXT), text)
     for r in mut rows { if !r.block { for p in mut r.spans { if p.ink == Ink.Code && !(place_in(s, p.t) is .None) { p.ink = .File } } } }
     rows
 }
@@ -129,5 +129,5 @@ fn chat_height(s: State, at: u64) -> f32 { question_height(s, at) + answer_heigh
 
 fn moved_text(t: Talk) -> str { if t.commits == 0 { "New commits since this answer" } else { "${counted(t.commits, "new commit")} since this answer" } }
 
-fn chat_box_height(s: State) -> f32 { std.num.clamp(box_lines(s.chat_box).to_f32() * LINE_BODY + SPACE_10, CONTROL, CHAT_MOST) }
+fn chat_box_height(s: State) -> f32 { box_tall(s, .Chat) }
 fn chat_foot(s: State) -> f32 { EDGE + SPACE_10 + chat_box_height(s) + SPACE_6 + LINE + SPACE_12 }

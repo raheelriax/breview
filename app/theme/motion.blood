@@ -28,3 +28,4 @@ const CALM_AFTER: i64 = 4000
 fn moving(s: ui.Style, how: motion.Token) -> ui.Style { s.with_transition(.Curve(how.enter)) }
 fn arriving(s: ui.Style, how: motion.Token) -> ui.Style { ui.Style { fade_enter: true, ..moving(s, how) } }
 fn passing(s: ui.Style, how: motion.Token) -> ui.Style { ui.Style { fade_exit: true, ..arriving(s, how) } }
+const BLINK_EVERY: i64 = 530

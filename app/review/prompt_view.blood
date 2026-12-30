@@ -1,8 +1,8 @@
 namespace breview
 
 fn prompt_id(s: State) -> ui.Id {
-    if !s.settings { return ui.key("root").child("start").child("pop").child("prompt").child("field") }
-    for i in 0..s.items.len() { if s.items[i].key == "prompt" { return frame("options").child("rows").child("i$i").child("prompt").child("field") } }
+    if !s.settings { return ui.key("root").child("start").child("pop").child("area").child("field") }
+    for i in 0..s.items.len() { if s.items[i].key == "prompt" { return frame("options").child("rows").child("i$i").child("area").child("field") } }
     ui.Id.none()
 }
 
@@ -19,40 +19,7 @@ fn prompt_line(mut v: ui.View<Msg>, t: Theme, key: str, line: str, first: bool, 
     }
 }
 
-// Looks styled until it is clicked. While typing, the lines are plain text.
-fn draw_prompt(s: State, mut v: ui.View<Msg>, back: u32, can: bool, least: u64) {
-    let t = s.theme
-    let c = s.prompt_box
-    let on = s.prompt_on && can
-    let empty = value_of(c).is_empty()
-    let ink = v.style(words(.CodeBlock, t.text))
-    let faint = v.style(words(.CodeBlock, t.muted))
-    let bare = v.style(words(.CodeBlock, if empty { t.muted } else { t.text }).with_bg(ui.Color.clear()).with_pad_xy(0.0, 0.0))
-    let look = fill(if can { back } else { t.canvas }).with_border(EDGE, rgb(if on { t.accent } else if can { t.border } else { t.border_subtle })).with_radius(RADIUS)
-    let hint = if s.settings { "Empty: BReview uses its built-in prompt." } else { "Empty: BReview uses the default prompt." }
-    let (from, end) = box_window(c, PROMPT_MOST)
-    let high = std.num.clamp(box_lines(c), least, PROMPT_MOST).to_f32() * LINE_BODY + SPACE_8 * 2.0
-    v.col("prompt", ui.Box { h: .Fixed { pt: high }, style: v.style(if can && !on { look.with_hover_border(rgb(t.muted)) } else { look }), pad: ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
-        if !on {
-            if can { v.on_click(Msg.EditPrompt); v.describe_label("Review prompt") }
-            if empty { v.text("none", hint, faint); return }
-            let lines = all_lines(c)
-            for k in 0..std.num.min(lines.len(), PROMPT_MOST) { prompt_line(mut v, t, "l$k", lines[k], k == 0, !can) }
-            return
-        }
-        for k in from..std.num.min(c.before.len(), end) { v.text_box("b$k", c.before[k].t, .Fill, .Fixed { pt: LINE_BODY }, ink) }
-        v.text_field("field", if empty { hint } else { " " }, c.line, ui.FieldSpec { style: bare, h: .Fixed { pt: LINE_BODY } }) { move change => Msg.Edit { which: .Prompt, change: move change } }
-        v.on_key(.Enter, ui.Mods {}, Msg.Key { which: .Prompt, key: .Break })
-        v.on_key(.Enter, ui.Mods { cmd: true }, if s.settings { Msg.SavePrompt } else { Msg.StartReview })
-        if !s.settings { v.on_key(.Escape, ui.Mods {}, Msg.CloseStart) }
-        if !c.before.is_empty() {
-            v.on_key(.Up, ui.Mods {}, Msg.Key { which: .Prompt, key: .Up })
-            if c.line.selection.caret == 0 && c.line.selection.anchor == 0 { v.on_key(.Backspace, ui.Mods {}, Msg.Key { which: .Prompt, key: .Join }) }
-        }
-        if !c.after.is_empty() { v.on_key(.Down, ui.Mods {}, Msg.Key { which: .Prompt, key: .Down }) }
-        for k in 0..end - c.before.len() - 1 { v.text_box("a$k", c.after[c.after.len() - 1 - k].t, .Fill, .Fixed { pt: LINE_BODY }, ink) }
-    }
-}
+fn draw_prompt(s: State, mut v: ui.View<Msg>, can: bool) { text_box(s, mut v, s.prompt_box, .Prompt, if s.settings { "Empty: BReview uses its built-in prompt." } else { "Empty: BReview uses the default prompt." }, can) }
 
 fn told(mut v: ui.View<Msg>, key: str, name: str, text: str, hex: u32) {
     let ink = v.style(words(.Small, hex))
@@ -72,7 +39,7 @@ fn draw_check(s: State, mut v: ui.View<Msg>) {
 }
 
 fn told_lines(s: State, mut v: ui.View<Msg>, text: str, faint: bool) {
-    let c = Composer { room: s.prompt_box.room, cell: PROMPT_CELL }
+    let c = Composer { room: s.prompt_box.room, cell: CELL }
     write_text(mut c, text)
     let lines = all_lines(c)
     for k in 0..lines.len() { prompt_line(mut v, s.theme, "l$k", lines[k], k == 0, faint) }
@@ -121,7 +88,7 @@ fn draw_start(s: State, mut v: ui.View<Msg>) {
     let right = v.measure_text(submit_label(s), font_of(.BodyStrong)) + SPACE_12 * 2.0 + (if narrow(s) { SPACE_12 + SPACE_8 } else { SPACE_16 + SPACE_12 })
     v.row("aside", ui.Box { w: .Fill, h: .Fill, style: clear }) { mut v => v.on_click(Msg.CloseStart) }
     if !asking_now(s) { v.key(.Escape, ui.Mods {}, Msg.CloseStart) }
-    if !s.prompt_on && !s.starting { v.key(.Enter, ui.Mods {}, Msg.StartReview) }
+    if !s.starting { v.key(.Enter, ui.Mods {}, Msg.StartReview) }
     v.row("start", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { top: POPUP_TOP, right: std.num.min(right, std.num.max(s.width - PANEL_WIDTH - SPACE_8, SPACE_8)) } }) { mut v =>
         v.col("pop", ui.Box { w: .Fixed { pt: PANEL_WIDTH }, h: .Hug, gap: SPACE_8, style: box, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_16, bottom: SPACE_16 } }) { mut v =>
             v.on_click(Msg.Stay)
@@ -138,7 +105,7 @@ fn draw_start(s: State, mut v: ui.View<Msg>) {
                 }
                 v.text("note", prompt_note(s), dim)
             }
-            draw_prompt(s, mut v, t.canvas, !s.starting, PROMPT_LEAST)
+            draw_prompt(s, mut v, !s.starting)
             let failed = if job_of(s, s.repo, s.number) is .Some(j) { s.jobs[j].failed && !s.starting } else { false }
             if failed { told(mut v, "failed", ICON_WARNING, "The agent did not start. Your prompt is kept.", t.danger) } else { draw_check(s, mut v) }
             if s.mode == "post" { told(mut v, "posts", ICON_WARNING, "Findings are posted to GitHub without a check.", t.pending) }
@@ -182,7 +149,7 @@ fn draw_prompt_setting(s: State, mut v: ui.View<Msg>, i: u64) {
             }
             if !can { press_button(mut v, "change", "Change for this repository", true, second_look(t), Msg.OwnPrompt) }
         }
-        draw_prompt(s, mut v, t.surface, can, 3)
+        draw_prompt(s, mut v, can)
         if can {
             v.row("insert", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_8, align: .Center }) { mut v =>
                 v.text("l", "Insert", dim)

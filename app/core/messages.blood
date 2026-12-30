@@ -82,8 +82,8 @@ pub enum Msg {
     SortBy { by: Sort }
     PickName { name: str }
     Pick { row: u64, extend: bool }
-    Edit { which: Which, change: ui.FieldChange }
-    Key { which: Which, key: BoxKey }
+    Box { which: Which, e: ui.InputEvent }
+    Blink
     TabTo { to: Tab }
     Zoom { to: u64 }
     Format { which: Which, how: Format }
@@ -94,6 +94,8 @@ pub enum Msg {
     HideOffers
     Fold { file: u64 }
     Expand { line: u64 }
+    Sweep { key: str, phase: Sweeping, x: f32, y: f32 }
+    CopyText { text: str, mark: str }
     Reply { line: u64, to: Tab }
     Send
     Naming(ui.FieldChange)
@@ -105,7 +107,6 @@ pub enum Msg {
     Review
     StartReview
     CloseStart
-    EditPrompt
     Insert { what: str }
     UndoPrompt
     SavePrompt

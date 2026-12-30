@@ -7,29 +7,27 @@ pub struct Offer { label: str, about: str, write: str, mark: str }
 fn looked_up(c: Composer) -> Option<u64> {
     let (a, b) = picked_text(c)
     if a != b { return .None }
-    let v = c.line.value
+    let v = c.text
     let i = a
     while i > 0 {
         i -= 1
         let ch = v.byte(i)
-        if ch == ' ' { return .None }
-        if ch == '@' || ch == '#' { return if i == 0 || v.byte(i - 1) == ' ' || v.byte(i - 1) == '(' { .Some(i) } else { .None } }
+        if is_space(ch) { return .None }
+        if ch == '@' || ch == '#' { return if i == 0 || is_space(v.byte(i - 1)) || v.byte(i - 1) == '(' { .Some(i) } else { .None } }
     }
     .None
 }
 
 fn start_offer(mut c: Composer, sign: str) {
     let (a, _b) = picked_text(c)
-    let near = a > 0 && c.line.value.byte(a - 1) != ' '
+    let near = a > 0 && !is_space(c.text.byte(a - 1))
     insert_text(mut c, if near { " $sign" } else { sign })
 }
 
 fn take_offer(mut c: Composer, text: str) {
     if looked_up(c) is .Some(at) {
         let (_a, b) = picked_text(c)
-        let v = c.line.value.clone()
-        c.line.set("${v[0..at]}$text ${v[b..v.len()]}")
-        put_caret(mut c.line, at + text.len() + 1)
+        edit_text(mut c, at, b, "$text ")
     }
 }
 
@@ -41,12 +39,12 @@ fn add_person(mut out: Vec<Offer>, name: str, about: str, typed: str) {
 
 fn offers(s: State, which: Which) -> Vec<Offer> {
     let out: Vec<Offer> = []
-    if s.offer_off || which == Which.Prompt || (which == Which.Comment && s.tab == Tab.Ask && s.editing.is_empty()) { return out }
+    if s.offer_off || which == Which.Prompt || which == Which.Chat || (which == Which.Comment && s.tab == Tab.Ask && s.editing.is_empty()) { return out }
     let c = if which == Which.Comment { s.box } else { s.summary }
     let at = looked_up(c) ?? { return out }
     let (_a, b) = picked_text(c)
-    let typed = c.line.value[at + 1..b].lower()
-    if c.line.value.byte(at) == '@' {
+    let typed = c.text[at + 1..b].lower()
+    if c.text.byte(at) == '@' {
         if pr_at(s, s.repo, s.number) is .Some(i) { add_person(mut out, s.prs[i].author, "wrote this pull request", typed) }
         for l in s.lines { if l.kind == Kind.Author { let who = line_text(l).split("\t"); add_person(mut out, who[0], "commented here", typed) } }
         for p in s.prs { if p.repo == s.repo { add_person(mut out, p.author, p.repo, typed) } }
@@ -72,8 +70,9 @@ fn room_for_offers(mut s: State) {
     }
 }
 
+fn sign_x(c: Composer, at: u64) -> f32 { let rows = box_rows(c); place_x(c, rows[row_of(rows, at)], at) }
 fn offers_tall(count: u64) -> f32 { count.to_f32() * OFFER_ROW + SPACE_6 * 2.0 }
-fn offers_top(c: Composer) -> f32 { SPACE_8 + (c.before.len() - box_window(c).0 + 1).to_f32() * CARD_ROW + SPACE_4 }
+fn offers_top(c: Composer) -> f32 { SPACE_8 + (row_of(box_rows(c), c.caret) - box_window(c).0 + 1).to_f32() * CARD_ROW + SPACE_4 }
 
 fn draw_offers(s: State, mut v: ui.View<Msg>, which: Which) {
     let found = offers(s, which)
@@ -81,7 +80,7 @@ fn draw_offers(s: State, mut v: ui.View<Msg>, which: Which) {
     let t = s.theme
     let c = if which == Which.Comment { s.box } else { s.summary }
     let at = looked_up(c) ?? 0
-    let left = std.num.min(SPACE_10 + text_width(c.line.value[0..at]), c.room - OFFERS)
+    let left = std.num.min(SPACE_10 + sign_x(c, at), c.room - OFFERS)
     let tall = offers_tall(found.len())
     let top = offers_top(c)
     let look = v.style(ui.Style { overlay: true, ..arriving(floating(t), menu_motion()) })
