@@ -14,7 +14,7 @@ fn text_box(s: State, mut v: ui.View<Msg>, c: Composer, which: Which, hint: str,
             for k in first..end { draw_row(s, mut v, c, k, rows[k], if c.text.is_empty() { hint } else { "" }, on && row_of(rows, c.caret) == k, if can { t.text } else { t.muted }) }
         }
         if !can { return }
-        let full = rows.len() > box_most()
+        let full = rows.len() > box_most() && (which == Which.Summary || which == Which.Prompt || !covered(s))
         v.on_input_masked(ui.InputMask.all().without(.Leave).without(.KeyUp).without(.Mods)) { move e =>
             let mine = match e.kind {
                 .Down { button, .. } => button == ui.Button.Left,
