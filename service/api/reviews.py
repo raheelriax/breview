@@ -3,7 +3,9 @@ import asyncio, hashlib, json, subprocess, threading, time
 
 from agents import cli, review, sdk
 from config import commands, settings
-from github import client, diff
+import localgit
+from github import diff
+from hosts import get
 from notes import share
 
 
@@ -38,9 +40,9 @@ class Reviews:
 
     def review(self, args, emit):
         repo, number = self.repos[args["repo"]], int(args["number"])
-        name, clone = repo["name"], client.bare_clone(repo, self.cache)
-        head, tree = client.tree(clone, number)
-        files = [f for f in diff.parse_patch(*client.stored_patch(clone, number), limit=None) if f["rows"]]
+        name, clone = repo["name"], get(repo).bare_clone(repo, self.cache)
+        head, tree = localgit.tree(clone, number)
+        files = [f for f in diff.parse_patch(*localgit.stored_patch(clone, number), limit=None) if f["rows"]]
         prompt = repo["prompt"] if args.get("prompt") is None else args["prompt"].strip() or self.default_prompt()
         if args.get("prompt") is not None:
             self.store.set_pref(f"prompt {name}#{number}", prompt)
@@ -63,7 +65,7 @@ class Reviews:
         emit({"type": "step", "kind": "start", "text": commands.check(prompt, repo.get("path"))[0], "words": "", "seconds": 0})
         known = [a for a in self.notes(repo, number, tree, head, {f["path"] for f in todo}) if not (a["source"] and a["outdated"])]
         title = self.about(repo, number)
-        names, _ = client.changes(clone, number, [])
+        names, _ = localgit.changes(clone, number, [])
         shown, began = 0.0, time.time()
 
         def save(note):
@@ -96,5 +98,5 @@ class Reviews:
 
     def prepare(self, args, _emit):
         repo = self.repos[args["repo"]]
-        work = lambda: self.workspaces.prepare(client.bare_clone(repo, self.cache), repo["name"], int(args["number"]), index=cli.indexable(repo))
+        work = lambda: self.workspaces.prepare(get(repo).bare_clone(repo, self.cache), repo["name"], int(args["number"]), index=cli.indexable(repo))
         threading.Thread(target=work, daemon=True).start()

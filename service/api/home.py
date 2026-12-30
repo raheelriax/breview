@@ -4,7 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from functools import cache
 
-from github import client
+from github import diff
+from hosts import get
 
 DECIDED = {"APPROVED": ("approved", "you approved"), "CHANGES_REQUESTED": ("changes", "you requested changes"), "COMMENTED": ("commented", "you commented")}
 KEPT = 54
@@ -46,7 +47,7 @@ class Home:
                 unread = "none read" if len(fresh) == len(notes) else f"{len(fresh)} unread"
                 feedback.append(row(key, f"finished {when(max(n['created'] for n in notes))} · {plural(len(notes), 'note')}, {unread}",
                                     bugs=sum(n["kind"] == "bug" for n in notes), checks=sum(n["kind"] == "concern" for n in notes),
-                                    line=client.shown(first_line(worst["text"])), unread=len(fresh)))
+                                    line=diff.shown(first_line(worst["text"])), unread=len(fresh)))
         found = remote or {"waiting": [], "reviewed": []}
         waiting = [row(key_of(p), f"{who} asked {when(at)}" if who else f"asked {when(at)}", p) for p, who, at in found["waiting"]]
         fresh, recent, counts = [], [], {name: {"repo": name, "today": 0, "week": 0, "month": 0} for name in repos}
@@ -125,11 +126,13 @@ def from_github(repos: list[dict]):
     if not repos:
         yield {"waiting": [], "reviewed": [], "whole": True}
         return
-    by_name, me = {r["name"].lower(): r for r in repos}, client.viewer()
+    # All repos share one host for now; once a second host exists this needs to group repos by host and merge results.
+    host = get(repos[0])
+    by_name, me = {r["name"].lower(): r for r in repos}, host.viewer()
     since = min(starts(datetime.now().astimezone()).values())
     with ThreadPoolExecutor(3) as pool:
-        asking = pool.submit(client.waiting_for, repos)
-        live, closed = (pool.submit(client.reviewed_by, repos, me, since, on) for on in (True, False))
+        asking = pool.submit(host.waiting_for, repos)
+        live, closed = (pool.submit(host.reviewed_by, repos, me, since, on) for on in (True, False))
         waiting = sorted((asked(p, by_name, me) for p in asking.result()), key=lambda w: w[2])
         for whole in (False, True):
             found = live.result() + (closed.result() if whole else [])
@@ -138,7 +141,8 @@ def from_github(repos: list[dict]):
 
 
 def described(pr: dict, by_name: dict) -> dict:
-    return client.summary(by_name[pr["repository"]["nameWithOwner"].lower()], {**pr, "author": pr["author"] or {"login": "ghost"}})
+    repo = by_name[pr["repository"]["nameWithOwner"].lower()]
+    return get(repo).summary(repo, {**pr, "author": pr["author"] or {"login": "ghost"}})
 
 
 def asked(pr: dict, by_name: dict, me: str) -> tuple:

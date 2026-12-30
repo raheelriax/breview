@@ -1,6 +1,8 @@
 """The reviewer's draft, and posting it to GitHub."""
 
-from github import client, diff, posting
+import localgit
+from github import diff, posting
+from hosts import get
 
 
 DECISIONS = {"comment": "COMMENTED", "approve": "APPROVED", "request_changes": "CHANGES_REQUESTED"}
@@ -20,7 +22,7 @@ class Drafts:
             self.store.close_drafts(name, number, [int(args["id"][1:])], "removed")
         elif action == "summary":
             self.store.set_summary(name, number, body, args["verdict"] if args["verdict"] in posting.EVENTS else "comment")
-        self.emit_answers(client.bare_clone(repo, self.cache), name, number, emit)
+        self.emit_answers(get(repo).bare_clone(repo, self.cache), name, number, emit)
 
     def submit(self, args, emit):
         repo, number, name = self.repos[args["repo"]], int(args["number"]), args["repo"]
@@ -32,23 +34,24 @@ class Drafts:
             raise ValueError("Your draft changed. Check it, then submit again")
         text = self.post(repo, number, args["summary"], args["verdict"], drafts, args["head"])
         self.store.keep_review(name, number, DECISIONS[args["verdict"]], args["head"])
-        self.emit_answers(client.bare_clone(repo, self.cache), name, number, emit)
+        self.emit_answers(get(repo).bare_clone(repo, self.cache), name, number, emit)
         self.emit_prs(emit)
         emit({"type": "posted", "text": text})
 
     def post(self, repo, number, summary, verdict, drafts, head) -> str:
         with self.posting:
-            name, clone = repo["name"], client.bare_clone(repo, self.cache)
+            host = get(repo)
+            name, clone = repo["name"], host.bare_clone(repo, self.cache)
             waiting = {d["id"] for d in self.store.drafts(name, number)}
             if not all(d["id"] in waiting for d in drafts):
                 raise ValueError("These comments were already posted")
-            now = client.one_pr(repo, number)
-            if not head or {now["head"], client.tree(clone, number)[0]} != {head}:
+            now = host.one_pr(repo, number)
+            if not head or {now["head"], localgit.tree(clone, number)[0]} != {head}:
                 raise ValueError("New commits were pushed. Open the pull request again, check your draft, then submit")
-            if verdict != "comment" and now["author"] == client.viewer():
+            if verdict != "comment" and now["author"] == host.viewer():
                 raise ValueError("GitHub only allows comments on your own pull request")
-            files = diff.parse_patch(*client.stored_patch(clone, number), limit=None)
-            client.submit(repo, number, posting.build(files, drafts, summary, verdict, head))
+            files = diff.parse_patch(*localgit.stored_patch(clone, number), limit=None)
+            host.submit(repo, number, posting.build(files, drafts, summary, verdict, head))
             self.store.close_drafts(name, number, [d["id"] for d in drafts], "posted")
             self.store.set_summary(name, number, "", "comment")
         count = len(drafts)

@@ -3,15 +3,15 @@ import os, tempfile
 from pathlib import Path
 
 from agents import workspace
-from github import client
+import localgit
 from tests.helpers import git, work
 
 
-client.run("git", "clone", "-q", "--bare", work, work / "bare")
+localgit.run("git", "clone", "-q", "--bare", work, work / "bare")
 bare, spaces = work / "bare", workspace.Workspaces(Path(tempfile.mkdtemp()))
 spaces.index = lambda *_: None
 for commit in ("base", "HEAD"):
-    client.run("git", "-C", bare, "update-ref", "refs/review/1/head", git("rev-parse", commit).strip())
+    localgit.run("git", "-C", bare, "update-ref", "refs/review/1/head", git("rev-parse", commit).strip())
     tree, indexed = spaces.prepare(bare, "o/r", 1)
     assert indexed and not (tree / "link").is_symlink()
 assert (tree / "link").read_text() == "/etc/passwd"
@@ -25,16 +25,16 @@ def broken(*_):
 
 
 spaces.index = broken
-client.run("git", "-C", bare, "update-ref", "refs/review/1/head", git("rev-parse", "base").strip())
+localgit.run("git", "-C", bare, "update-ref", "refs/review/1/head", git("rev-parse", "base").strip())
 assert not spaces.prepare(bare, "o/r", 1)[1] and not marker.exists()
-client.run("git", "-C", bare, "update-ref", "refs/review/1/head", git("rev-parse", "HEAD").strip())
+localgit.run("git", "-C", bare, "update-ref", "refs/review/1/head", git("rev-parse", "HEAD").strip())
 assert not spaces.prepare(bare, "o/r", 1)[1]
 spaces.remove(bare, "o/r", 1)
 assert not tree.exists()
 
 (work / ".gitattributes").write_text("*.bin filter=lfs\n"); (work / "big.bin").write_text("pointer")
 git("-c", "filter.lfs.process=", "-c", "filter.lfs.required=false", "add", "."); git("commit", "-qm", "large file")
-client.run("git", "-C", bare, "fetch", "-q", "origin", "+HEAD:refs/review/2/head")
+localgit.run("git", "-C", bare, "fetch", "-q", "origin", "+HEAD:refs/review/2/head")
 called = work.parent / f"{work.name}-called"
 settings = {"filter.lfs.process": f"touch '{called}'; false", "filter.lfs.smudge": f"touch '{called}'; cat", "filter.lfs.required": "true"}
 os.environ["GIT_CONFIG_COUNT"] = str(len(settings))

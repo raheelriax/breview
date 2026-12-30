@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from api import home
-from github import client
+from hosts import github
 from notes.store import Store
 from api.service import Service
 
@@ -32,18 +32,18 @@ config = folder / "config.json"
 config.write_text('{"repos": [{"name": "acme/orders"}]}')
 store = Store(folder / "s.sqlite")
 service = Service(store, folder, config)
-pr = client.summary(service.repos["acme/orders"], {**node, "author": {"login": "mira"}, "title": "Known"})
+pr = github.summary(service.repos["acme/orders"], {**node, "author": {"login": "mira"}, "title": "Known"})
 store.save(pr)
 draft = {"path": "a", "side": "new", "first": 1, "last": 1, "code": "x", "body": "one", "origin": ""}
 store.add_draft("acme/orders", 7, draft)
 store.add_note("acme/orders", 7, {**draft, "kind": "bug", "text": "Wrong total", "oid": "o"})
 store.add_note("acme/orders", 7, {**draft, "kind": "concern", "text": "Check this", "oid": "o"})
-real_viewer, real_waiting, real_reviewed = client.viewer, client.waiting_for, client.reviewed_by
+real_viewer, real_waiting, real_reviewed = github.viewer, github.waiting_for, github.reviewed_by
 try:
-    client.viewer = lambda: "me"
-    client.waiting_for = lambda repos: [{**node, "number": 9, "timelineItems": {"nodes": [{"createdAt": "2026-12-28T10:00:00Z", "actor": {"login": "sam"}, "requestedReviewer": {"login": "me"}}]}}]
+    github.viewer = lambda: "me"
+    github.waiting_for = lambda repos: [{**node, "number": 9, "timelineItems": {"nodes": [{"createdAt": "2026-12-28T10:00:00Z", "actor": {"login": "sam"}, "requestedReviewer": {"login": "me"}}]}}]
     today = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    client.reviewed_by = lambda repos, me, since, live: [] if live else [{**node, "number": 8, "state": "MERGED", "commits": commits, "reviews": {"nodes": [{"state": "APPROVED", "submittedAt": today, "commit": {"oid": "c3"}}]}}]
+    github.reviewed_by = lambda repos, me, since, live: [] if live else [{**node, "number": 8, "state": "MERGED", "commits": commits, "reviews": {"nodes": [{"state": "APPROVED", "submittedAt": today, "commit": {"oid": "c3"}}]}}]
     events = []
     service.home({}, events.append)
     assert [e["reach"] for e in events] == ["loading", "loading", "ok"] and not events[0]["waiting"]
@@ -55,12 +55,12 @@ try:
 
     def broken(repos):
         raise RuntimeError("no network")
-    client.waiting_for = broken
+    github.waiting_for = broken
     events.clear()
     service.home({}, events.append)
     assert [e["reach"] for e in events] == ["ok", "offline"] and not events[1]["feedback"] and events[1]["recent"]
 finally:
-    client.viewer, client.waiting_for, client.reviewed_by = real_viewer, real_waiting, real_reviewed
+    github.viewer, github.waiting_for, github.reviewed_by = real_viewer, real_waiting, real_reviewed
 print("ok: home")
 
 from api import pulls
@@ -72,7 +72,7 @@ told = pulls.about(known, facts, now)
 assert (told["mine"], told["moved"], told["pending"], told["days"]) == ("approved", True, True, 0), told
 assert pulls.about({**known, "head": "c2", "updated": "2026-12-20T10:00:00Z"}, facts, now) | {"agent": ""} == {"mine": "approved", "moved": False, "pending": True, "agent": "", "days": 9, "size": 0}
 assert pulls.about({**known, "number": 99}, facts, now)["mine"] == "" and facts["agent"][key] == "seen"
-assert client.summary(service.repos["acme/orders"], {**node, "author": {"login": "a"}, "additions": 3, "deletions": 4})["size"] == 7
+assert github.summary(service.repos["acme/orders"], {**node, "author": {"login": "a"}, "additions": 3, "deletions": 4})["size"] == 7
 
 store.set_pref("hidden", '["acme/other"]')
 assert service.filters() == ["repo:acme/orders"], "hidden repositories become a filter"

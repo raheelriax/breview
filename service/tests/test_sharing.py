@@ -3,7 +3,8 @@ import json, subprocess, tempfile, time
 from pathlib import Path
 
 from config import init
-from github import client, diff
+from github import diff
+from hosts import github
 from notes import share
 from notes.store import Store
 from tests.helpers import note, refused
@@ -24,7 +25,7 @@ for who in ("ana", "bo"):
 
 
 def sync(who, number=1):
-    client.viewer = lambda: who
+    github.viewer = lambda: who
     repo, clone, store = people[who]
     return share.sync(store, repo, clone, number)
 
@@ -66,10 +67,10 @@ assert not share.NAME.fullmatch("notes/1/../x.json") and not share.NAME.fullmatc
 assert not any(share.valid({**note, "created": when}) for when in (float("nan"), float("inf"), -1, 1e300)) and diff.ago(float("nan")) == ""
 
 target = base / "config" / "config.json"
-client.identify, client.bare_clone = lambda _folder: ("o/r", "PRIVATE"), lambda *_: people["ana"][1]
+github.identify, github.bare_clone = lambda _folder: ("o/r", "PRIVATE"), lambda *_: people["ana"][1]
 assert "Joined" in init.init(base / "ana", False, target, base)
 made = json.loads(target.read_text())["repos"]; assert len(made) == 1 and made[0]["share"] and made[0]["name"] == "o/r"
 target.write_text(json.dumps({"repos": [{"name": "O/r", "ticket": "Z", "skills": ["k"]}]})); init.init(base / "ana", False, target, base)
 assert json.loads(target.read_text())["repos"] == [{"name": "O/r", "ticket": "Z", "skills": ["k"], "share": True}]
-client.identify = lambda _folder: ("o/p", "PUBLIC"); refused(lambda: init.init(base / "ana", False, target, base), "is public")
+github.identify = lambda _folder: ("o/p", "PUBLIC"); refused(lambda: init.init(base / "ana", False, target, base), "is public")
 refused(lambda: init.init(base, False, target, base), "inside a git repository")

@@ -3,7 +3,9 @@ Each person writes only notes/PR/LOGIN.json, so two people sharing at once never
 import hashlib, json, os, re, subprocess, tempfile, threading, time
 from pathlib import Path
 
-from github import client
+from github import diff
+from hosts import get
+from localgit import run as _run
 from notes.store import Store
 
 
@@ -17,7 +19,7 @@ LOCK = threading.Lock()
 
 
 def git(clone: Path, *args, send: bytes | None = None, env: dict | None = None) -> str:
-    return client.run("git", "-C", clone, *args, send=send, env=env)
+    return _run("git", "-C", clone, *args, send=send, env=env)
 
 
 def fetch(clone: Path) -> str:
@@ -70,7 +72,7 @@ def unpack(number: int, author: str, raw: bytes) -> list[dict]:
     out = []
     for n in notes:
         key = json.dumps([number, author, *(n[k] for k in ("path", "side", "first", "last", "kind", "text"))])
-        out.append({**{k: n[k] for k in ("path", "side", "first", "last", "code", "kind", "oid")}, "text": client.shown(n["text"][:4000]),
+        out.append({**{k: n[k] for k in ("path", "side", "first", "last", "code", "kind", "oid")}, "text": diff.shown(n["text"][:4000]),
                     "id": "s" + hashlib.sha256(key.encode()).hexdigest()[:16], "number": number, "author": author, "created": min(n["created"], time.time())})
     return out
 
@@ -128,7 +130,7 @@ def start(repo: dict, clone: Path) -> bool:
 def sync(store: Store, repo: dict, clone: Path, number: int) -> bool:
     """Brings in other people's notes and shares this person's for one pull request. True when new notes arrived."""
     with LOCK:
-        name, me = repo["name"], client.viewer()
+        name, me = repo["name"], get(repo).viewer()
         seen, latest = store.pref(f"shared:{name}", ""), fetch(clone)
         there, arrived = files(clone, latest), latest != seen
         if arrived:

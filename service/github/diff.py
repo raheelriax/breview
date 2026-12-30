@@ -15,6 +15,11 @@ def row(kind, text, old=0, new=0):
     return {"k": kind, "o": old, "n": new, "t": text.translate(HIDDEN)}
 
 
+def shown(text: str) -> str:
+    """Makes hidden and direction-changing characters visible."""
+    return text.translate(HIDDEN)
+
+
 def parse_raw(raw: str) -> list[dict]:
     parts, out = iter(raw.split("\0")), []
     for meta in parts:

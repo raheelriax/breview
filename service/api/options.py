@@ -2,8 +2,9 @@
 import json, subprocess
 from pathlib import Path
 
+import localgit
 from config import guide, settings
-from github import client
+from hosts import get, github
 from notes import share
 
 
@@ -19,8 +20,8 @@ class Options:
         """The repository the app was started in is shown without any setup."""
         folder, self.folder = self.folder, ""
         try:
-            root = folder and client.run("git", "-C", folder, "rev-parse", "--show-toplevel").strip()
-            name = root and client.identify(Path(root))[0]
+            root = folder and localgit.run("git", "-C", folder, "rev-parse", "--show-toplevel").strip()
+            name = root and github.identify(Path(root))[0]
         except (RuntimeError, OSError, subprocess.SubprocessError):
             return
         if name and name.lower() not in (r.lower() for r in self.repos):
@@ -99,7 +100,7 @@ class Options:
             self.emit_prs(emit)
         if args["open_repo"] in self.repos and args["open_number"]:
             repo = self.repos[args["open_repo"]]
-            self.emit_answers(client.bare_clone(repo, self.cache), repo["name"], int(args["open_number"]), emit)
+            self.emit_answers(get(repo).bare_clone(repo, self.cache), repo["name"], int(args["open_number"]), emit)
 
     def save_prompt(self, name, text):
         with self.changing:
@@ -117,16 +118,16 @@ class Options:
     def add_repo(self, config, name) -> str:
         if not settings.REPO.fullmatch(name):
             raise ValueError("Type it as OWNER/NAME")
-        found, _ = client.lookup(name)
+        found, _ = github.lookup(name)
         if not settings.entry(config, found):
             config.setdefault("repos", []).append({"name": found})
             self.keep_path(config, found)
         return found
 
     def start_sharing(self, config, name):
-        if client.lookup(name)[1] == "PUBLIC":
+        if github.lookup(name)[1] == "PUBLIC":
             raise ValueError(f"{name} is public, so anyone could read the notes. To share them anyway, run: breview init --public")
         repo = settings.resolve(config, settings.entry(config, name))
         if not repo["save_notes"]:
             raise ValueError("Turn on Save notes and answers first")
-        share.start(repo, client.bare_clone(repo, self.cache))
+        share.start(repo, get(repo).bare_clone(repo, self.cache))

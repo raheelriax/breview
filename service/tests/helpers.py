@@ -2,11 +2,12 @@
 import tempfile
 from pathlib import Path
 
-from github import client, diff
+import localgit
+from github import diff
 
 
 def git(*args):
-    return client.run("git", "-C", work, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args)
+    return localgit.run("git", "-C", work, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args)
 
 
 work = Path(tempfile.mkdtemp())

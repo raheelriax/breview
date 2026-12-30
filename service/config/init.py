@@ -2,8 +2,9 @@
 import sys
 from pathlib import Path
 
+import localgit
 from config import settings
-from github import client
+from hosts import get, github
 from notes import share
 
 
@@ -19,16 +20,16 @@ def add(config: dict, name: str, path: str) -> dict:
 
 def init(here: Path, public: bool, config_path: Path = settings.CONFIG, cache: Path = settings.CACHE) -> str:
     try:
-        root = client.run("git", "-C", here, "rev-parse", "--show-toplevel").strip()
+        root = localgit.run("git", "-C", here, "rev-parse", "--show-toplevel").strip()
     except RuntimeError:
         raise ValueError("Run this inside a git repository") from None
-    name, visibility = client.identify(Path(root))
+    name, visibility = github.identify(Path(root))
     if visibility == "PUBLIC" and not public:
         raise ValueError(f"{name} is public, so anyone could read the shared notes. To share them anyway: breview init --public")
     config = settings.read(config_path)
     entry = add(config, name, root)
     print(f"Setting up {name}. The first time can take a few minutes", flush=True)
-    created = share.start(entry, client.bare_clone(entry, cache))
+    created = share.start(entry, get(entry).bare_clone(entry, cache))
     settings.save(config, config_path)
     return (f"{'Started' if created else 'Joined'} shared notes for {name}. From now on they are fetched when you open a pull request "
             "and shared after each review.\nIf the app is open, restart it.")

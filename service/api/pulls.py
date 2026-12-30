@@ -5,7 +5,8 @@ from datetime import datetime
 
 from api import home
 from config import settings
-from github import client, diff
+from github import diff
+from hosts import get
 from notes import share
 
 BATCH = 400
@@ -41,15 +42,16 @@ class Pulls:
                 emit({"type": "error", "text": f"{name}: {job.exception()}"})
 
     def refresh(self, repo: dict):
-        current = client.open_prs(repo)
+        host = get(repo)
+        current = host.open_prs(repo)
         self.store.replace_open(repo["name"], current)
         live = {p["number"] for p in current}
         for pr in self.store.prs():
             if pr["repo"] == repo["name"] and pr["state"] == "open" and pr["number"] not in live:
-                now = client.one_pr(repo, pr["number"])
+                now = host.one_pr(repo, pr["number"])
                 self.store.save(now)
                 if now["state"] != "open":
-                    self.workspaces.remove(client.bare_clone(repo, self.cache), repo["name"], pr["number"])
+                    self.workspaces.remove(host.bare_clone(repo, self.cache), repo["name"], pr["number"])
 
     def filters(self) -> list[str]:
         """The chosen filters. Repositories hidden before there were filters become a filter on the others."""
@@ -57,8 +59,11 @@ class Pulls:
         return json.loads(self.store.pref("filters", json.dumps([f"repo:{name}" for name in self.repos if name not in hidden] if hidden else [])))
 
     def refresh_mine(self):
+        if not self.repos:
+            return
         names = {name.lower(): repo for name, repo in self.repos.items()}
-        for found in client.my_reviews(list(self.repos.values())):
+        # All repos share one host for now; once a second host exists this needs to group repos by host.
+        for found in get(next(iter(self.repos.values()))).my_reviews(list(self.repos.values())):
             if review := home.my_review(found, names):
                 self.store.keep_review(review["pr"]["repo"], review["pr"]["number"], review["decision"], review["head"])
 
@@ -68,13 +73,13 @@ class Pulls:
                                      for p in self.store.prs() if (r := repos.get(p["repo"]))]})
 
     def open_pr(self, args, emit):
-        repo, number = self.repos[args["repo"]], int(args["number"])
+        repo, number, host = self.repos[args["repo"]], int(args["number"]), get(self.repos[args["repo"]])
         emit({"type": "status", "text": "Fetching changes"})
         with ThreadPoolExecutor(3) as pool:
-            fresh, talk = pool.submit(client.one_pr, repo, number), pool.submit(client.threads, repo, number)
-            clone = pool.submit(client.bare_clone, repo, self.cache)
+            fresh, talk = pool.submit(host.one_pr, repo, number), pool.submit(host.threads, repo, number)
+            clone = pool.submit(host.bare_clone, repo, self.cache)
             pr, (threads, total), clone = fresh.result(), talk.result(), clone.result()
-        files, viewed = diff.parse_patch(*client.patch(clone, pr)), self.store.viewed(repo["name"], number)
+        files, viewed = diff.parse_patch(*host.patch(clone, pr)), self.store.viewed(repo["name"], number)
         files += diff.outside(files, threads)
         self.store.save(pr)
         self.store.open_session(pr)

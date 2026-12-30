@@ -1,9 +1,10 @@
 """Questions about a line, a range or a file."""
 import asyncio
 
+import localgit
 from agents import cli, prompts, sdk
 from config import settings
-from github import client
+from hosts import get
 from notes.store import same_place, same_question
 
 
@@ -13,8 +14,8 @@ class Questions:
         question = same_question(args["question"])
         if not question:
             raise ValueError("Type a question first")
-        clone = client.bare_clone(repo, self.cache)
-        head, tree = client.tree(clone, number)
+        clone = get(repo).bare_clone(repo, self.cache)
+        head, tree = localgit.tree(clone, number)
         here = [a for a in self.store.answers(repo["name"], number, tree, head) if same_place(a, args)]
         thread = [a for a in self.notes(repo, number, tree, head, {args["path"]}) if a["id"] in args["thread"]]
         label = ":".join(settings.brain(repo)).removeprefix("claude:")
@@ -26,7 +27,7 @@ class Questions:
             root, indexed = self.workspaces.prepare(clone, repo["name"], number, emit, cli.indexable(repo))
             emit({"type": "status", "text": "Thinking" if indexed else "Thinking, without the code index"})
             earlier = [a for a in thread if same_question(a["question"]) != question]
-            names, patch = client.changes(clone, number, [args["path"]])
+            names, patch = localgit.changes(clone, number, [args["path"]])
             prompt = prompts.prompt_for(args, earlier, saved["answer"] if saved and saved["outdated"] else None, names, patch)
             answer, files, searched = asyncio.run(sdk.until_stopped(sdk.ask(root, indexed, prompt, emit, settings.brain(repo)), emit.closed))
             basis = {name: tree.get(name, "missing") for name in {args["path"], *files}}

@@ -3,7 +3,7 @@ import os, shutil, subprocess, threading
 from collections import defaultdict
 from pathlib import Path
 
-from github.client import run
+from localgit import run
 
 LAYOUT = "2"
 SAFE = ("-c", "core.hooksPath=/dev/null", "-c", "core.symlinks=false",
