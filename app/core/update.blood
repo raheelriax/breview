@@ -259,6 +259,8 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             let text = value_of(s.prompt_box)
             let save = s.start_save
             start_review(mut s, .Some(text), save)
+            if s.agent_view != AgentView.Activity { s.agent_view = .Activity; s.agent_chosen = true; s.agent_list = empty_list(FILE_ROW) }
+            lay_agent(mut s)
         },
         Msg.CloseStart => s.start_open = false,
         Msg.Insert { what } => { insert_text(mut s.prompt_box, what); s.prompt_dirty = true; cmds.focus(prompt_id(s)) },

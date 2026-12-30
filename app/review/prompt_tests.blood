@@ -83,3 +83,17 @@ test "deleting a repository's prompt waits for the answer" {
     press(mut s, Msg.Sure)
     assert s.changes.len() == 1
 }
+
+test "a started review lists its setup at once, and then the agent" {
+    let s = reviewed()
+    press(mut s, Msg.Review)
+    press(mut s, Msg.StartReview)
+    assert s.agent_view == AgentView.Activity && s.jobs[0].deeds.len() == 1
+    let (_, first, _) = job_state(s, 0)
+    assert first == "Setting up the review"
+    for kind in ["setup", "checkout", "index"] { review_event(mut s, 0, "{\"type\": \"step\", \"kind\": \"$kind\", \"text\": \"\", \"words\": \"\", \"seconds\": 1}")? }
+    let (_, told, _) = job_state(s, 0)
+    assert told == "Indexing the code with codegraph" && s.jobs[0].deeds.len() == 3
+    review_event(mut s, 0, "{\"type\": \"step\", \"kind\": \"start\", \"text\": \"review-pr\", \"words\": \"\", \"seconds\": 20}")?
+    assert done_text(s, s.jobs[0].deeds[2]) == "Indexed the code with codegraph" && done_text(s, s.jobs[0].deeds[3]) == "Started with /review-pr"
+}
