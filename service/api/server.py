@@ -49,6 +49,7 @@ def motion():
 
 def main():
     settings.CACHE.mkdir(parents=True, exist_ok=True)
+    settings.CACHE.chmod(0o700)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.token = secrets.token_hex(32)
     store = Store(settings.CACHE / "sessions.sqlite")

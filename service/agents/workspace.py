@@ -6,6 +6,8 @@ from pathlib import Path
 from github.client import run
 
 LAYOUT = "2"
+SAFE = ("-c", "core.hooksPath=/dev/null", "-c", "core.symlinks=false",
+        "-c", "filter.lfs.process=", "-c", "filter.lfs.smudge=", "-c", "filter.lfs.required=false")
 INDEX_ENV = {"CODEGRAPH_TELEMETRY": "0", "CODEGRAPH_NO_DAEMON": "1"}
 
 
@@ -35,12 +37,11 @@ class Workspaces:
             if root.exists() and layout != LAYOUT:
                 run("git", "-C", clone, "worktree", "remove", "--force", root)
             emit({"type": "status", "text": "Checking out the pull request"})
-            safe = ("-c", "core.hooksPath=/dev/null", "-c", "core.symlinks=false")
             if root.exists():
-                run("git", "-C", root, *safe, "checkout", "-q", "--force", "--detach", head)
+                run("git", "-C", root, *SAFE, "checkout", "-q", "--force", "--detach", head)
             else:
                 run("git", "-C", clone, "worktree", "prune")
-                run("git", "-C", clone, *safe, "worktree", "add", "-q", "--detach", root, head, timeout=300)
+                run("git", "-C", clone, *SAFE, "worktree", "add", "-q", "--detach", root, head, timeout=300)
             if not index:
                 ready.write_text(f"{LAYOUT} {head} plain")
                 return root, False

@@ -6,7 +6,8 @@ HUNK = re.compile(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)")
 KINDS = {"+": "add", "-": "del", " ": "ctx"}
 
 
-HIDDEN = {c: f"⟨U+{c:04X}⟩" for c in (0x0D, 0x200B, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2060, 0x206A), 0xFEFF)}
+HIDDEN = {c: f"⟨U+{c:04X}⟩" for c in (*range(0x09), *range(0x0B, 0x20), *range(0x7F, 0xA0), 0xAD, 0x061C, 0x180E, 0x200B, 0x200C, 0x200E, 0x200F, *range(0x2028, 0x202F),
+                                      *range(0x2060, 0x2070), 0xFEFF, *range(0xE0000, 0xE0080))}
 SPECIAL = {"120000": "symlink", "160000": "submodule"}
 
 
