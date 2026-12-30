@@ -52,7 +52,7 @@ The button at the right end of the header, or the review status beside the file 
 - **Pull requests in your other repositories** can be part of a question: write `owner/name#45`, `name#45` or paste the link. Claude and
   Ollama can also open one themselves when the question needs it. The repository must be in BReview. Agent reviews never read them.
 - **Notes** lists every note of the review as it arrives. Click one to go to its line, add it to your review, or ask about it.
-- **Activity** shows what the agent read and searched, and when.
+- **Activity** shows each step, and when: first the setup (checking out the pull request, indexing the code), then what the agent read and searched.
 
 Notes also appear in the diff while the review runs. They never move the line you are reading; a button names the ones that
 arrived out of sight. Stopping a review keeps its notes. Codex and OpenCode deliver their notes in batches.

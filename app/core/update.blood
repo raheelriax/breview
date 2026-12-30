@@ -53,7 +53,6 @@ fn select(mut s: State, i: u64) {
     s.filter_due = false
     s.only = []
     s.start_open = false
-    s.starting = false
     s.auto = "off"
     s.mode = s.prs[i].mode.clone()
     s.asks = s.prs[i].confirm
@@ -256,12 +255,14 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             open_start(mut s)
         },
         Msg.StartReview => {
-            s.starting = true
+            s.start_open = false
             let text = value_of(s.prompt_box)
             let save = s.start_save
             start_review(mut s, .Some(text), save)
+            if s.agent_view != AgentView.Activity { s.agent_view = .Activity; s.agent_chosen = true; s.agent_list = empty_list(FILE_ROW) }
+            lay_agent(mut s)
         },
-        Msg.CloseStart => { if s.starting { stop_review(mut s) }; s.starting = false; s.start_open = false },
+        Msg.CloseStart => s.start_open = false,
         Msg.Insert { what } => { insert_text(mut s.prompt_box, what); s.prompt_dirty = true; cmds.focus(prompt_id(s)) },
         Msg.UndoPrompt => { let text = s.prompt.saved.clone(); fill_prompt(mut s, text); s.prompt_dirty = true; s.start_save = false },
         Msg.SavePrompt => { let at = s.scope.clone(); let text = value_of(s.prompt_box); setting(mut s, "set", at, "prompt", text) },

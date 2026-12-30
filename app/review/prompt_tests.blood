@@ -13,22 +13,31 @@ test "the popup shows the prompt before a review starts" {
     press(mut s, Msg.Insert { what: "{link}" })
     assert prompt_edited(s) && s.prompt_dirty && prompt_note(s) == "Your changes are for this review only."
     press(mut s, Msg.StartReview)
-    assert s.starting && s.jobs[0].start && !s.jobs[0].save
+    assert !s.start_open && s.jobs[0].start && !s.jobs[0].save && reviewing(s)
     assert s.jobs[0].prompt is .Some(_)
-    review_event(mut s, 0, "{\"type\": \"started\", \"text\": \"Reviewing 2 files\"}")?
-    assert !s.starting && !s.start_open
 }
 
-test "a review that did not start keeps the popup and its prompt" {
+test "only Stop review stops a review that is still starting" {
+    let s = reviewed()
+    press(mut s, Msg.Review)
+    press(mut s, Msg.StartReview)
+    press(mut s, Msg.CloseStart)
+    assert reviewing(s) && !s.jobs[0].stop
+    press(mut s, Msg.StopReview)
+    assert !reviewing(s) && s.jobs[0].stopped
+}
+
+test "a review that did not start can be tried again with its prompt" {
     let s = reviewed()
     press(mut s, Msg.Review)
     prompt_event(mut s, answer("Only tests", "Be brief", true))?
     press(mut s, Msg.StartReview)
     review_event(mut s, 0, "{\"type\": \"error\", \"text\": \"No agent\"}")?
     end_review(mut s, 0)
-    assert s.start_open && !s.starting && value_of(s.prompt_box) == "Only tests"
-    press(mut s, Msg.UndoPrompt)
-    assert value_of(s.prompt_box) == "Be brief" && !prompt_edited(s)
+    assert !s.start_open && !reviewing(s) && s.jobs[0].status == "No agent"
+    press(mut s, Msg.Review)
+    assert reviewing(s) && !s.start_open
+    assert s.jobs[0].prompt is .Some(text) && text == "Only tests"
 }
 
 test "an answer for another pull request is ignored" {
@@ -73,4 +82,18 @@ test "deleting a repository's prompt waits for the answer" {
     assert s.changes.is_empty() && s.question != Question.None
     press(mut s, Msg.Sure)
     assert s.changes.len() == 1
+}
+
+test "a started review lists its setup at once, and then the agent" {
+    let s = reviewed()
+    press(mut s, Msg.Review)
+    press(mut s, Msg.StartReview)
+    assert s.agent_view == AgentView.Activity && s.jobs[0].deeds.len() == 1
+    let (_, first, _) = job_state(s, 0)
+    assert first == "Setting up the review"
+    for kind in ["setup", "checkout", "index"] { review_event(mut s, 0, "{\"type\": \"step\", \"kind\": \"$kind\", \"text\": \"\", \"words\": \"\", \"seconds\": 1}")? }
+    let (_, told, _) = job_state(s, 0)
+    assert told == "Indexing the code with codegraph" && s.jobs[0].deeds.len() == 3
+    review_event(mut s, 0, "{\"type\": \"step\", \"kind\": \"start\", \"text\": \"review-pr\", \"words\": \"\", \"seconds\": 20}")?
+    assert done_text(s, s.jobs[0].deeds[2]) == "Indexed the code with codegraph" && done_text(s, s.jobs[0].deeds[3]) == "Started with /review-pr"
 }

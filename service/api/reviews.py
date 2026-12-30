@@ -1,9 +1,8 @@
 """Reviews by the agent."""
 import asyncio, hashlib, json, subprocess, threading, time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from agents import cli, review, sdk, whole
+from agents import cli, review, sdk, setup, whole
 from config import commands, settings
 from github import client, diff, lookups, material, others
 from notes import share
@@ -60,10 +59,9 @@ class Reviews:
             self.emit_answers(clone, name, number, emit)
             emit({"type": "status", "text": review.outcome(0, 0, len(skipped)) + drafted})
             return
-        with ThreadPoolExecutor(1) as pool:
-            rest = pool.submit(others.gather, repo, clone, number, self.cache)
-            root, indexed = self.workspaces.prepare(clone, name, number, emit, cli.indexable(repo))
-            rest = rest.result()
+        (root, indexed), rest, waited = setup.ready(lambda tell: self.workspaces.prepare(clone, name, number, tell, cli.indexable(repo)),
+                                                    lambda: others.gather(repo, clone, number, self.cache), emit, len(todo))
+        emit = setup.later(emit, waited)
         emit({"type": "started", "text": f"Reviewing {len(todo)} files"})
         emit({"type": "step", "kind": "start", "text": commands.check(prompt, repo.get("path"))[0], "words": "", "seconds": 0})
         browse = not settings.unattended(repo)

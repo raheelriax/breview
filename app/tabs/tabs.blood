@@ -145,7 +145,6 @@ fn show_home(mut s: State) {
     s.head = ""
     s.panel = false
     s.start_open = false
-    s.starting = false
     s.picked = .None
     s.loading = false
     s.pr_status = "Choose a pull request"
