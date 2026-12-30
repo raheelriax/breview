@@ -1,5 +1,5 @@
 """Checkouts of a pull request."""
-import tempfile
+import os, tempfile
 from pathlib import Path
 
 from agents import workspace
@@ -31,3 +31,14 @@ client.run("git", "-C", bare, "update-ref", "refs/review/1/head", git("rev-parse
 assert not spaces.prepare(bare, "o/r", 1)[1]
 spaces.remove(bare, "o/r", 1)
 assert not tree.exists()
+
+(work / ".gitattributes").write_text("*.bin filter=lfs\n"); (work / "big.bin").write_text("pointer")
+git("-c", "filter.lfs.process=", "-c", "filter.lfs.required=false", "add", "."); git("commit", "-qm", "large file")
+client.run("git", "-C", bare, "fetch", "-q", "origin", "+HEAD:refs/review/2/head")
+called = work.parent / f"{work.name}-called"
+settings = {"filter.lfs.process": f"touch '{called}'; false", "filter.lfs.smudge": f"touch '{called}'; cat", "filter.lfs.required": "true"}
+os.environ["GIT_CONFIG_COUNT"] = str(len(settings))
+for i, (key, value) in enumerate(settings.items()):
+    os.environ |= {f"GIT_CONFIG_KEY_{i}": key, f"GIT_CONFIG_VALUE_{i}": value}
+large, _ = spaces.prepare(bare, "o/r", 2)
+assert (large / "big.bin").read_text() == "pointer" and not called.exists(), "a pull request picks the server Git LFS talks to"

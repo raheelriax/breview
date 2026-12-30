@@ -85,7 +85,11 @@ when there is one. Diffs come from it. When the agent is first asked about a PR,
 worktree at its head commit. The user's checkout is never touched.
 
 PR code is untrusted. Agents get read and search tools only, and project settings and hooks from the
-PR are not loaded.
+PR are not loaded. Git LFS is off in worktrees, because a PR can name the server it downloads from.
+Hidden and direction-changing characters are shown as their code.
+
+Saved data is readable only by the user. Python packages are pinned with hashes: to update them, change
+`service/requirements.in` and run the command at the top of `service/requirements.txt`.
 
 ## Sessions
 

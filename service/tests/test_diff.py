@@ -28,3 +28,6 @@ assert diff.plain("<b>hi</b><!-- no -->") == "hi" and diff.plain("a < b") == "a 
 find = lambda **k: client.tickets({"title": "", "headRefName": "", "body": "", **k}, r"AB-\d+")
 assert find(title="[AB-1] [ab-2] [AB-1]", body="AB-9") == ["AB-1", "AB-2"]
 assert find(title="[AB-0000] x", headRefName="fix/AB-7") == ["AB-7"] and find(title="AB-0000") == []
+
+hidden = "\x00\x08\x1b\r\x7f\x9b\xad\u061c\u200b\u200c\u2028\u202e\u2066\ufeff\U000e0041"
+assert client.shown(hidden) == "".join(f"⟨U+{ord(c):04X}⟩" for c in hidden) and client.shown("a\tb\né 👩\u200d💻") == "a\tb\né 👩\u200d💻"

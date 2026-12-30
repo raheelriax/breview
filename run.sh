@@ -25,7 +25,7 @@ if [ ! -x "$python" ] || ! cmp -s "$here/service/requirements.txt" "$venv/instal
   [ -n "$found" ] || { echo "BReview needs Python 3.11 or newer: brew install python" >&2; exit 1; }
   cd "$here/service"
   "$found" -I -m venv --clear "$venv"
-  "$python" -I -m pip install -q --disable-pip-version-check -r "$here/service/requirements.txt"
+  "$python" -I -m pip install -q --disable-pip-version-check --require-hashes --only-binary :all: -r "$here/service/requirements.txt"
   cp "$here/service/requirements.txt" "$venv/installed"
   cd "$OLDPWD"
 fi

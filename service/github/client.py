@@ -30,7 +30,7 @@ def tickets(pr: dict, pattern: str) -> list[str]:
 
 
 def summary(repo: dict, pr: dict) -> dict:
-    return {"repo": repo["name"], "number": pr["number"], "title": pr["title"], "author": pr["author"]["login"],
+    return {"repo": repo["name"], "number": pr["number"], "title": shown(pr["title"]), "author": pr["author"]["login"],
             "tickets": tickets(pr, repo["ticket"]), "head": pr["headRefOid"], "base": pr["baseRefName"], "branch": pr["headRefName"],
             "state": pr["state"].lower(), "draft": pr["isDraft"], "review": (pr["reviewDecision"] or "").lower(),
             "updated": pr["updatedAt"], "created": pr["createdAt"], "url": pr["url"], "size": pr.get("additions", 0) + pr.get("deletions", 0)}
