@@ -186,7 +186,7 @@ neutral(origin, {"name": "acme/orders", "ticket": r"AB-\d+"})
 assert origin.recent_prs({"name": "acme/orders"}, 1, 1)[0].state == "draft" and origin.threads({"name": "acme/orders"}, 7)[0][0].side == "old"
 assert origin.viewed({"name": "acme/orders"}, 7) == ("h1", {"a.ts", "né b/x\u2028.ts"})
 sent = []
-localgit.run = lambda *command, **_: sent.append(command) or "PR_node h1\n"
+localgit.run = lambda *command, env, **_: sent.append(command) or "PR_node h1\n"
 for on, change in ((True, "{markFileAsViewed("), (False, "{unmarkFileAsViewed(")):
     origin.set_viewed({"name": "acme/orders"}, 7, "h1", "@a.ts", on)
     assert change in sent[-1][4] and sent[-1][5:] == ("-f", "id=PR_node", "-f", "path=@a.ts")

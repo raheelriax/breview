@@ -195,19 +195,19 @@ class GitHub(Origin):
                 for t in found["nodes"]], found["totalCount"]
 
     def viewed(self, repo: dict, number: int) -> tuple[str, set[str]]:
-        owner, name = repo["name"].split("/")
-        out = localgit.run("gh", "api", "graphql", "--paginate", "-f", f"query={VIEWED}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}",
-                           "--jq", '.data.repository.pullRequest | [.headRefOid, [.files.nodes[] | select(.viewerViewedState == "VIEWED") | .path]] | @json')
+        owner, name = self.path(repo).split("/")
+        out = self.gh("api", "graphql", "--paginate", "-f", f"query={VIEWED}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}",
+                      "--jq", '.data.repository.pullRequest | [.headRefOid, [.files.nodes[] | select(.viewerViewedState == "VIEWED") | .path]] | @json')
         pages = [json.loads(line) for line in out.split("\n") if line]
         heads = {head for head, _ in pages}
         return heads.pop() if len(heads) == 1 else "", {path for _, paths in pages for path in paths}
 
     def set_viewed(self, repo: dict, number: int, head: str, path: str, on: bool):
         change = SET_VIEWED % ("markFileAsViewed" if on else "unmarkFileAsViewed")
-        node, now = localgit.run("gh", "api", f"repos/{repo['name']}/pulls/{number}", "--jq", '.node_id + " " + .head.sha').split()
+        node, now = self.gh("api", f"repos/{self.path(repo)}/pulls/{number}", "--jq", '.node_id + " " + .head.sha').split()
         if on and now != head:
             raise RuntimeError("the pull request has new commits, so open it again first")
-        localgit.run("gh", "api", "graphql", "-f", f"query={change}", "-f", f"id={node}", "-f", f"path={path}")
+        self.gh("api", "graphql", "-f", f"query={change}", "-f", f"id={node}", "-f", f"path={path}")
 
     def own_comments(self, repo: dict, number: int) -> list[OwnComment]:
         out = self.gh("api", f"repos/{self.path(repo)}/pulls/{number}/comments?per_page=100", "--paginate", "--jq",
