@@ -1,6 +1,7 @@
 """Shows the status of pull requests, and opens their checks in the browser."""
 import json, subprocess
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from urllib.parse import urlparse
 
 from hosts import get
@@ -17,7 +18,7 @@ class Standing:
         def load(name, repo):
             try:
                 if get(repo).features.status:
-                    self.standings.update({(name, number): seen for number, seen in get(repo).statuses(repo).items()})
+                    self.standings.update({(name, number): asdict(seen) for number, seen in get(repo).statuses(repo).items()})
             except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
                 pass
         with ThreadPoolExecutor(4) as pool:
@@ -38,8 +39,8 @@ class Standing:
         except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
             emit({"type": "status_failed", "repo": name, "number": number, "text": reason(error, host.name)})
             return
-        self.standings[name, number] = seen
-        emit({"type": "standing", "repo": name, "number": number, **found, "seen": seen})
+        self.standings[name, number] = asdict(seen)
+        emit({"type": "standing", "repo": name, "number": number, **asdict(found), "seen": self.standings[name, number]})
 
 
 def reason(error: Exception, name: str) -> str:

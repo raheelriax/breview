@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 
 import localgit
+from hosts.answers import RecentPull
 from agents import access, prompts, review
 from pulls import others
 from tests.helpers import git, sized, work
@@ -19,8 +20,8 @@ localgit.run("git", "-C", bare, "update-ref", "refs/review/1/head", oid("same"))
 
 
 def pull(number, title, files, state="open", **more):
-    return {"number": number, "title": title, "author": "bo", "state": state, "branch": "b", "head": oid("same"),
-            "base": "base", "body": "Why", "files": files, "merged_as": "", "updated": "2026-01-01T00:00:00Z", **more}
+    return RecentPull(**{"number": number, "title": title, "author": "bo", "state": state, "branch": "b", "head": oid("same"),
+                         "base": "base", "body": "Why", "files": files, "merged_as": "", "updated": "2026-01-01T00:00:00Z", **more})
 
 
 prs = [pull(1, "This one", ["a.ts"]), pull(3, "Colours\u202e", ["z.ts"], head=oid("base"), body="see\U000e0041"), pull(2, "Retry orders", ["a.ts"]),

@@ -1,11 +1,13 @@
 """The Home page: what waits for the user, and what they reviewed."""
 import subprocess
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import asdict
 from datetime import datetime, timedelta
 from functools import cache
 
 from pulls import diff
 from hosts import grouped
+from hosts.answers import PullRequest
 
 DECIDED = {"APPROVED": ("approved", "you approved"), "CHANGES_REQUESTED": ("changes", "you requested changes"), "COMMENTED": ("commented", "you commented")}
 KEPT = 54
@@ -51,27 +53,27 @@ class Home:
                                     bugs=sum(n["kind"] == "bug" for n in notes), checks=sum(n["kind"] == "concern" for n in notes),
                                     line=diff.shown(first_line(worst["text"])), unread=len(fresh)))
         found = remote or {"waiting": [], "reviewed": []}
-        waiting = [row(key_of(w["pr"]), f"{w['asked_by']} asked {when(w['asked_at'])}" if w["asked_by"] else f"asked {when(w['asked_at'])}", w["pr"]) for w in found["waiting"]]
+        waiting = [row(key_of(w.pr), f"{w.asked_by} asked {when(w.asked_at)}" if w.asked_by else f"asked {when(w.asked_at)}", asdict(w.pr)) for w in found["waiting"]]
         fresh, recent, counts = [], [], {name: {"repo": name, "today": 0, "week": 0, "month": 0} for name in repos}
         days = starts(datetime.now().astimezone())
         for r in found["reviewed"]:
-            pr = r["pr"]
-            icon, said = DECIDED.get(r["decision"], ("commented", "you reviewed"))
+            pr = r.pr
+            icon, said = DECIDED.get(r.decision, ("commented", "you reviewed"))
             for name, start in days.items():
-                if pr["repo"] in counts and r["times"][-1] >= start:
-                    counts[pr["repo"]][name] += 1
-            if r["commits"] and pr["state"] == "open":
-                fresh.append(row(key_of(pr), f"{plural(r['commits'], 'new commit')}, {when(r['pushed'])} · {said}", pr))
+                if pr.repo in counts and r.times[-1] >= start:
+                    counts[pr.repo][name] += 1
+            if r.commits and pr.state == "open":
+                fresh.append(row(key_of(pr), f"{plural(r.commits, 'new commit')}, {when(r.pushed)} · {said}", asdict(pr)))
             else:
-                ended = f" · {pr['state']}" if pr["state"] != "open" else ""
-                recent.append(row(key_of(pr), f"{said} · {when(r['times'][-1])}{ended}", pr, icon=icon))
+                ended = f" · {pr.state}" if pr.state != "open" else ""
+                recent.append(row(key_of(pr), f"{said} · {when(r.times[-1])}{ended}", asdict(pr), icon=icon))
         now = datetime.now()
         return {"type": "home", "reach": reach, "known": "" if remote is None else "all" if remote["whole"] else "open", "date": f"{now:%A}, {now.day} {now:%B}", "counts": list(counts.values()), "ready": real(ready),
                 "feedback": real(feedback), "waiting": real(waiting), "fresh": real(fresh), "recent": real(recent)[:KEPT]}
 
 
-def key_of(pr: dict) -> tuple:
-    return pr["repo"], pr["number"]
+def key_of(pr: PullRequest) -> tuple:
+    return pr.repo, pr.number
 
 
 def real(rows: list) -> list[dict]:
@@ -143,8 +145,8 @@ def from_hosts(repos: list[dict]):
             asking = pool.submit(host.waiting_for, group) if host.features.waiting else NONE
             live, closed = (pool.submit(host.reviewed_by, group, me, since, on) if host.features.reviewed else NONE for on in (True, False))
             jobs.append((asking, live, closed))
-        waiting = sorted((w for asking, _, _ in jobs for w in safe(asking)), key=lambda w: w["asked_at"])
+        waiting = sorted((w for asking, _, _ in jobs for w in safe(asking)), key=lambda w: w.asked_at)
         for whole in (False, True):
             found = [r for _, live, closed in jobs for r in safe(live) + (safe(closed) if whole else [])]
-            reviewed = sorted(found, key=lambda r: r["times"][-1], reverse=True)
+            reviewed = sorted(found, key=lambda r: r.times[-1], reverse=True)
             yield {"waiting": waiting, "reviewed": reviewed, "whole": whole}

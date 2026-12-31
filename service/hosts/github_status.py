@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timezone
 
 import localgit
+from hosts.answers import Check, Label, Seen, Status
 from pulls import diff
 
 CHECK = """__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl %s checkSuite{workflowRun{workflow{name}}}}
@@ -82,13 +83,13 @@ def contexts(pr: dict) -> dict:
     return ((commits[0]["commit"]["statusCheckRollup"] if commits else None) or {}).get("contexts") or {"nodes": [], "pageInfo": {"hasNextPage": False}}
 
 
-def brief(pr: dict, found: list[dict]) -> dict:
+def brief(pr: dict, found: list[dict]) -> Seen:
     """What the list shows."""
     state, text = told(found)
-    return {"checks": state, "checks_text": text, "conflict": pr["mergeable"] == "CONFLICTING"}
+    return Seen(checks=state, checks_text=text, conflict=pr["mergeable"] == "CONFLICTING")
 
 
-def one(repo: dict, number: int) -> tuple[dict, dict]:
+def one(repo: dict, number: int) -> tuple[Status, Seen]:
     """Everything for the header, and what the list shows."""
     nodes, after = [], None
     for _ in range(PAGES):
@@ -102,13 +103,13 @@ def one(repo: dict, number: int) -> tuple[dict, dict]:
     live = pr["state"] == "OPEN"
     merge = ("behind" if pr["mergeStateStatus"] == "BEHIND" else MERGE.get(pr["mergeable"], "unknown")) if live else ""
     state, text = told(found)
-    return {"phase": "draft" if live and pr["isDraft"] else pr["state"].lower(), "state": state, "text": text or "No checks", "merge": merge, "base": pr["baseRefName"], "url": pr["url"], "checks_url": f"{pr['url']}/checks",
-            "review": (pr["reviewDecision"] or "").lower() if live or pr["reviewDecision"] == "APPROVED" else "",
-            "labels": [{"name": diff.shown(label["name"]), "color": int(label["color"], 16)} for label in pr["labels"]["nodes"]],
-            "checks": [{key: c[key] for key in ("title", "kind", "note", "required", "url")} for c in found]}, brief(pr, found)
+    return Status(phase="draft" if live and pr["isDraft"] else pr["state"].lower(), state=state, text=text or "No checks", merge=merge, base=pr["baseRefName"], url=pr["url"], checks_url=f"{pr['url']}/checks",
+                  review=(pr["reviewDecision"] or "").lower() if live or pr["reviewDecision"] == "APPROVED" else "",
+                  labels=[Label(name=diff.shown(label["name"]), color=int(label["color"], 16)) for label in pr["labels"]["nodes"]],
+                  checks=[Check(**{key: c[key] for key in ("title", "kind", "note", "required", "url")}) for c in found]), brief(pr, found)
 
 
-def many(repo: dict) -> dict:
+def many(repo: dict) -> dict[int, Seen]:
     """What the list shows for the open pull requests, by number."""
     out, after = {}, None
     for _ in range(PAGES):

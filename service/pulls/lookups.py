@@ -16,9 +16,9 @@ def state(repo: dict, number: int) -> dict:
     if not has.status:
         return {}
     found, _ = get(repo).status(repo, number)
-    return {"state": found["phase"], **({"merge": found["merge"] or "not open"} if has.merge_state else {}), **({"review": found["review"] or "none"} if has.decision else {}),
-            **({"labels": [label["name"] for label in found["labels"]]} if has.labels else {}),
-            **({"checks": found["text"], "checks not passed": {c["title"][:100]: c["note"] for c in found["checks"] if c["kind"] in ("failed", "running")}} if has.checks else {})}
+    return {"state": found.phase, **({"merge": found.merge or "not open"} if has.merge_state else {}), **({"review": found.review or "none"} if has.decision else {}),
+            **({"labels": [label.name for label in found.labels]} if has.labels else {}),
+            **({"checks": found.text, "checks not passed": {c.title[:100]: c.note for c in found.checks if c.kind in ("failed", "running")}} if has.checks else {})}
 
 
 class Lookups:

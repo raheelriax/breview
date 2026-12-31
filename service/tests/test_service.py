@@ -7,7 +7,7 @@ from api import service
 from config import commands, settings
 import localgit
 from notes.store import Store
-from tests.helpers import git, note, origin, refused, work
+from tests.helpers import all_posted, git, note, origin, pull, refused, work
 
 
 sent, events = [], []
@@ -15,14 +15,12 @@ config = Path(tempfile.mkdtemp()) / "config.json"
 settings.save({"repos": [{"name": "o/r", "ticket": "X"}]}, config)
 app = service.Service(Store(Path(tempfile.mkdtemp()) / "s.sqlite"), Path(tempfile.mkdtemp()), config)
 fake = app.repos["o/r"]
-remote = {"head": "h1", "author": "me"}
+remote = {"head": "h1"}
 origin.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
-origin.one_pr, origin.viewer = lambda *_: remote, lambda: "me"
+origin.one_pr, origin.viewer = lambda *_: pull(author="me", **remote), lambda: "me"
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
 origin.own_comments = lambda *_: []
-origin.submit = lambda _repo, _number, review: sent.append(review) or {
-    "url": "url", "comments": {c["draft_id"]: "posted" for c in review["comments"]} | {i: "posted" for i in review.get("folded", [])},
-    "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None}
+origin.submit = lambda _repo, _number, review: sent.append(review) or all_posted(review)
 app.store.add_note("o/r", 1, note)
 finish = lambda mode, complete=True, since=0: (fake.update(after_review=mode), app.after_review(fake, 1, {"a.ts": "1"}, "h1", complete, since))[1]
 bodies = lambda: [x["body"] for x in app.store.drafts("o/r", 1)]

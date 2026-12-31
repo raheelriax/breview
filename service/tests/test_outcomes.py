@@ -5,8 +5,9 @@ from pathlib import Path
 from api import service
 from config import settings
 import localgit
+from hosts.answers import ReviewResult
 from notes.store import Store
-from tests.helpers import git, note, origin as host
+from tests.helpers import git, note, origin as host, pull
 
 
 real_submit, real_viewer = host.submit, host.viewer
@@ -14,7 +15,7 @@ folder, sent, events, kept, answer = Path(tempfile.mkdtemp()), [], [], [], {}
 settings.save({"repos": [{"name": "o/r"}]}, folder / "config.json")
 app = service.Service(Store(folder / "s.sqlite"), folder, folder / "config.json")
 host.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
-host.one_pr, host.viewer, host.own_comments = lambda *_: {"head": "h1", "author": "bo"}, lambda: "me", lambda *_: []
+host.one_pr, host.viewer, host.own_comments = lambda *_: pull(), lambda: "me", lambda *_: []
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
 app.emit_prs = lambda *_: None
 app.store.keep_review = lambda _repo, _number, decision, _head: kept.append(decision)
@@ -25,7 +26,7 @@ bodies = lambda: [d["body"] for d in drafts()]
 def submit(_repo, _number, review):
     sent.append([c["body"] for c in review["comments"]])
     parts = {c["draft_id"]: answer.get(c["body"], answer["rest"]) for c in review["comments"]}
-    return {"url": "", "comments": parts, "body": answer["verdict"], "verdict": answer["verdict"], "error": answer["error"]}
+    return ReviewResult(url="", comments=parts, body=answer["verdict"], verdict=answer["verdict"], error=answer["error"])
 
 
 def add(*texts):
@@ -35,7 +36,7 @@ def add(*texts):
 
 def post(choice="comment", summary="", **answers):
     """The text the reviewer sees, and whether it came as an error."""
-    answer.clear(); answer.update({"rest": "posted", "verdict": "posted", "error": None, **answers}); events.clear()
+    answer.clear(); answer.update({"rest": "posted", "verdict": "posted", "error": "", **answers}); events.clear()
     try:
         app.submit({"repo": "o/r", "number": 1, "summary": summary, "verdict": choice, "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
     except RuntimeError as error:
@@ -73,7 +74,7 @@ def late(*_, **__):
 run, subprocess.run = subprocess.run, late
 lost = real_submit({"name": "o/r"}, 1, {"head": "h", "verdict": "approve", "body": "", "comments": [], "folded": []})
 subprocess.run = run
-assert lost["verdict"] == "unknown" and "may still have" in lost["error"]
+assert lost.verdict == "unknown" and "may still have" in lost.error
 
 asked = []
 localgit.run = lambda *command, **_: asked.append(command) or "me\n"
