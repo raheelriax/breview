@@ -1,18 +1,20 @@
 """GitHub, through the signed-in `gh` CLI."""
-import json, re, shutil, subprocess, urllib.request
+import json, os, re, shutil, subprocess, urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
 import localgit
 from hosts import github_status
 from hosts.answers import Comment, OwnComment, PullRequest, RecentPull, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
-from hosts.contract import Features, Origin
+from hosts.contract import Connection, Features, Origin
 from pulls import diff
 
-SITE = "https://github.com"
-LINK = re.compile(re.escape(SITE) + r"/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)(?:#|/pull/)(\d{1,9})\b")
+HOME = "github.com"
+LINK = re.compile(r"/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)(?:#|/pull/)(\d{1,9})\b")
 PICTURES = "https://avatars.githubusercontent.com/"
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*/[A-Za-z0-9._-]+")
 LARGEST_PICTURE = 10 * 1024 * 1024
 EVENTS = {"comment": "COMMENT", "approve": "APPROVE", "request_changes": "REQUEST_CHANGES"}
 FIELDS = "number,title,author,headRefName,headRefOid,baseRefName,state,isDraft,updatedAt,createdAt,reviewDecision,body,url,additions,deletions"
@@ -47,19 +49,6 @@ number title author{login} headRefName headRefOid baseRefName state isDraft upda
 ASKED = "timelineItems(itemTypes:REVIEW_REQUESTED_EVENT,last:20){nodes{... on ReviewRequestedEvent{createdAt actor{login} requestedReviewer{... on User{login}}}}}"
 MINE = "reviews(author:$me,last:20){nodes{state submittedAt commit{oid}}}"
 PUSHED = " commits(last:30){nodes{commit{oid committedDate}}}"
-
-
-def search(repos: list[dict], wanted: str, fields: str, me: str = "", since: float = 0) -> list[dict]:
-    """Pull requests in these repositories, newest change first, back to the given time."""
-    query, found, after = " ".join(("is:pr", wanted, "sort:updated-desc", *(f"repo:{r['name']}" for r in repos))), [], None
-    for _ in range(10):
-        where = [part for name, value in (("after", after), ("me", me)) if value for part in ("-f", f"{name}={value}")]
-        page = json.loads(localgit.run("gh", "api", "graphql", "-f", f"query={SEARCH % (',$me:String!' if me else '', fields)}", "-f", f"q={query}", *where))["data"]["search"]
-        found += [p for p in page["nodes"] if p]
-        if not page["pageInfo"]["hasNextPage"] or found and since and datetime.fromisoformat(found[-1]["updatedAt"].replace("Z", "+00:00")).timestamp() < since:
-            break
-        after = page["pageInfo"]["endCursor"]
-    return found
 
 
 def _stamp(text: str) -> float:
@@ -102,19 +91,51 @@ class GitHub(Origin):
     features = Features(pulls=True, approve=True, request_changes=True, line_ranges=True, draft_state=True, decision=True, checks=True, required_checks=True,
                         merge_state=True, labels=True, resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, viewed=True, shared_notes=True)
 
-    def __init__(self):
-        self.login = ""
+    def __init__(self, connection: Connection = Connection("github", HOME)):
+        self.connection, self.login = connection, ""
+        if connection.server != HOME:
+            self.name, self.features = "GitHub Enterprise", replace(self.features, pictures=False)
+
+    @staticmethod
+    def accounts(server: str) -> list[str]:
+        try:
+            found = json.loads(localgit.run("gh", "auth", "status", "--hostname", server, "--json", "hosts"))["hosts"].get(server, [])
+        except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError):
+            return []
+        return list(dict.fromkeys(one["login"] for one in sorted(found, key=lambda one: not one["active"]) if one["state"] == "success"))
+
+    @property
+    def site(self) -> str:
+        return f"https://{self.connection.server}"
+
+    def token(self) -> str:
+        who = ("--user", self.connection.account) if self.connection.account else ()
+        return localgit.run("gh", "auth", "token", "--hostname", self.connection.server, *who, timeout=15).strip()
+
+    def env(self) -> dict:
+        """Another account than the active one gets its token for this one command, so the account of the whole Mac never changes."""
+        server = self.connection.server
+        kind = "GH_TOKEN" if server == HOME or server.endswith(".ghe.com") else "GH_ENTERPRISE_TOKEN"
+        return {**os.environ, "GH_HOST": server, **({kind: self.token()} if self.connection.account else {})}
+
+    def gh(self, *args, **more) -> str:
+        return localgit.run("gh", *args, env=self.env(), **more)
+
+    def checked(self, path: str) -> str:
+        """gh takes a third part as another server and would send it the token of this one."""
+        if not NAME.fullmatch(path):
+            raise RuntimeError(f"{path} is not a repository on {self.name}")
+        return path
+
+    def path(self, repo: dict) -> str:
+        return self.checked(super().path(repo))
 
     def lookup(self, path: str) -> tuple[str, bool]:
-        found = json.loads(localgit.run("gh", "repo", "view", path, "--json", "nameWithOwner,visibility"))
-        return found["nameWithOwner"], found["visibility"] == "PUBLIC"
-
-    def identify(self, folder: Path) -> tuple[str, bool]:
-        found = json.loads(localgit.run("gh", "repo", "view", "--json", "nameWithOwner,visibility", cwd=folder))
-        return found["nameWithOwner"], found["visibility"] == "PUBLIC"
+        found = json.loads(self.gh("repo", "view", self.checked(path), "--json", "nameWithOwner,visibility"))
+        return self.checked(found["nameWithOwner"]), found["visibility"] == "PUBLIC"
 
     def clone_url(self, repo: dict) -> str:
-        return f"{SITE}/{repo['name']}.git"
+        return f"{self.site}/{self.path(repo)}.git"
 
     def git_auth(self, repo: dict) -> list[tuple[str, str]]:
         """The empty one first switches off the helpers of the reviewer's own git."""
@@ -122,40 +143,42 @@ class GitHub(Origin):
 
     def signed_in(self) -> bool:
         try:
-            localgit.run("gh", "auth", "token", timeout=15)
+            self.token()
         except (RuntimeError, OSError, subprocess.SubprocessError):
             return False
         return True
 
     def setup_steps(self) -> list[dict]:
+        where = "" if self.connection.server == HOME else f" --hostname {self.connection.server} --git-protocol ssh --skip-ssh-key --web"
         return [
             {"title": "Install the GitHub CLI", "about": "BReview reads and posts reviews through it.", "command": "brew install gh", "check": lambda: bool(shutil.which("gh")), "link": "https://cli.github.com"},
-            {"title": "Sign in to GitHub", "about": "Opens your browser. BReview never sees your password.", "command": "gh auth login", "check": self.signed_in, "link": ""},
+            {"title": f"Sign in to {self.name}", "about": "Opens your browser. BReview never sees your password.", "command": f"gh auth login{where}", "check": self.signed_in, "link": ""},
         ]
 
     def viewer(self) -> str:
-        self.login = self.login or localgit.run("gh", "api", "user", "--jq", ".login").strip()
+        self.login = self.login or self.gh("api", "user", "--jq", ".login").strip()
         return self.login
 
     def refs(self, number: int, base: str) -> tuple[str, str]:
         return f"refs/pull/{number}/head", f"refs/heads/{base}"
 
     def parse_link(self, link: str) -> tuple[str, int] | None:
-        found = LINK.match(link)
-        return (found[1], int(found[2])) if found else None
+        found = LINK.match(link.removeprefix(self.site)) if link.startswith(self.site) else None
+        home = "" if self.connection.server == HOME else f"{self.connection.server}/"
+        return (home + found[1], int(found[2])) if found else None
 
     def pull_url(self, repo: dict, number: int) -> str:
-        return f"{SITE}/{repo['name']}/pull/{number}"
+        return f"{self.site}/{self.path(repo)}/pull/{number}"
 
     def open_prs(self, repo: dict) -> list[PullRequest]:
-        out = localgit.run("gh", "pr", "list", "-R", repo["name"], "--state", "open", "--limit", 200, "--json", FIELDS)
+        out = self.gh("pr", "list", "-R", self.path(repo), "--state", "open", "--limit", 200, "--json", FIELDS)
         return [summary(repo, pr) for pr in json.loads(out)]
 
     def one_pr(self, repo: dict, number: int) -> PullRequest:
-        return summary(repo, json.loads(localgit.run("gh", "pr", "view", number, "-R", repo["name"], "--json", FIELDS)))
+        return summary(repo, json.loads(self.gh("pr", "view", number, "-R", self.path(repo), "--json", FIELDS)))
 
     def overview(self, repo: dict, number: int) -> dict:
-        pr = json.loads(localgit.run("gh", "pr", "view", number, "-R", repo["name"], "--json", "title,body,author,state,isDraft,baseRefName,headRefName,commits,comments,reviews"))
+        pr = json.loads(self.gh("pr", "view", number, "-R", self.path(repo), "--json", "title,body,author,state,isDraft,baseRefName,headRefName,commits,comments,reviews"))
         who = lambda item: (item.get("author") or {}).get("login", "ghost")
         lines = [{"path": t.path, "line": t.line, "resolved": t.resolved, "comments": [f"{c.author}: {c.body[:1000]}" for c in t.comments]}
                  for t in self.threads(repo, number)[0]]
@@ -164,8 +187,8 @@ class GitHub(Origin):
                 "comments": [f"{who(c)}: {c['body'][:1000]}" for c in [*pr["comments"], *pr["reviews"]] if c["body"]][-30:], "comments on lines": lines[-40:]}
 
     def threads(self, repo: dict, number: int) -> tuple[list[Thread], int]:
-        owner, name = repo["name"].split("/")
-        out = localgit.run("gh", "api", "graphql", "-f", f"query={THREADS}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}")
+        owner, name = self.path(repo).split("/")
+        out = self.gh("api", "graphql", "-f", f"query={THREADS}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}")
         found = json.loads(out)["data"]["repository"]["pullRequest"]["reviewThreads"]
         return [Thread(path=t["path"], line=t["line"], side="old" if t["diffSide"] == "LEFT" else "new", resolved=t["isResolved"], outdated=t["isOutdated"],
                        comments=[Comment(author=(c["author"] or {}).get("login", "ghost"), body=c["body"], created=_stamp(c["createdAt"])) for c in t["comments"]["nodes"]])
@@ -187,7 +210,7 @@ class GitHub(Origin):
         localgit.run("gh", "api", "graphql", "-f", f"query={change}", "-f", f"id={node}", "-f", f"path={path}")
 
     def own_comments(self, repo: dict, number: int) -> list[OwnComment]:
-        out = localgit.run("gh", "api", f"repos/{repo['name']}/pulls/{number}/comments?per_page=100", "--paginate", "--jq",
+        out = self.gh("api", f"repos/{self.path(repo)}/pulls/{number}/comments?per_page=100", "--paginate", "--jq",
                             ".[] | select(.in_reply_to_id == null) | {path, side, body, author: .user.login, lines: [.line, .original_line]} | @json")
         me = self.viewer()
         return [OwnComment(**{**c, "side": "old" if c["side"] == "LEFT" else "new"}) for c in map(json.loads, out.splitlines()) if c["author"] == me]
@@ -201,8 +224,8 @@ class GitHub(Origin):
                                  **({"start_line": c["first"], "start_side": "LEFT" if c["side"] == "old" else "RIGHT"} if c["first"] < c["last"] else {}),
                                  "line": c["last"]} for c in review["comments"]]}
         try:
-            done = subprocess.run(["gh", "api", f"repos/{repo['name']}/pulls/{number}/reviews", "--method", "POST", "--input", "-"],
-                                  input=json.dumps(payload).encode(), capture_output=True, timeout=60)
+            done = subprocess.run(["gh", "api", f"repos/{self.path(repo)}/pulls/{number}/reviews", "--method", "POST", "--input", "-"],
+                                  input=json.dumps(payload).encode(), capture_output=True, timeout=60, env=self.env())
         except subprocess.TimeoutExpired:
             return ReviewResult(url="", comments={i: "unknown" for i in ids}, body="unknown", verdict="unknown",
                                 error="Timed out waiting for GitHub; it may still have received the review")
@@ -218,15 +241,15 @@ class GitHub(Origin):
 
     def recent_prs(self, repo: dict, live: int, merged: int) -> list[RecentPull]:
         def ask(state, most):
-            return json.loads(localgit.run("gh", "pr", "list", "-R", repo["name"], "--state", state, "--limit", most, "--json", RECENT))
+            return json.loads(self.gh("pr", "list", "-R", self.path(repo), "--state", state, "--limit", most, "--json", RECENT))
         with ThreadPoolExecutor(2) as pool:
             now, before = pool.submit(ask, "open", live), pool.submit(ask, "merged", merged)
             return [recent(pr) for pr in now.result() + before.result()]
 
     def read_pr(self, repo: dict, number: int) -> tuple[RecentPull, str]:
         with ThreadPoolExecutor(2) as pool:
-            view = pool.submit(localgit.run, "gh", "pr", "view", number, "-R", repo["name"], "--json", READ)
-            patch = pool.submit(localgit.run, "gh", "pr", "diff", number, "-R", repo["name"], "--color", "never")
+            view = pool.submit(self.gh, "pr", "view", number, "-R", self.path(repo), "--json", READ)
+            patch = pool.submit(self.gh, "pr", "diff", number, "-R", self.path(repo), "--color", "never")
             pr = recent(json.loads(view.result()))
             try:
                 return pr, patch.result()
@@ -234,31 +257,43 @@ class GitHub(Origin):
                 return pr, f"Not available: {error}"
 
     def status(self, repo: dict, number: int) -> tuple[Status, Seen]:
-        return github_status.one(repo, number)
+        return github_status.one(self, repo, number)
 
     def statuses(self, repo: dict) -> dict[int, Seen]:
-        return github_status.many(repo)
+        return github_status.many(self, repo)
+
+    def search(self, repos: list[dict], wanted: str, fields: str, me: str = "", since: float = 0) -> list[dict]:
+        """Pull requests in these repositories, newest change first, back to the given time."""
+        query, found, after = " ".join(("is:pr", wanted, "sort:updated-desc", *(f"repo:{self.path(r)}" for r in repos))), [], None
+        for _ in range(10):
+            where = [part for name, value in (("after", after), ("me", me)) if value for part in ("-f", f"{name}={value}")]
+            page = json.loads(self.gh("api", "graphql", "-f", f"query={SEARCH % (',$me:String!' if me else '', fields)}", "-f", f"q={query}", *where))["data"]["search"]
+            found += [p for p in page["nodes"] if p]
+            if not page["pageInfo"]["hasNextPage"] or found and since and datetime.fromisoformat(found[-1]["updatedAt"].replace("Z", "+00:00")).timestamp() < since:
+                break
+            after = page["pageInfo"]["endCursor"]
+        return found
 
     def waiting_for(self, repos: list[dict]) -> list[ReviewRequest]:
-        by_name = {r["name"].lower(): r for r in repos}
-        return [asked(p, by_name, self.viewer()) for p in search(repos, "is:open draft:false review-requested:@me", ASKED)]
+        by_name = {self.path(r).lower(): r for r in repos}
+        return [asked(p, by_name, self.viewer()) for p in self.search(repos, "is:open draft:false review-requested:@me", ASKED)]
 
     def reviewed_by(self, repos: list[dict], me: str, since: float, live: bool) -> list[Review]:
         """Only open pull requests come with their commits, because those are slow to get."""
-        by_name = {r["name"].lower(): r for r in repos}
-        found = search(repos, f"is:{'open' if live else 'closed'} reviewed-by:@me -author:@me", MINE + (PUSHED if live else ""), me, since)
+        by_name = {self.path(r).lower(): r for r in repos}
+        found = self.search(repos, f"is:{'open' if live else 'closed'} reviewed-by:@me -author:@me", MINE + (PUSHED if live else ""), me, since)
         return [r for p in found if (r := my_review(p, by_name))]
 
     def my_reviews(self, repos: list[dict]) -> list[Review]:
         """Every open pull request the user reviewed, without its commits."""
         if not repos:
             return []
-        by_name = {r["name"].lower(): r for r in repos}
-        found = search(repos, "is:open reviewed-by:@me -author:@me", MINE, self.viewer())
+        by_name = {self.path(r).lower(): r for r in repos}
+        found = self.search(repos, "is:open reviewed-by:@me -author:@me", MINE, self.viewer())
         return [r for p in found if (r := my_review(p, by_name))]
 
     def picture(self, login: str) -> bytes:
-        address = json.loads(localgit.run("gh", "api", f"users/{login}"))["avatar_url"]
+        address = json.loads(self.gh("api", f"users/{login}"))["avatar_url"]
         if not address.startswith(PICTURES):
             raise ValueError("Unexpected picture address")
         with urllib.request.urlopen(f"{address}{'&' if '?' in address else '?'}s=64", timeout=10) as reply:

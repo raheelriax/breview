@@ -1,0 +1,72 @@
+"""Whether a connection works, step by step. A step is done, todo, attention or failed, and says what to do next."""
+import os, re, subprocess
+from pathlib import Path
+
+import localgit
+from hosts.contract import Origin
+from hosts.remotes import Remote
+
+CAREFUL = "-v -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=10"
+ACCEPTED = re.compile(r"Server accepts key: (.+?) [A-Z0-9-]+ SHA256:")
+SILENT = ("Could not resolve hostname", "timed out", "Connection refused", "No route to host", "Network is unreachable", "Network is down")
+
+
+def step(title: str, state: str, text: str = "", command: str = "", link: str = "") -> dict:
+    return {"title": title, "state": state, "text": text, "command": command, "link": link}
+
+
+def told(remote: Remote, worked: bool, said: str) -> dict:
+    """What ssh said, as a step. The order counts: a changed fingerprint also says that the check failed."""
+    title, host = "SSH access", remote.host
+    if worked:
+        return step(title, "done", f"Your key works for {host}.")
+    if "IDENTIFICATION HAS CHANGED" in said:
+        return step(title, "failed", f"The fingerprint of {host} is not the one this Mac knows. Do not connect until the people who run it confirm the new one.")
+    if "Host key verification failed" in said:
+        place = " ".join(filter(None, (remote.port and f"-p {remote.port}", f"{remote.user}@{host}" if remote.user else host)))
+        return step(title, "attention", "Connect once in Terminal and check the fingerprint. BReview never trusts a new server by itself.", f"ssh -T {place}")
+    if any(words in said for words in SILENT):
+        return step(title, "failed", f"{host} does not answer. If it needs a VPN, connect that first.")
+    if "Permission denied" in said or "Too many authentication failures" in said:
+        if locked := ACCEPTED.search(said):
+            return step(title, "attention", "Your key is locked. Add it to the Mac's Keychain once.", f"ssh-add --apple-use-keychain {short(locked[1])}")
+        return step(title, "failed", f"{host} did not accept your key. Add your public key to your account there, then test again.")
+    return step(title, "attention", f"Your key works for {host}, but it cannot read {remote.path}.")
+
+
+def short(path: str) -> str:
+    home = f"{Path.home()}/"
+    path = f"~/{path.removeprefix(home)}" if path.startswith(home) else path
+    return re.sub(r"([^A-Za-z0-9._/~+-])", r"\\\1", path)
+
+
+def ssh(remote: Remote | None, folder: Path | None) -> dict:
+    """Asks the repository itself, with the ssh and the keys that git uses there. It never trusts a server and never waits for an answer."""
+    if not remote or not remote.ssh:
+        return step("SSH access", "done", "Not needed. The code is read over HTTPS.")
+    try:
+        own = localgit.run("git", *(("-C", folder) if folder else ()), "config", "core.sshCommand").strip()
+    except RuntimeError:
+        own = ""
+    env = {**os.environ, "GIT_SSH_COMMAND": f"{own or os.environ.get('GIT_SSH_COMMAND') or 'ssh'} {CAREFUL}", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+    try:
+        done = subprocess.run(["git", "ls-remote", "--", remote.url, "HEAD"], capture_output=True, timeout=30, env=env, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return told(remote, False, SILENT[1])
+    return told(remote, done.returncode == 0, done.stderr.decode(errors="replace"))
+
+
+def listing(origin: Origin, repo: dict | None, remote: Remote | None = None) -> list[dict]:
+    """The steps in order. The test needs the ones that the service itself asks for, and a repository to read."""
+    folder = Path(repo["path"]).expanduser() if repo and repo.get("path") else None
+    own = [step(s["title"], "done" if s["check"]() else "todo", s["about"], s["command"], s["link"]) for s in origin.setup_steps()]
+    if any(s["state"] != "done" for s in own):
+        last = step("Test", "todo", "Finish the steps above first.")
+    elif not repo:
+        last = step("Test", "todo", "Add a repository to test this connection.")
+    else:
+        try:
+            last = step("Test", "done", origin.test(repo))
+        except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            last = step("Test", "attention", f"{origin.connection.account or 'Your account'} cannot read {origin.path(repo)} on {origin.connection.server}. {error}")
+    return [ssh(remote, folder), *own, last]

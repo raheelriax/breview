@@ -179,7 +179,7 @@ def neutral(adapter, repo):
     assert isinstance(about, RecentPull) and isinstance(text, str)
     assert not adapter.features.viewed or all(isinstance(path, str) for path in adapter.viewed(repo, 7)[1])
     assert adapter.parse_link(adapter.pull_url(repo, 7)) == (repo["name"], 7) and len(adapter.refs(pr.number, pr.base)) == 2
-    assert adapter.lookup(repo["name"]) == adapter.identify(Path()) == (repo["name"], False)
+    assert adapter.lookup(repo["name"]) == (repo["name"], False)
 
 
 neutral(origin, {"name": "acme/orders", "ticket": r"AB-\d+"})

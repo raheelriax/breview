@@ -4,7 +4,7 @@ from pathlib import Path
 
 import localgit
 from config import settings
-from hosts import get, identify
+from hosts import get, identify, keep
 from notes import share
 
 
@@ -23,11 +23,13 @@ def init(here: Path, public: bool, config_path: Path = settings.CONFIG, cache: P
         root = localgit.run("git", "-C", here, "rev-parse", "--show-toplevel").strip()
     except RuntimeError:
         raise ValueError("Run this inside a git repository") from None
-    name, public_code = identify(Path(root))
-    if public_code and not public:
+    found = identify(Path(root))
+    name = found.name
+    if found.public and not public:
         raise ValueError(f"{name} is public, so anyone could read the shared notes. To share them anyway: breview init --public")
     config = settings.read(config_path)
     entry = add(config, name, root)
+    keep(config, entry, found.origin)
     get(entry).require("shared_notes", "team notes")
     print(f"Setting up {name}. The first time can take a few minutes", flush=True)
     created = share.start(entry, get(entry).bare_clone(entry, cache))
