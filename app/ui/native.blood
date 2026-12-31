@@ -1,0 +1,9 @@
+namespace breview
+
+extern service Native {
+    @target(os = "macos")
+    fn fill_screen() = "breview_fill_screen"
+
+    @target(os = "macos")
+    fn free_close_key() = "breview_free_close_key"
+}

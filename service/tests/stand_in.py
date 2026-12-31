@@ -69,6 +69,7 @@ class Bare(Origin):
 class Full(Bare):
     name = "Fullhub"
     features = Features(**{f.name: True for f in fields(Features)})
+    seen = frozenset()
 
     def status(self, repo, number):
         return Status(phase="open", state="failed", text="1 of 1 check failed", merge="conflicts", base="base", url=LINK, checks_url="", review="approved",
@@ -88,3 +89,9 @@ class Full(Bare):
 
     def picture(self, login):
         return b""
+
+    def viewed(self, repo, number):
+        return self.head(), self.seen
+
+    def set_viewed(self, repo, number, head, path, on):
+        self.seen = self.seen | {path} if on else self.seen - {path}

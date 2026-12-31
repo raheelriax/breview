@@ -121,10 +121,50 @@ full.author = "me"
 assert post(full_app, "approve") == "Posted 1 comment to Fullhub" and [(c["first"], c["last"]) for c in full.sent[0]["comments"]] == [(2, 3)]
 assert lookups.state(full_app.repos["acme/orders"], 7) == {"state": "open", "merge": "conflicts", "review": "approved", "labels": ["bug"], "checks": "1 of 1 check failed", "checks not passed": {"build": "Failed"}}
 
+
+
+def ticked(app):
+    said = []
+    app.open_pr({"repo": "acme/orders", "number": 7}, said.append)
+    return {f["path"] for e in said if e["type"] == "files" for f in e["files"] if f["viewed"]}, [e["text"] for e in said if e["type"] == "error"]
+
+
+def tick(app, on):
+    digest = next(f["digest"] for e in events if e["type"] == "files" for f in e["files"] if f["path"] == "a.ts")
+    app.set_viewed({"repo": "acme/orders", "number": 7, "path": "a.ts", "digest": digest, "head": git_head(), "on": on}, events.append)
+
+
+def down(*_):
+    raise RuntimeError("offline")
+
+
+full.seen = frozenset({"run.sh"})
+assert ticked(full_app) == ({"run.sh"}, []), "marked on the service, so marked here"
+tick(full_app, True)
+assert full.seen == {"run.sh", "a.ts"} and ticked(full_app)[0] == {"run.sh", "a.ts"}
+full.seen = frozenset()
+assert ticked(full_app) == (set(), []), "unmarked on the service, so unmarked here"
+answers = [("older", {"a.ts", "run.sh"}), (git_head(), {"run.sh"})]
+full.viewed = lambda *_: answers.pop(0)
+assert ticked(full_app) == ({"run.sh"}, []) and not answers, "marks of another commit are asked again"
+full.viewed = lambda *_: ("newer", {"a.ts", "run.sh"})
+assert ticked(full_app) == ({"a.ts"}, []), "marks of another commit are never shown, only what this Mac remembers"
+full.viewed = full.set_viewed = down
+assert ticked(full_app) == ({"a.ts"}, ["Viewed files not read from Fullhub: offline"]), "without the service, what this Mac remembers"
+try:
+    tick(full_app, False)
+    raise AssertionError("a tick that was not saved has to say so")
+except RuntimeError as error:
+    assert str(error) == "Viewed not saved on Fullhub: offline"
+del full.viewed, full.set_viewed
+tick(bare_app, True)
+hosts.CONNECTIONS["test"] = bare
+assert ticked(bare_app) == ({"a.ts"}, []), "an origin without viewed files keeps them on this Mac"
+
 PR = {"number": 7, "title": "AB-1 Retry", "author": {"login": "bo"}, "headRefName": "retry", "headRefOid": "h1", "baseRefName": "main", "state": "OPEN", "isDraft": True, "updatedAt": "2026-01-01T00:00:00Z",
       "createdAt": "2026-01-01T00:00:00Z", "reviewDecision": None, "body": None, "url": "u", "additions": 1, "deletions": 1, "files": [{"path": "a.ts"}], "mergeCommit": None}
 THREAD = {"isResolved": True, "isOutdated": False, "path": "a.ts", "line": 3, "diffSide": "LEFT", "comments": {"nodes": [{"author": None, "body": "b", "createdAt": "2026-01-01T00:00:00Z"}]}}
-ANSWERS = (("pr list", json.dumps([PR])), ("pr view", json.dumps(PR)), ("pr diff", "+one"), ("reviewThreads", json.dumps({"data": {"repository": {"pullRequest": {"reviewThreads": {"totalCount": 1, "nodes": [THREAD]}}}}})),
+ANSWERS = (("viewerViewedState", '["h1",["a.ts"]]\n["h1",["n\\u00e9 b/x\u2028.ts"]]\n'), ("pr list", json.dumps([PR])), ("pr view", json.dumps(PR)), ("pr diff", "+one"), ("reviewThreads", json.dumps({"data": {"repository": {"pullRequest": {"reviewThreads": {"totalCount": 1, "nodes": [THREAD]}}}}})),
            ("/comments", json.dumps({"path": "a.ts", "side": "LEFT", "body": "b", "author": "me", "lines": [None, 3]})), ("api user ", "me\n"), ("repo view", json.dumps({"nameWithOwner": "acme/orders", "visibility": "PRIVATE"})))
 real, localgit.run = localgit.run, lambda *command, **_: next(answer for words, answer in ANSWERS if words in " ".join(map(str, command)) + " ")
 
@@ -137,10 +177,22 @@ def neutral(adapter, repo):
     assert all(isinstance(c, OwnComment) and c.author == adapter.viewer() for c in adapter.own_comments(repo, 7))
     about, text = adapter.read_pr(repo, 7)
     assert isinstance(about, RecentPull) and isinstance(text, str)
+    assert not adapter.features.viewed or all(isinstance(path, str) for path in adapter.viewed(repo, 7)[1])
     assert adapter.parse_link(adapter.pull_url(repo, 7)) == (repo["name"], 7) and len(adapter.refs(pr.number, pr.base)) == 2
     assert adapter.lookup(repo["name"]) == (repo["name"], False)
 
 
 neutral(origin, {"name": "acme/orders", "ticket": r"AB-\d+"})
 assert origin.recent_prs({"name": "acme/orders"}, 1, 1)[0].state == "draft" and origin.threads({"name": "acme/orders"}, 7)[0][0].side == "old"
+assert origin.viewed({"name": "acme/orders"}, 7) == ("h1", {"a.ts", "né b/x\u2028.ts"})
+sent = []
+localgit.run = lambda *command, env, **_: sent.append(command) or "PR_node h1\n"
+for on, change in ((True, "{markFileAsViewed("), (False, "{unmarkFileAsViewed(")):
+    origin.set_viewed({"name": "acme/orders"}, 7, "h1", "@a.ts", on)
+    assert change in sent[-1][4] and sent[-1][5:] == ("-f", "id=PR_node", "-f", "path=@a.ts")
+try:
+    origin.set_viewed({"name": "acme/orders"}, 7, "older", "a.ts", True)
+    raise AssertionError("a file of an older commit must not be marked")
+except RuntimeError as error:
+    assert "new commits" in str(error) and "graphql" not in sent[-1]
 localgit.run = real

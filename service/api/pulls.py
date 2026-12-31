@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime
 
+import localgit
 from api import home
 from config import settings
 from pulls import diff
@@ -80,11 +81,13 @@ class Pulls:
         repo, number, host = self.repos[args["repo"]], int(args["number"]), get(self.repos[args["repo"]])
         host.require("pulls", "pull requests")
         emit({"type": "status", "text": "Fetching changes"})
-        with ThreadPoolExecutor(3) as pool:
+        with ThreadPoolExecutor(4) as pool:
+            seen = pool.submit(host.viewed, repo, number) if host.features.viewed else None
             fresh, talk = pool.submit(host.one_pr, repo, number), pool.submit(host.threads, repo, number)
             clone = pool.submit(host.bare_clone, repo, self.cache)
             now, (threads, total), clone = fresh.result(), talk.result(), clone.result()
-        files, viewed, pr = diff.parse_patch(*host.patch(clone, repo, now)), self.store.viewed(repo["name"], number), asdict(now)
+        files, pr = diff.parse_patch(*host.patch(clone, repo, now)), asdict(now)
+        viewed = self.viewed_files(host, repo, number, clone, files, seen, emit)
         files += diff.outside(files, threads)
         self.store.save(pr)
         self.store.open_session(pr)
@@ -93,7 +96,7 @@ class Pulls:
             mine = [t for t in threads if t.path in (file["path"], file["from"])]
             body = [diff.row("file", file["path"]), *diff.with_threads(file, mine)]
             listed.append({"path": file["path"], "old": file["from"], "state": STATES.get(file.get("status"), "changed"), "added": file["added"], "deleted": file["deleted"],
-                           "row": start, "digest": file["digest"], "viewed": viewed.get(file["path"]) == file["digest"],
+                           "row": start, "digest": file["digest"], "viewed": file["path"] in viewed,
                            "comments": len(mine)})
             rows += body
             start += len(body)
@@ -119,8 +122,29 @@ class Pulls:
     def set_custom(self, args, _emit):
         self.store.set_custom(args["repo"], int(args["number"]), str(args["name"])[:60])
 
+    def viewed_files(self, host, repo, number, clone, files, seen, emit) -> set[str]:
+        try:
+            if seen:
+                head, marked = seen.result()
+                drawn = localgit.run("git", "-C", clone, "rev-parse", f"refs/review/{number}/head").strip()
+                if head != drawn:
+                    head, marked = host.viewed(repo, number)
+                if head == drawn:
+                    return marked
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+            emit({"type": "error", "text": f"Viewed files not read from {host.name}: {error}"})
+        kept = self.store.viewed(repo["name"], number)
+        return {f["path"] for f in files if kept.get(f["path"]) == f["digest"]}
+
     def set_viewed(self, args, _emit):
-        self.store.set_viewed(args["repo"], int(args["number"]), args["path"], args["digest"], args["on"])
+        repo, number, path = self.repos[args["repo"]], int(args["number"]), args["path"]
+        self.store.set_viewed(args["repo"], number, path, args["digest"], args["on"])
+        host = get(repo)
+        if host.features.viewed:
+            try:
+                host.set_viewed(repo, number, args["head"], path, args["on"])
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+                raise RuntimeError(f"Viewed not saved on {host.name}: {error}") from error
 
     def set_prefs(self, args, _emit):
         for key in ("group", "then"):

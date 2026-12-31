@@ -33,7 +33,7 @@ test "clicking a file jumps to it, and marking it viewed folds it" {
     w.input_with(mut s, .Up { x: 450.0, y: y }, draw, routed)
     assert s.diff_list.offset() == s.tops[300] && s.tops[300] == ui.engine.units(FILE_HEAD + DIFF_ROW * 299.0)
     press(mut s, Msg.Viewed { file: 1 })
-    assert s.files[1].viewed && s.outbox.len() == 1 && s.slots.len() == 301
+    assert s.files[1].viewed && s.marks_out.len() == 1 && s.slots.len() == 301
     press(mut s, Msg.Fold { file: 1 })
     assert s.slots.len() == 900 && s.files[1].viewed
 }

@@ -102,5 +102,5 @@ namespace breview
 
 // A prompt as the service sees it. "place" is where its command was found.
 @derive(std.Json) pub struct PromptEvent { r#type: str = "", repo: str = "", number: u64 = 0, fresh: bool = false, text: str = "", saved: str = "", own: bool = false, command: str = "", place: str = "", first: str = "", rules: str = "" }
-@derive(std.Json) struct ViewedRequest { repo: str, number: u64, path: str, digest: str, on: bool }
+@derive(std.Json) struct ViewedRequest { repo: str, number: u64, head: str, path: str, digest: str, on: bool }
 @derive(std.Json) struct PrefsRequest { group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64, sort: str, flip: bool, filters: Vec<str>, shut: Vec<str>, opened: bool, agent: bool }

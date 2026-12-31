@@ -33,6 +33,7 @@ Lock files are skipped, and the status line says so. Generated files and snapsho
 
 Notes, your saved answers and GitHub comments sit in one conversation under the lines they are about. Long ones
 are cut to a few lines until you open them, and resolved ones are folded. Marking a file as Viewed folds it.
+The marks are the ones on GitHub: BReview reads them when a pull request opens, and marks the file there when you tick it here.
 Notes move with their code, and ones written for another pull request on the same file are labelled with its number.
 
 ## Unified or split
@@ -108,8 +109,8 @@ opens" does this by itself; it is off unless you turn it on.
 
 ## Tabs
 
-Each pull request you open gets a tab. Click it, or use Cmd+1 to Cmd+9, Ctrl+Tab and Ctrl+Shift+Tab. A tab keeps your place in
-the diff and the comment you are typing.
+Each pull request you open gets a tab. Click it, or use Cmd+1 to Cmd+9, Ctrl+Tab and Ctrl+Shift+Tab. Cmd+W closes the open
+tab, and Shift+Cmd+W the window. A tab keeps your place in the diff and the comment you are typing.
 
 "Start agent review" runs per pull request, so several can be reviewed at once while you read another. The tab and the list show
 which ones are running, and a green tick marks one that finished while you were elsewhere. Closing a tab stops its
