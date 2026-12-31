@@ -127,7 +127,10 @@ class Pulls:
             if seen:
                 head, marked = seen.result()
                 drawn = localgit.run("git", "-C", clone, "rev-parse", f"refs/review/{number}/head").strip()
-                return marked if head == drawn else host.viewed(repo, number)[1]
+                if head != drawn:
+                    head, marked = host.viewed(repo, number)
+                if head == drawn:
+                    return marked
         except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
             emit({"type": "error", "text": f"Viewed files not read from {host.name}: {error}"})
         kept = self.store.viewed(repo["name"], number)

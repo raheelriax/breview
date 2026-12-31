@@ -147,6 +147,8 @@ assert ticked(full_app) == (set(), []), "unmarked on the service, so unmarked he
 answers = [("older", {"a.ts", "run.sh"}), (git_head(), {"run.sh"})]
 full.viewed = lambda *_: answers.pop(0)
 assert ticked(full_app) == ({"run.sh"}, []) and not answers, "marks of another commit are asked again"
+full.viewed = lambda *_: ("newer", {"a.ts", "run.sh"})
+assert ticked(full_app) == ({"a.ts"}, []), "marks of another commit are never shown, only what this Mac remembers"
 full.viewed = full.set_viewed = down
 assert ticked(full_app) == ({"a.ts"}, ["Viewed files not read from Fullhub: offline"]), "without the service, what this Mac remembers"
 try:
