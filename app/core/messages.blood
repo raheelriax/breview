@@ -146,8 +146,10 @@ pub enum Msg {
     AddWith { by: AddBy }
     PickFolder { why: str }
     DropFolder { at: u64 }
-    FolderRemote { at: u64, value: str }
-    FolderService { at: u64, value: str }
+    FolderPick { at: u64, what: str, value: str }
+    LookAgain { at: u64 }
+    AddSecond
+    AskPlace
     Address(ui.FieldChange)
     Into(ui.FieldChange)
     CheckAddress

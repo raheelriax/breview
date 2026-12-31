@@ -52,6 +52,8 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             sh.every("update", std.time.seconds(UPDATE_EVERY), Msg.UpdateDue)
             if s.filter_due { sh.every("filter", std.time.millis(FILTER_AFTER), Msg.FilterDiff) }
             if s.address_due { sh.every("address", std.time.millis(CHECK_AFTER), Msg.CheckAddress) }
+            if s.adding && is_waiting(s) { sh.every("adding", std.time.seconds(1), Msg.AddSecond) }
+            if s.settings && s.place.action == "again" { sh.every("place", std.time.seconds(PLACE_AGAIN), Msg.AskPlace) }
             if !s.cloning.is_empty() { sh.every("clone", std.time.seconds(1), Msg.CloneSecond) }
             if s.prompt_dirty { sh.every("check", std.time.millis(CHECK_AFTER), Msg.CheckPrompt) }
             if !s.unseen.is_empty() && s.number > 0 { sh.every("look", std.time.seconds(1), Msg.Look) }

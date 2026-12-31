@@ -136,6 +136,10 @@ pub struct State {
     adding: bool = false
     adding_by: AddBy = .Folder
     keeping: bool = false
+    finding: bool = false
+    found_state: str = ""
+    found_text: str = ""
+    found_action: str = ""
     folders: Vec<Folder> = []
     address: ui.TextField = ui.TextField {}
     into: ui.TextField = ui.TextField {}
