@@ -33,6 +33,7 @@ Lock files are skipped, and the status line says so. Generated files and snapsho
 
 Notes, your saved answers and GitHub comments sit in one conversation under the lines they are about. Long ones
 are cut to a few lines until you open them, and resolved ones are folded. Marking a file as Viewed folds it.
+The marks are the ones on GitHub: BReview reads them when a pull request opens, and marks the file there when you tick it here.
 Notes move with their code, and ones written for another pull request on the same file are labelled with its number.
 
 ## Unified or split

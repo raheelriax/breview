@@ -208,7 +208,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.folded[file] = s.files[file].viewed && s.folds
             weave(mut s)
             let f = s.files[file].clone()
-            s.outbox.push(Post { path: "/viewed", body: std.json.encode(ViewedRequest { repo: s.repo.clone(), number: s.number, path: f.path, digest: f.digest, on: f.viewed }) })
+            s.marks_out.push(Post { path: "/viewed", body: std.json.encode(ViewedRequest { repo: s.repo.clone(), number: s.number, head: s.head.clone(), path: f.path, digest: f.digest, on: f.viewed }) })
         },
         Msg.GroupBy { group } => { s.group = group; regroup(mut s) },
         Msg.ThenBy { group } => { s.then = group; regroup(mut s) },

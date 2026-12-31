@@ -21,6 +21,9 @@ FIELDS = "number,title,author,headRefName,headRefOid,baseRefName,state,isDraft,u
 THREADS = """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
 pullRequest(number:$number){reviewThreads(first:100){totalCount nodes{isResolved isOutdated path line diffSide
 comments(first:30){nodes{author{login} createdAt body}}}}}}}"""
+VIEWED = """query($owner:String!,$name:String!,$number:Int!,$endCursor:String){repository(owner:$owner,name:$name){
+pullRequest(number:$number){headRefOid files(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{path viewerViewedState}}}}}"""
+SET_VIEWED = "mutation($id:ID!,$path:String!){%s(input:{pullRequestId:$id,path:$path}){clientMutationId}}"
 RECENT = "number,title,author,state,isDraft,headRefName,headRefOid,baseRefName,body,files,mergeCommit,updatedAt"
 READ = "title,author,state,isDraft,headRefName,baseRefName,body"
 
@@ -86,7 +89,7 @@ def recent(pr: dict) -> RecentPull:
 class GitHub(Origin):
     name = "GitHub"
     features = Features(pulls=True, approve=True, request_changes=True, line_ranges=True, draft_state=True, decision=True, checks=True, required_checks=True,
-                        merge_state=True, labels=True, resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, shared_notes=True)
+                        merge_state=True, labels=True, resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, viewed=True, shared_notes=True)
 
     def __init__(self, connection: Connection = Connection("github", HOME)):
         self.connection, self.login = connection, ""
@@ -190,6 +193,21 @@ class GitHub(Origin):
         return [Thread(path=t["path"], line=t["line"], side="old" if t["diffSide"] == "LEFT" else "new", resolved=t["isResolved"], outdated=t["isOutdated"],
                        comments=[Comment(author=(c["author"] or {}).get("login", "ghost"), body=c["body"], created=_stamp(c["createdAt"])) for c in t["comments"]["nodes"]])
                 for t in found["nodes"]], found["totalCount"]
+
+    def viewed(self, repo: dict, number: int) -> tuple[str, set[str]]:
+        owner, name = self.path(repo).split("/")
+        out = self.gh("api", "graphql", "--paginate", "-f", f"query={VIEWED}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}",
+                      "--jq", '.data.repository.pullRequest | [.headRefOid, [.files.nodes[] | select(.viewerViewedState == "VIEWED") | .path]] | @json')
+        pages = [json.loads(line) for line in out.split("\n") if line]
+        heads = {head for head, _ in pages}
+        return heads.pop() if len(heads) == 1 else "", {path for _, paths in pages for path in paths}
+
+    def set_viewed(self, repo: dict, number: int, head: str, path: str, on: bool):
+        change = SET_VIEWED % ("markFileAsViewed" if on else "unmarkFileAsViewed")
+        node, now = self.gh("api", f"repos/{self.path(repo)}/pulls/{number}", "--jq", '.node_id + " " + .head.sha').split()
+        if on and now != head:
+            raise RuntimeError("the pull request has new commits, so open it again first")
+        self.gh("api", "graphql", "-f", f"query={change}", "-f", f"id={node}", "-f", f"path={path}")
 
     def own_comments(self, repo: dict, number: int) -> list[OwnComment]:
         out = self.gh("api", f"repos/{self.path(repo)}/pulls/{number}/comments?per_page=100", "--paginate", "--jq",
