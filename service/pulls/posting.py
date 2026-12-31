@@ -58,7 +58,10 @@ def build(files: list[dict], drafts: list[dict], summary: str, verdict: str, hea
     code moved out of the diff is folded into the body text instead, its draft_id listed separately so it is
     still accounted for once the host reports whether the body posted. start and end tell where the first and last line are on both sides."""
     by_path, comments, loose, folded = {f["path"]: f for f in files}, [], [], []
+    replies = [{"draft_id": d["id"], "thread": d["thread"], "body": d["body"]} for d in drafts if d.get("thread")]
     for draft in drafts:
+        if draft.get("thread"):
+            continue
         file = by_path.get(draft["path"])
         lines = anchor(file["rows"], draft) if file and draft["side"] != "file" else None
         if lines is None:
@@ -69,11 +72,11 @@ def build(files: list[dict], drafts: list[dict], summary: str, verdict: str, hea
         comments.append({"draft_id": draft["id"], "path": draft["path"], "from": file["from"] or draft["path"], "side": draft["side"], "first": lines[0], "last": lines[1],
                          "start": spot(file["rows"], draft["side"], lines[0]), "end": spot(file["rows"], draft["side"], lines[1]), "body": draft["body"]})
     body = "\n\n".join(part for part in (summary.strip(), "\n".join(loose)) if part)
-    if not body and not comments and verdict != "approve":
+    if not body and not comments and not replies and verdict != "approve":
         raise ValueError("Add a comment or a summary first")
-    if not body and verdict != "approve":
+    if not body and (comments and verdict == "comment" or verdict == "request_changes"):
         body = BELOW
-    return {"head": head, "verdict": verdict, "body": body, "comments": comments, "folded": folded}
+    return {"head": head, "verdict": verdict, "body": body, "comments": comments, "folded": folded, "replies": replies}
 
 
 def content(comment: dict) -> list[tuple]:
@@ -90,10 +93,18 @@ def unposted(comments: list[dict], posted: list[OwnComment]) -> list[dict]:
     return out
 
 
+def unsaid(replies: list[dict], threads: list, me: str) -> list[dict]:
+    """The replies that are not in their thread yet."""
+    text = lambda body: body.replace("\r\n", "\n").strip()
+    there = {(t.id, text(c.body)) for t in threads for c in t.comments if c.author == me}
+    return [r for r in replies if (r["thread"], text(r["body"])) not in there]
+
+
 def arrived(review: dict, sent: list[dict], outcomes: dict) -> list[int]:
     """The drafts that are on the pull request now. A copy shares the outcome of the one that was sent."""
     told = [(content(c), outcomes.get(c["draft_id"])) for c in sent]
     found = [c["draft_id"] for c in review["comments"] if next((state for same, state in told if same == content(c)), "posted") == "posted"]
+    found += [r["draft_id"] for r in review["replies"] if outcomes.get(r["draft_id"], "posted") == "posted"]
     return found + [i for i in review["folded"] if outcomes.get(i) == "posted"]
 
 

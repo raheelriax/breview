@@ -68,7 +68,7 @@ def neutral(adapter, repo):
 
 
 def all_posted(review):
-    return ReviewResult(url="url", comments={i: "posted" for i in [*(c["draft_id"] for c in review["comments"]), *review["folded"]]},
+    return ReviewResult(url="url", comments={i: "posted" for i in [*(c["draft_id"] for c in review["comments"]), *review["folded"], *(r["draft_id"] for r in review.get("replies", []))]},
                         body="posted" if review["body"] else "skipped", verdict="posted")
 
 

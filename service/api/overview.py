@@ -43,6 +43,23 @@ class Overview:
         except FAILURES as error:
             emit({**said, "failed": failure(error, host.name)})
 
+    def reply(self, args, emit):
+        """Posts at once: in a thread, or on the whole pull request when there is no thread."""
+        repo, number, thread, body = self.repos[args["repo"]], int(args["number"]), args["id"], str(args["body"]).strip()
+        host = get(repo)
+        if not body:
+            raise ValueError("Type a comment first")
+        host.require("reply" if thread else "conversation", "replying in a thread" if thread else "comments on the whole pull request")
+        said = {"type": "replied", "repo": repo["name"], "number": number, "id": thread}
+        try:
+            host.reply(repo, number, thread, body) if thread else host.comment(repo, number, body)
+        except FAILURES as error:
+            emit({**said, "failed": failure(error, host.name)})
+            return
+        emit({**said, "failed": ""})
+        if thread and args["resolve"]:
+            self.resolve({**args, "on": True}, emit)
+
     def with_code(self, host, repo, number, threads) -> list:
         bare = lambda t: not t.hunk and t.line and t.path and not t.outdated
         if not any(map(bare, threads)):
@@ -65,7 +82,7 @@ class Overview:
         def thread(t):
             code = diff.thread_code(t)
             return {"id": t.id, "path": t.path or "", "side": t.side, "line": t.line or 0, "first": t.lines[0] if t.lines else 0, "last": t.lines[1] if t.lines else 0, "outdated": t.outdated,
-                    "resolved": t.resolved, "by": "you" if t.resolved_by == me else t.resolved_by, "resolve": host.features.resolve and t.may_resolve, "reply": t.may_reply, "url": t.url, "review": t.review,
+                    "resolved": t.resolved, "by": "you" if t.resolved_by == me else t.resolved_by, "resolve": host.features.resolve and t.may_resolve, "reply": host.features.reply and t.may_reply, "url": t.url, "review": t.review,
                     "code": code[:CODE_MOST], "more": max(len(code) - CODE_MOST, 0), "comments": [comment(c) for c in t.comments]}
         placed = sorted((t for t in threads if t.comments), key=lambda t: (t.path or "", t.lines[-1:] or [0]))
         started = {}

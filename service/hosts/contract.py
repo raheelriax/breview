@@ -29,6 +29,7 @@ class Features:
     viewed: bool = False
     resolve: bool = False
     conversation: bool = False
+    reply: bool = False
     shared_notes: bool = False
 
     @property
@@ -45,6 +46,7 @@ NEEDS = {
     "viewed": ("viewed", "set_viewed"),
     "resolve": ("set_resolved",),
     "conversation": ("conversation", "comment"),
+    "reply": ("reply",),
 }
 
 
@@ -192,6 +194,10 @@ class Origin(ABC):
 
     def comment(self, repo: dict, number: int, body: str):
         """Posts a comment on the whole pull request at once."""
+        raise NotImplementedError
+
+    def reply(self, repo: dict, number: int, thread: str, body: str):
+        """Posts a reply in a thread at once. A reply that waits for the review is in the replies of submit."""
         raise NotImplementedError
 
     def viewed(self, repo: dict, number: int) -> tuple[str, set[str]]:

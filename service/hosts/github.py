@@ -27,6 +27,8 @@ comments(last:100){nodes{id author{login __typename} body createdAt url isMinimi
 reviews(last:100){nodes{id author{login __typename} body state createdAt submittedAt url}}}}}"""
 ABOUT = """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
 author{login} body createdAt lastEditedAt url}}}"""
+REPLY = "mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){clientMutationId}}"
+REPLY_IN = "mutation($thread:ID!,$body:String!,$review:ID!){addPullRequestReviewThreadReply(input:{pullRequestReviewId:$review,pullRequestReviewThreadId:$thread,body:$body}){clientMutationId}}"
 SET_RESOLVED = "mutation($id:ID!){%s(input:{threadId:$id}){thread{isResolved}}}"
 VIEWED = """query($owner:String!,$name:String!,$number:Int!,$endCursor:String){repository(owner:$owner,name:$name){
 pullRequest(number:$number){headRefOid files(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{path viewerViewedState}}}}}"""
@@ -100,7 +102,7 @@ def recent(pr: dict) -> RecentPull:
 class GitHub(Origin):
     name = "GitHub"
     features = Features(pulls=True, approve=True, request_changes=True, line_ranges=True, draft_state=True, decision=True, checks=True, required_checks=True,
-                        merge_state=True, labels=True, resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, viewed=True, resolve=True, conversation=True, shared_notes=True)
+                        merge_state=True, labels=True, resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, viewed=True, resolve=True, conversation=True, reply=True, shared_notes=True)
 
     posting = "All comments together"
     kept = "Signed in with the GitHub CLI. BReview does not keep your password or token."
@@ -231,6 +233,9 @@ class GitHub(Origin):
     def comment(self, repo: dict, number: int, body: str):
         self.gh("api", f"repos/{self.path(repo)}/issues/{number}/comments", "--method", "POST", "--input", "-", send=json.dumps({"body": body}).encode())
 
+    def reply(self, repo: dict, number: int, thread: str, body: str):
+        self.gh("api", "graphql", "-f", f"query={REPLY}", "-f", f"thread={thread}", "-f", f"body={body}")
+
     def viewed(self, repo: dict, number: int) -> tuple[str, set[str]]:
         owner, name = self.path(repo).split("/")
         out = self.gh("api", "graphql", "--paginate", "-f", f"query={VIEWED}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}",
@@ -255,11 +260,13 @@ class GitHub(Origin):
     def submit(self, repo: dict, number: int, review: dict) -> ReviewResult:
         """Posts one review in a single call - comments, body and verdict all succeed or fail together on GitHub.
         `ids` is every draft_id the caller passed in (anchored or folded into the body text); each gets the same outcome."""
-        ids = [c["draft_id"] for c in review["comments"]] + list(review.get("folded", []))
+        ids = [c["draft_id"] for c in review["comments"]] + list(review.get("folded", [])) + [r["draft_id"] for r in review.get("replies", [])]
         payload = {"commit_id": review["head"], "event": EVENTS[review["verdict"]], "body": review["body"] or "",
                    "comments": [{"path": c["path"], "body": c["body"], "side": "LEFT" if c["side"] == "old" else "RIGHT",
                                  **({"start_line": c["first"], "start_side": "LEFT" if c["side"] == "old" else "RIGHT"} if c["first"] < c["last"] else {}),
                                  "line": c["last"]} for c in review["comments"]]}
+        if review.get("replies"):
+            return self.submit_with_replies(f"repos/{self.path(repo)}/pulls/{number}/reviews", payload, review, ids)
         try:
             done = subprocess.run(["gh", "api", f"repos/{self.path(repo)}/pulls/{number}/reviews", "--method", "POST", "--input", "-"],
                                   input=json.dumps(payload).encode(), capture_output=True, timeout=60, env=self.env())
@@ -275,6 +282,35 @@ class GitHub(Origin):
             error = "GitHub refused the review: " + ("; ".join(filter(None, reasons)) or reply.get("message") or done.stderr.decode()[-200:].strip())
             return ReviewResult(url="", comments={i: "failed" for i in ids}, body="failed", verdict="failed", error=error)
         return ReviewResult(url=reply.get("html_url", ""), comments={i: "posted" for i in ids}, body="posted" if review["body"] else "skipped", verdict="posted")
+
+    def submit_with_replies(self, reviews: str, payload: dict, review: dict, ids: list[int]) -> ReviewResult:
+        """GitHub takes a reply only into a review that is still pending. Nobody sees any of it before the last step."""
+        verdict, sent = {k: payload.pop(k) for k in ("event", "body")}, json.dumps
+        result = lambda outcome, error: ReviewResult(url="", comments={i: outcome for i in ids}, body=outcome, verdict=outcome, error=error)
+        pending, last = None, False
+        try:
+            pending = json.loads(self.gh("api", reviews, "--method", "POST", "--input", "-", send=sent(payload).encode()))
+            for reply in review["replies"]:
+                self.gh("api", "graphql", "-f", f"query={REPLY_IN}", "-f", f"review={pending['node_id']}", "-f", f"thread={reply['thread']}", "-f", f"body={reply['body']}")
+            last = True
+            done = json.loads(self.gh("api", f"{reviews}/{pending['id']}/events", "--method", "POST", "--input", "-", send=sent(verdict).encode()))
+        except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            silent = not isinstance(error, RuntimeError) or bool(UNREACHED.search(str(error)))
+            if last and silent:
+                return result("unknown", f"Timed out waiting for {self.name}; it may still have received the review")
+            why = f"{self.name} did not answer" if silent else f"{self.name} refused the review: {str(error).removeprefix('gh: ')}"
+            return result("failed", why + self.withdrawn(reviews, pending, silent))
+        return ReviewResult(url=done.get("html_url", ""), comments={i: "posted" for i in ids}, body="posted" if review["body"] else "skipped", verdict="posted")
+
+    def withdrawn(self, reviews: str, pending: dict | None, silent: bool) -> str:
+        left = f". Some of it may still be pending on {self.name}. Delete it there before you try again"
+        if not pending:
+            return left if silent else ""
+        try:
+            self.gh("api", f"{reviews}/{pending['id']}", "--method", "DELETE")
+        except (RuntimeError, OSError, KeyError, subprocess.SubprocessError):
+            return left
+        return ""
 
     def recent_prs(self, repo: dict, live: int, merged: int) -> list[RecentPull]:
         def ask(state, most):

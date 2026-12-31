@@ -69,7 +69,7 @@ gitlab_review.call = lambda _host, method, *given: {"username": now[0]} if metho
 host.comment(repo, 7, "/merge")
 host.set_resolved(repo, 7, "gid://gitlab/Discussion/ab12", True)
 now[0] = "someone"
-for change in (lambda: host.comment(repo, 7, "Hi"), lambda: host.set_resolved(repo, 7, "ab12", False)):
+for change in (lambda: host.comment(repo, 7, "Hi"), lambda: host.reply(repo, 7, "ab12", "Hi"), lambda: host.set_resolved(repo, 7, "ab12", False)):
     try:
         change()
         raise AssertionError("another account must not post")
@@ -185,12 +185,12 @@ COMMENTS = [{"draft_id": 1, "path": "a.ts", "from": "was.ts", "side": "new", "fi
             {"draft_id": 2, "path": "a.ts", "from": "was.ts", "side": "old", "first": 3, "last": 3, "start": place("del", 3, 3), "end": place("del", 3, 3), "body": "second"}]
 
 
-def post(server, verdict="comment", comments=COMMENTS, body="Sum", head="h1", folded=()):
+def post(server, verdict="comment", comments=COMMENTS, body="Sum", head="h1", folded=(), replies=()):
     was = subprocess.run
     subprocess.run = server.run
     host.api = lambda *_, **__: json.dumps({"data": {"currentUser": {"username": server.odd.get("me", "me")}, "project": {"mergeRequest": copy.deepcopy(server.state())}}})
     try:
-        return host.submit(repo, 7, {"head": head, "verdict": verdict, "body": body, "comments": comments, "folded": list(folded)})
+        return host.submit(repo, 7, {"head": head, "verdict": verdict, "body": body, "comments": comments, "folded": list(folded), "replies": list(replies)})
     finally:
         subprocess.run = was
         del host.api
@@ -206,6 +206,13 @@ assert server.published[0]["note"] == "first\n\\/merge" and (spot["old_path"], s
 assert spot["line_range"] == {"start": {"line_code": f"{code}_2_2", "type": None, "old_line": 2, "new_line": 2}, "end": {"line_code": f"{code}_4_3", "type": "new", "old_line": None, "new_line": 3}}
 other = server.published[1]["position"]
 assert other["old_line"] == 3 and "new_line" not in other and "line_range" not in other and "position" not in server.published[2]
+
+server = Server()
+said = dict(comments=COMMENTS[:1], body="", replies=[{"draft_id": 5, "thread": "gid://gitlab/Discussion/ab12", "body": "/close"}])
+done = post(server, **said)
+assert done.comments == {1: "posted", 5: "posted"} and server.sent[2][2] == {"note": "\\/close", "in_reply_to_discussion_id": "ab12"}
+server = Server(POST="close")
+assert set(post(server, **said).comments.values()) == {"failed"} and server.drafts == [] == server.published
 
 bare = Server()
 assert post(bare, "approve", [], "").verdict == "posted" and [step for _, step, _ in bare.sent] == ["draft_notes", "approve"]
