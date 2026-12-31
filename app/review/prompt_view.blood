@@ -88,7 +88,7 @@ fn draw_start(s: State, mut v: ui.View<Msg>) {
     let right = submit_width(s, mut v) + (if narrow(s) { SPACE_12 + SPACE_8 } else { SPACE_16 + SPACE_12 })
     v.row("aside", ui.Box { w: .Fill, h: .Fill, style: clear }) { mut v => v.on_click(Msg.CloseStart) }
     if !asking_now(s) { v.key(.Escape, ui.Mods {}, Msg.CloseStart) }
-    if !s.starting { v.key(.Enter, ui.Mods {}, Msg.StartReview) }
+    v.key(.Enter, ui.Mods {}, Msg.StartReview)
     v.row("start", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { top: POPUP_TOP, right: std.num.min(right, std.num.max(s.width - PANEL_WIDTH - SPACE_8, SPACE_8)) } }) { mut v =>
         v.col("pop", ui.Box { w: .Fixed { pt: PANEL_WIDTH }, h: .Hug, gap: SPACE_8, style: box, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_16, bottom: SPACE_16 } }) { mut v =>
             v.on_click(Msg.Stay)
@@ -101,13 +101,12 @@ fn draw_start(s: State, mut v: ui.View<Msg>) {
                     v.text("p", "Prompt", strong)
                     if edited { chip(mut v, "edited", "Edited", INLINE_CODE, SPACE_6, tag, ring) }
                     v.row("room", ui.Box { w: .Fill }) { _v => }
-                    if edited && !s.starting { press_button(mut v, "undo", "Undo changes", true, plain_look(t, t.accent), Msg.UndoPrompt) }
+                    if edited { press_button(mut v, "undo", "Undo changes", true, plain_look(t, t.accent), Msg.UndoPrompt) }
                 }
                 v.text("note", prompt_note(s), dim)
             }
-            draw_prompt(s, mut v, !s.starting)
-            let failed = if job_of(s, s.repo, s.number) is .Some(j) { s.jobs[j].failed && !s.starting } else { false }
-            if failed { told(mut v, "failed", ICON_WARNING, "The agent did not start. Your prompt is kept.", t.danger) } else { draw_check(s, mut v) }
+            draw_prompt(s, mut v, true)
+            draw_check(s, mut v)
             if s.mode == "post" { told(mut v, "posts", ICON_WARNING, "Findings are posted to GitHub without a check.", t.pending) }
             if edited && !value_of(s.prompt_box).trim().is_empty() {
                 v.row("keep", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_8, align: .Center }) { mut v =>
@@ -119,7 +118,7 @@ fn draw_start(s: State, mut v: ui.View<Msg>) {
             draw_received(s, mut v)
             v.row("do", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_8, justify: .End, align: .Center }) { mut v =>
                 press_button(mut v, "cancel", "Cancel", false, plain_look(t, t.muted), Msg.CloseStart)
-                if s.starting { idle_button(mut v, t, "go", "Starting…", .Hug) } else { labelled(mut v, "go", s.mark, "Start agent review", false, t.agent, agent_look(t), Msg.StartReview) }
+                labelled(mut v, "go", s.mark, "Start agent review", false, t.agent, agent_look(t), Msg.StartReview)
             }
         }
     }

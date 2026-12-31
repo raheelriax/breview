@@ -112,6 +112,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         if s.menu == Menu.View { draw_view_menu(s, mut v) }
         if s.menu == Menu.Checks { draw_checks(s, mut v) }
         if s.menu == Menu.Labels { draw_labels_menu(s, mut v) }
+        if s.menu == Menu.Update { draw_update_popup(s, mut v) }
         if s.menu == Menu.Named { draw_name_menu(s, mut v) }
         if asking_now(s) { draw_ask_first(s, mut v) }
     }

@@ -53,6 +53,14 @@ pub enum Msg {
     Sure
     Keep
     Quit
+    CheckUpdate
+    UpdateDue
+    InstallUpdate
+    HideUpdate
+    StopHolding
+    Spend
+    About
+    Restart
     CloseHere
     LoadHome
     OpenRow { part: Part, at: u64 }

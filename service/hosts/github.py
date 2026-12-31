@@ -180,6 +180,14 @@ def identify(folder: Path) -> tuple[str, str]:
     return found["nameWithOwner"], found["visibility"]
 
 
+def own_comments(repo: dict, number: int) -> list[dict]:
+    """The reviewer's own comments on lines of a pull request, without replies. Side is the host-neutral old/new."""
+    out = localgit.run("gh", "api", f"repos/{repo['name']}/pulls/{number}/comments?per_page=100", "--paginate", "--jq",
+                        ".[] | select(.in_reply_to_id == null) | {path, side, body, author: .user.login, lines: [.line, .original_line]} | @json")
+    me = viewer(repo)
+    return [{**c, "side": "old" if c["side"] == "LEFT" else "new"} for c in map(json.loads, out.splitlines()) if c["author"] == me]
+
+
 def submit(repo: dict, number: int, review: dict) -> dict:
     """Posts one review in a single call - comments, body and verdict all succeed or fail together on GitHub.
     `ids` is every draft_id the caller passed in (anchored or folded into the body text); each gets the same outcome."""

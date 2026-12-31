@@ -20,6 +20,7 @@ remote = {"head": "h1", "author": "me"}
 github.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
 github.one_pr, github.viewer = lambda *_: remote, lambda _repo=None: "me"
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
+github.own_comments = lambda *_: []
 github.submit = lambda _repo, _number, review: sent.append(review) or {
     "url": "url", "comments": {c["draft_id"]: "posted" for c in review["comments"]} | {i: "posted" for i in review.get("folded", [])},
     "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None}

@@ -172,11 +172,23 @@ fn add_deed(mut s: State, j: u64, move d: Deed) {
 
 fn is_here(s: State, j: u64) -> bool { s.jobs[j].repo == s.repo && s.jobs[j].number == s.number }
 
+// The steps before the agent starts: what is said during and after each.
+fn setup_words(kind: str) -> Option<(str, str)> {
+    if kind == "setup" { return .Some(("Setting up the review", "Review requested")) }
+    if kind == "checkout" { return .Some(("Checking out the pull request", "Checked out the pull request")) }
+    if kind == "index" { return .Some(("Indexing the code with codegraph", "Indexed the code with codegraph")) }
+    if kind == "unindexed" { return .Some(("Continuing without a code index", "No code index, searching files instead")) }
+    if kind == "others" { return .Some(("Looking up other pull requests", "Looked up other pull requests")) }
+    .None
+}
+
 fn doing(d: Deed) -> str {
-    if d.kind == "read" { "Reading ${file_name(d.text)}" } else if d.kind == "search" { "Searching for ${d.text}" } else if d.kind == "start" { "Starting" } else { d.text.clone() }
+    if setup_words(d.kind) is .Some(words) { return words.0 }
+    if d.kind == "read" { "Reading ${file_name(d.text)}" } else if d.kind == "search" { "Searching for ${d.text}" } else if d.kind == "start" { "Starting the agent" } else { d.text.clone() }
 }
 
 fn done_text(s: State, d: Deed) -> str {
+    if setup_words(d.kind) is .Some(words) { return words.1 }
     if d.kind == "start" { return if d.text.is_empty() { "Started" } else { "Started with /${d.text}" } }
     if d.kind == "search" { return "Searched for ${d.text}" }
     if d.kind == "answer" { return "Answered your question" }

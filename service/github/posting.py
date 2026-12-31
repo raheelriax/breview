@@ -3,6 +3,7 @@ import html, re
 
 EVENTS = {"comment": "COMMENT", "approve": "APPROVE", "request_changes": "REQUEST_CHANGES"}
 CODE = ("add", "del", "ctx")
+BELOW = "Comments are on the lines below."
 
 
 def anchor(rows: list[dict], draft: dict) -> tuple[int, int] | None:
@@ -44,8 +45,18 @@ def build(files: list[dict], drafts: list[dict], summary: str, verdict: str, hea
     if not body and not comments and verdict != "approve":
         raise ValueError("Add a comment or a summary first")
     if not body and verdict != "approve":
-        body = "Comments are on the lines below."
+        body = BELOW
     return {"head": head, "verdict": verdict, "body": body, "comments": comments, "folded": folded}
+
+
+def unposted(comments: list[dict], posted: list[dict]) -> list[dict]:
+    """The comments that are not on GitHub yet, each once."""
+    text, out = lambda c: c["body"].replace("\r\n", "\n").strip(), []
+    for comment in comments:
+        on_github = any(p["path"] == comment["path"] and p["side"] == comment["side"] and comment["last"] in p["lines"] and text(p) == text(comment) for p in posted)
+        if not on_github and comment not in out:
+            out.append(comment)
+    return out
 
 
 def unread(text: str) -> str:

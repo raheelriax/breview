@@ -16,7 +16,7 @@ namespace breview
 
 @derive(std.Json) pub struct Answer {
     id: str, source: u64, path: str, side: str, first: u64, last: u64, code: str, kind: str
-    question: str, answer: str, outdated: bool, author: str, when: str
+    question: str, answer: str, outdated: bool, author: str, when: str, taken: str = ""
 }
 
 @derive(std.Json) struct AnswersEvent { r#type: str, repo: str, number: u64, answers: Vec<Answer>, summary: str, verdict: str }
@@ -67,6 +67,10 @@ namespace breview
 @derive(std.Json) struct SettingsRequest { action: str, repo: str, key: str, value: str, open_repo: str, open_number: u64 }
 @derive(std.Json) pub struct Step { title: str, about: str, command: str, link: str, state: str }
 @derive(std.Json) struct GuideEvent { r#type: str, agent: str, agents: Vec<Choice>, steps: Vec<Step> }
+
+@derive(std.Json) struct VersionEvent { r#type: str, version: str, source: bool, hidden: str }
+@derive(std.Json) pub struct UpdateEvent { r#type: str = "", state: str = "", latest: str = "", text: str = "" }
+@derive(std.Json) struct UpdateRequest { action: str, version: str }
 @derive(std.Json) struct ReadyEvent { r#type: str, ready: bool }
 @derive(std.Json) struct GuideRequest { action: str, agent: str, step: u64 }
 @derive(std.Json) struct OpenRequest { repo: str, number: u64 }

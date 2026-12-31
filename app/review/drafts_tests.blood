@@ -72,3 +72,17 @@ test "with asking turned off, one click submits" {
     press(mut s, Msg.Submit)
     assert s.sending && s.changes.len() == 1
 }
+
+test "a posted note is not offered for the review again" {
+    let s = reviewed()
+    s.answers = [known("n4", "bug", 5, 5, "new\n")]
+    weave(mut s)
+    assert !drafted(s, 0)
+    press(mut s, Msg.AddToReview { answer: 0 })
+    assert std.json.decode<DraftRequest>(s.changes[0].body)?.origin == "n4"
+    for state in ["open", "posted"] { s.answers[0].taken = state.clone(); assert drafted(s, 0) }
+    weave(mut s)
+    assert s.note_counts[0] == 0 && panel_notes(s).len() == 1
+    s.answers[0].taken = "removed"
+    assert !drafted(s, 0)
+}

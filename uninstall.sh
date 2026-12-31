@@ -3,7 +3,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$(realpath "$0")")" && pwd)
 cache="$HOME/.cache/breview"
-paths=("$HOME/Applications/BReview.app" "$HOME/Library/Application Support/breview" "$HOME/Library/Logs/breview.log")
+paths=("$HOME/Applications/BReview.app" "$HOME/Library/Application Support/breview" "$HOME/Library/Logs/breview.log" "$cache/update.log")
 case "$*" in
   "") paths+=("$cache/repos" "$cache/index" "$cache/worktrees" "$cache/others") ;;
   --all) paths+=("$HOME/.config/breview" "$cache") ;;

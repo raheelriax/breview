@@ -11,12 +11,11 @@ from tests.helpers import git, note
 sent, config = [], Path(tempfile.mkdtemp()) / "config.json"
 settings.save({"repos": [{"name": "o/r"}]}, config)
 app = service.Service(Store(Path(tempfile.mkdtemp()) / "s.sqlite"), Path(tempfile.mkdtemp()), config)
-
-
 class PretendHost:
     bare_clone = staticmethod(lambda *_: None)
     one_pr = staticmethod(lambda *_: {"head": "h1", "author": "me"})
     viewer = staticmethod(lambda _repo=None: "me")
+    own_comments = staticmethod(lambda *_: [])
     submit = staticmethod(lambda _repo, _number, review: sent.append(review) or {
         "url": "url", "comments": {c["draft_id"]: "posted" for c in review["comments"]} | {i: "posted" for i in review.get("folded", [])},
         "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None})

@@ -119,9 +119,9 @@ fn radio(mut v: ui.View<Msg>, t: Theme, on: bool, inside: u32) {
     }
 }
 
-fn idle_button(mut v: ui.View<Msg>, t: Theme, key: str, label: str, wide: ui.Sizing) {
+fn idle_button(mut v: ui.View<Msg>, t: Theme, key: str, label: str, wide: ui.Sizing, kind: Type = .BodyStrong) {
     let st = v.style(ui.Style.plain().with_border(EDGE, rgb(t.border_subtle)).with_radius(RADIUS))
-    let ink = v.style(words(.BodyStrong, t.muted))
+    let ink = v.style(words(kind, t.muted))
     v.row(key, ui.Box { w: wide, h: .Fixed { pt: CONTROL }, align: .Center, justify: .Center, style: st, pad: ui.Insets { left: SPACE_12, right: SPACE_12 } }) { mut v => v.text("l", label, ink) }
 }
 

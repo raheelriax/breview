@@ -28,7 +28,7 @@ fn tab_keys(s: State, mut v: ui.View<Msg>) {
 fn tab_room(s: State) -> (f32, u64, u64) {
     let count = s.marks.len()
     if count == 0 { return (TAB_WIDTH, 0, 0) }
-    let free = main_width(s) - SPACE_8 * 2.0 - HOME_BUTTON - SPACE_2 - (if list_shown(s) { 0.0 } else { CONTROLS_ROOM + ICON_WIDTH + SPACE_8 })
+    let free = main_width(s) - SPACE_8 * 2.0 - HOME_BUTTON - SPACE_2 - (if list_shown(s) { 0.0 } else { CONTROLS_ROOM + ICON_WIDTH + SPACE_8 }) - (if update_sign(s).is_empty() { 0.0 } else { UPDATE_SIGN + SPACE_2 })
     let fits = std.num.max((free / (TAB_MIN + SPACE_2)).to_u64(), 1)
     let drawn = std.num.min(count, fits)
     let wide = std.num.clamp(free / drawn.to_f32() - SPACE_2, TAB_MIN, TAB_WIDTH)
@@ -77,5 +77,7 @@ fn draw_tabs(s: State, mut v: ui.View<Msg>) {
                 }
             }
         }
+        if !update_sign(s).is_empty() { v.row("room", ui.Box { w: .Fill, h: .Fill }) { _v => } }
+        draw_update_sign(s, mut v)
     }
 }
