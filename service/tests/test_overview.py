@@ -72,3 +72,23 @@ bare = Bare()
 bare.talk, bare.said = [talk()], full.said
 plain = load(service(bare))["talk"]
 assert plain["remarks"] == [] and plain["threads"][0]["resolve"] is False
+
+
+def resolve(app, on=True):
+    said = []
+    app.resolve({"repo": "acme/orders", "number": 7, "id": "T1", "on": on}, said.append)
+    return said
+
+
+full = Full()
+full.talk = [talk(), talk(id="T2")]
+app = service(full)
+assert resolve(app) == [{"type": "resolved", "repo": "acme/orders", "number": 7, "id": "T1", "on": True, "failed": ""}]
+assert [t.resolved for t in full.talk] == [True, False], "only the thread that was asked for"
+assert resolve(app, on=False)[0]["on"] is False and not full.talk[0].resolved
+full.set_resolved = lost
+assert resolve(app)[0]["failed"] == "Fullhub said: offline"
+bare = Bare()
+bare.set_resolved = lambda *_: full.sent.append("resolved")
+refused(lambda: resolve(service(bare)), "resolving threads")
+assert "resolved" not in full.sent

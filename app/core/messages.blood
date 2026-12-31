@@ -82,6 +82,7 @@ pub enum Msg {
     ChooseThreads { to: Picked }
     FoldThread { id: str }
     FoldBots
+    Resolve { id: str, on: bool }
     ShowThread { at: u64 }
     ReviewThreads { review: str }
     StepFile { down: bool }

@@ -17,6 +17,10 @@ priv fn on_page() -> State {
     s
 }
 
+priv fn settled(mut s: State, id: str, on: bool, failed: str) {
+    resolved_event(mut s, ResolvedEvent { r#type: "resolved", repo: s.repo.clone(), number: s.number, id: id.clone(), on: on, failed: failed.clone() })
+}
+
 priv fn page_shape(s: State) -> str {
     let out = ""
     for r in s.page.rows { out.push(match r {
@@ -53,6 +57,63 @@ test "the choice filters the threads, and a resolved one unfolds" {
     s.answers = [known("d", "draft", 5, 5, "new\n")]
     press(mut s, Msg.ChooseThreads { to: .Resolved })
     assert page_shape(s) == "about threads pending (1) "
+}
+
+test "resolving folds the thread in place, and the choice puts it where it belongs" {
+    let s = on_page()
+    press(mut s, Msg.Resolve { id: "t1", on: true })
+    press(mut s, Msg.Resolve { id: "t1", on: true })
+    assert s.marks_out.len() == 1 && s.marks_out[0].path == "/resolve" && page_shape(s) == "about threads 0 2 talk said0 bots "
+    settled(mut s, "t1", true, "")
+    assert page_shape(s) == "about threads (0) 2 talk said0 bots " && threads_in(s, .Open) == 1 && s.page.sending.is_empty()
+    press(mut s, Msg.Resolve { id: "t1", on: false })
+    settled(mut s, "t1", false, "")
+    assert page_shape(s) == "about threads 0 2 talk said0 bots " && threads_in(s, .Open) == 2
+    settled(mut s, "t1", true, "")
+    press(mut s, Msg.ChooseThreads { to: .Open })
+    assert page_shape(s) == "about threads 2 talk said0 bots "
+}
+
+test "a thread that was not resolved stays open and says why, also without any answer" {
+    let s = on_page()
+    press(mut s, Msg.Resolve { id: "t1", on: true })
+    settled(mut s, "t1", true, "GitHub did not answer.")
+    assert refusal(s, "t1") == "Not resolved. GitHub did not answer." && threads_in(s, .Open) == 2
+    press(mut s, Msg.Resolve { id: "t1", on: true })
+    assert refusal(s, "t1") == ""
+    s.ticked = .Some(s.marks_out[1].clone())
+    end_tick(mut s, "There was no answer.")
+    assert refusal(s, "t1") == "Not resolved. There was no answer." && s.page.sending.is_empty()
+    end_tick(mut s, "Twice")
+    assert s.page.refused.len() == 1
+}
+
+test "a thread resolved in the diff folds there, and in a tab that is not shown" {
+    let s = on_page()
+    to_diff(mut s)
+    s.opened = [4]
+    weave(mut s)
+    assert entries(s, 4)[0].look == Look.Person && entries(s, 4)[0].thread is .Some(_)
+    let tall = thread_height(s, 4)
+    settled(mut s, "t1", true, "")
+    assert entries(s, 4)[0].look == Look.Folded && thread_height(s, 4) < tall
+    let (repo, number) = (s.repo.clone(), s.number)
+    open_pr(mut s, 1)
+    resolved_event(mut s, ResolvedEvent { r#type: "resolved", repo: repo.clone(), number: number, id: "t1", on: false, failed: "" })
+    open_pr(mut s, 0)
+    assert s.number == number && threads_in(s, .Open) == 2
+}
+
+test "an open thread below a resolved one on the same line keeps its own row" {
+    let s = on_page()
+    s.lines = []
+    s.slots = []
+    s.slot_of = []
+    s.tops = []
+    s.noted = []
+    s.diff_list = empty_list(DIFF_ROW)
+    for r in [Row { k: "file", o: 0, n: 0, t: "src/a.ts" }, Row { k: "add", o: 0, n: 5, t: "new" }, Row { k: "author", o: 0, n: 0, t: "bo\tResolved\t2h ago\tt2" }, Row { k: "author", o: 0, n: 0, t: "ana\t\t1h ago" }, Row { k: "author", o: 0, n: 0, t: "ana\t\t1h ago\tt1" }] { add_row(mut s, r) }
+    assert entries(s, 1).len() == 2 && entries(s, 1)[0].hidden == 1 && entries(s, 1)[1].look == Look.Person
 }
 
 test "one half that fails keeps the other, and a stale answer is dropped" {
