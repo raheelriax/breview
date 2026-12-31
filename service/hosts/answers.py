@@ -78,13 +78,44 @@ class Comment(Answer):
 
 
 @dataclass(frozen=True)
+class Description(Answer):
+    author: str
+    body: str
+    created: float
+    edited: bool
+    url: str
+
+
+@dataclass(frozen=True)
+class Remark(Answer):
+    """A comment on the whole pull request, or a review. The verdict is commented, approved, changes_requested, dismissed, or empty for a comment."""
+    id: str
+    author: str
+    bot: bool
+    verdict: Literal["commented", "approved", "changes_requested", "dismissed", ""]
+    body: str
+    created: float
+    url: str
+
+
+@dataclass(frozen=True)
 class Thread(Answer):
-    """Without a path it is about the whole pull request, and without a line about the file."""
+    """Without a path it is about the whole pull request, and without a line about the file. lines are the first and the last one,
+    as they were when the line is gone, and empty for a whole file. hunk is the git hunk that ends at the last line. review is the id
+    of the review it came with."""
+    id: str
     path: str | None
     line: int | None
     side: Side
+    lines: list[int]
+    hunk: str
     resolved: bool
+    resolved_by: str
     outdated: bool
+    may_resolve: bool
+    may_reply: bool
+    review: str
+    url: str
     comments: list[Comment]
 
 

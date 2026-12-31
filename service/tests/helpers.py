@@ -3,7 +3,7 @@ import tempfile
 from pathlib import Path
 
 import hosts, localgit
-from hosts.answers import OwnComment, PullRequest, RecentPull, ReviewResult, Thread
+from hosts.answers import Comment, Description, OwnComment, PullRequest, RecentPull, Remark, ReviewResult, Thread
 from pulls import diff
 
 
@@ -47,12 +47,19 @@ def pull(**more):
                           "review": "", "updated": "2026-01-01T00:00:00Z", "created": "2026-01-01T00:00:00Z", "url": "u", "size": 0, **more})
 
 
+def talk(**more):
+    return Thread(**{"id": "T1", "path": "a.ts", "line": 3, "lines": [3, 3], "side": "new", "hunk": "", "resolved": False, "resolved_by": "", "outdated": False, "may_resolve": True,
+                     "may_reply": True, "review": "", "url": "u", "comments": [Comment(author="bo", body="Why?", created=1.0)], **more})
+
+
 def neutral(adapter, repo):
     """What every adapter has to answer, with stored answers of its service in place."""
     pr, (threads, total), recent = adapter.one_pr(repo, 7), adapter.threads(repo, 7), adapter.recent_prs(repo, 5, 5)[0]
     assert isinstance(pr, PullRequest) and isinstance(recent, RecentPull) and total >= len(threads)
     assert isinstance(threads[0], Thread) and threads[0].comments[0].author
     assert all(isinstance(c, OwnComment) and c.author == adapter.viewer() for c in adapter.own_comments(repo, 7))
+    assert isinstance(adapter.description(repo, 7), Description)
+    assert not adapter.features.conversation or all(isinstance(r, Remark) for r in adapter.conversation(repo, 7))
     about, text = adapter.read_pr(repo, 7)
     assert isinstance(about, RecentPull) and isinstance(text, str)
     assert not adapter.features.viewed or all(isinstance(path, str) for path in adapter.viewed(repo, 7)[1])

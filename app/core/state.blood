@@ -29,6 +29,10 @@ pub struct State {
     want_open: bool = false
     outbox: Vec<Post> = []
     marks_out: Vec<Post> = []
+    page: Overview = Overview {}
+    left_on_diff: Vec<str> = []
+    want_overview: str = ""
+    overview_in: std.bytes.Bytes = std.bytes.Bytes.new()
     ticking: std.bytes.Bytes = std.bytes.Bytes.new()
     picked: Option<(u64, u64)> = .None
     box: Composer = Composer {}

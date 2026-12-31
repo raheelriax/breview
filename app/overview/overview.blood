@@ -1,0 +1,229 @@
+namespace breview
+
+@derive(std.Json) struct OverviewRequest { repo: str, number: u64, fresh: bool }
+@derive(std.Json) pub struct AboutEvent { r#type: str, repo: str, number: u64, author: str = "", body: str = "", when: str = "", edited: bool = false, url: str = "", failed: str = "" }
+@derive(std.Json) pub struct ThreadCode { k: str, n: u64, t: str }
+@derive(std.Json) pub struct ThreadSaid { author: str, body: str, when: str, fresh: bool }
+@derive(std.Json) pub struct CodeThread {
+    id: str, path: str, side: str, line: u64, first: u64, last: u64, outdated: bool, resolved: bool, by: str, resolve: bool, reply: bool, url: str, review: str
+    code: Vec<ThreadCode>, more: u64, comments: Vec<ThreadSaid>
+}
+@derive(std.Json) pub struct PageRemark { author: str, body: str, when: str, fresh: bool, id: str, bot: bool, verdict: str, url: str, threads: u64 }
+@derive(std.Json) pub struct TalkEvent { r#type: str, repo: str, number: u64, total: u64 = 0, threads: Vec<CodeThread> = [], remarks: Vec<PageRemark> = [], failed: str = "" }
+
+@derive(Copy, Eq) pub enum Picked { Open, Resolved, All }
+
+pub enum OverviewRow {
+    About, AboutBars, AboutFailed
+    ThreadsTitle, Pending, Thread { at: u64 }, Folded { at: u64 }, NoThreads, Partly
+    TalkTitle, Said { at: u64 }, Bots, NoTalk
+    TalkBars, TalkFailed
+    End
+}
+
+pub struct Overview {
+    about: Option<AboutEvent> = .None, talk: Option<TalkEvent> = .None, about_failed: str = "", talk_failed: str = ""
+    waiting: bool = false, slow: bool = false, choice: Picked = .Open, whole: bool = false, unfolded: Vec<str> = [], bots: bool = false
+    rows: Vec<OverviewRow> = [], tops: Vec<i64> = [], tall: i64 = 0, list: ui.VList = empty_list(DIFF_ROW)
+}
+
+fn overview_key(s: State) -> str { "${s.repo}#${s.number}" }
+fn on_overview(s: State) -> bool { s.number > 0 && !s.left_on_diff.contains(overview_key(s)) }
+
+fn to_diff(mut s: State) {
+    if !on_overview(s) { return }
+    s.left_on_diff.push(overview_key(s))
+    while s.left_on_diff.len() > LEFT_MOST { let _ = s.left_on_diff.remove(0) ?? "" }
+}
+
+fn to_overview(mut s: State) {
+    if s.number == 0 { return }
+    s.left_on_diff = without(s.left_on_diff, overview_key(s))
+    lay_overview(mut s)
+}
+
+fn ask_overview(mut s: State, fresh: bool) {
+    if s.number == 0 { return }
+    s.page.waiting = true
+    s.page.slow = false
+    s.want_overview = std.json.encode(OverviewRequest { repo: s.repo.clone(), number: s.number, fresh: fresh })
+}
+
+fn overview_event(mut s: State, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"about") {
+        let e = std.json.decode<AboutEvent>(line)?
+        if e.repo != s.repo || e.number != s.number { return }
+        s.page.about_failed = e.failed.clone()
+        if e.failed.is_empty() { s.page.about = .Some(move e) }
+    } else {
+        let e = std.json.decode<TalkEvent>(line)?
+        if e.repo != s.repo || e.number != s.number { return }
+        s.page.talk_failed = e.failed.clone()
+        if e.failed.is_empty() { s.page.talk = .Some(move e) }
+    }
+    lay_overview(mut s)
+}
+
+fn end_overview(mut s: State) {
+    if !s.page.waiting { return }
+    s.page.waiting = false
+    let silent = "${origin_name(s, s.repo)} did not answer."
+    if s.page.about is .None && s.page.about_failed.is_empty() { s.page.about_failed = silent.clone() }
+    if s.page.talk is .None && s.page.talk_failed.is_empty() { s.page.talk_failed = silent.clone() }
+    lay_overview(mut s)
+}
+
+fn threads_in(s: State, choice: Picked) -> u64 {
+    let n: u64 = 0
+    if s.page.talk is .Some(talk) { for x in talk.threads { if choice == Picked.All || x.resolved == (choice == Picked.Resolved) { n += 1 } } }
+    n
+}
+
+// Where a thread stands in the diff. Nothing while the diff loads, or when its line is gone.
+fn thread_line(s: State, x: CodeThread) -> Option<u64> {
+    for f in 0..s.files.len() {
+        if s.files[f].path != x.path { continue }
+        let row = s.files[f].row
+        if row >= s.lines.len() { return .None }
+        if x.side == "file" || x.last == 0 { return .Some(row) }
+        if x.line == 0 { return .None }
+        let end = if f + 1 < s.files.len() { std.num.min(s.files[f + 1].row, s.lines.len()) } else { s.lines.len() }
+        for l in row..end { if is_code(s.lines[l].kind) && number_on(s.lines[l], x.side) == x.line { return .Some(l) } }
+        return .None
+    }
+    .None
+}
+
+fn show_thread(mut s: State, at: u64) {
+    let line: Option<u64> = .None
+    if s.page.talk is .Some(talk) { line = thread_line(s, talk.threads[at]) }
+    if line is .Some(l) {
+        to_diff(mut s)
+        unhide(mut s, l)
+        let f = file_at(s, l)
+        if f < s.folded.len() { s.folded[f] = false }
+        weave(mut s)
+        reveal(mut s, l)
+        let top = s.tops[s.slot_of[l]] - ui.engine.units(FILE_HEAD + DIFF_ROW * THREAD_ABOVE)
+        let _ = s.diff_list.scroll_to(std.num.max(top, 0))
+    }
+}
+
+fn page_width(s: State) -> f32 { std.num.clamp(diff_width(s) - SPACE_16 * 2.0, CARD_MIN, CARD_MAX) }
+fn about_text(s: State) -> f32 { page_width(s) - SPACE_14 * 2.0 - SPACE_4 }
+fn said_text(s: State) -> f32 { about_text(s) - AVATAR - SPACE_8 }
+
+// The first rows that fit in a height, and whether some were left out.
+fn cut_rows(move rows: Vec<MdRow>, most: f32) -> (Vec<MdRow>, bool) {
+    if rows_tall(rows) <= most { return (move rows, false) }
+    let out: Vec<MdRow> = []
+    let tall = 0.0
+    for r in rows { tall += r.tall; if tall > most { break }; out.push(r.clone()) }
+    (move out, true)
+}
+
+fn about_rows(s: State, body: str) -> (Vec<MdRow>, bool) {
+    let rows = markdown(body, about_text(s))
+    if s.page.whole { return (move rows, false) }
+    cut_rows(move rows, ABOUT_MOST)
+}
+
+fn page_said_tall(s: State, body: str) -> f32 { SPACE_10 * 2.0 + CARD_ROW + rows_tall(markdown(body, said_text(s))) }
+
+fn overview_height(s: State, row: OverviewRow) -> f32 {
+    match row {
+        OverviewRow.About => {
+            let e = s.page.about ?? { return 0.0 }
+            if e.body.trim().is_empty() { return EDGE * 2.0 + SPACE_40 + SPACE_12 + LINE_BODY + SPACE_14 }
+            let (rows, cut) = about_rows(s, e.body)
+            EDGE * 2.0 + SPACE_40 + SPACE_12 + rows_tall(rows) + SPACE_14 + (if cut { SPACE_8 + CONTROL_SMALL } else { 0.0 })
+        },
+        OverviewRow.AboutBars => ABOUT_BARS,
+        OverviewRow.TalkBars => TALK_BARS,
+        OverviewRow.AboutFailed => NOTE_LINE,
+        OverviewRow.TalkFailed => SPACE_24 + NOTE_LINE,
+        OverviewRow.ThreadsTitle => SECTION_TITLE,
+        OverviewRow.TalkTitle => SECTION_TITLE - SPACE_12,
+        OverviewRow.Pending => TOOLBAR + SPACE_12,
+        OverviewRow.Folded { .. } => CARD_FOOT + SPACE_12,
+        OverviewRow.Bots => CARD_FOOT + SPACE_12,
+        OverviewRow.NoThreads => NOTE_LINE + SPACE_12,
+        OverviewRow.NoTalk => NOTE_LINE + SPACE_12,
+        OverviewRow.Partly => LINE_BODY + SPACE_12,
+        OverviewRow.Thread { at } => {
+            let talk = s.page.talk ?? { return 0.0 }
+            let x = talk.threads[at]
+            let tall = EDGE * 2.0 + CARD_FOOT + x.code.len().to_f32() * DIFF_ROW + (if x.more > 0 { DIFF_ROW } else { 0.0 }) + (if x.resolved { CARD_FOOT } else { 0.0 }) + SPACE_12
+            for c in x.comments { tall += page_said_tall(s, c.body) + EDGE }
+            tall
+        },
+        OverviewRow.Said { at } => {
+            let talk = s.page.talk ?? { return 0.0 }
+            EDGE * 2.0 + page_said_tall(s, talk.remarks[at].body) + SPACE_12
+        },
+        OverviewRow.End => SPACE_24,
+    }
+}
+
+fn overview_rows(s: State) -> Vec<OverviewRow> {
+    let out: Vec<OverviewRow> = []
+    out.push(if s.page.about is .Some(_) { OverviewRow.About } else if s.page.about_failed.is_empty() { OverviewRow.AboutBars } else { OverviewRow.AboutFailed })
+    let talk = s.page.talk ?? {
+        out.push(if s.page.talk_failed.is_empty() { OverviewRow.TalkBars } else { OverviewRow.TalkFailed })
+        out.push(.End)
+        return out
+    }
+    out.push(.ThreadsTitle)
+    if !draft_ids(s).is_empty() { out.push(.Pending) }
+    if threads_in(s, s.page.choice) == 0 { out.push(.NoThreads) }
+    for i in 0..talk.threads.len() {
+        let x = talk.threads[i]
+        if s.page.choice != Picked.All && x.resolved != (s.page.choice == Picked.Resolved) { continue }
+        out.push(if x.resolved && !s.page.unfolded.contains(x.id) { OverviewRow.Folded { at: i } } else { OverviewRow.Thread { at: i } })
+    }
+    if talk.total > talk.threads.len() { out.push(.Partly) }
+    if can(s, s.repo).conversation {
+        out.push(.TalkTitle)
+        if talk.remarks.is_empty() { out.push(.NoTalk) }
+        for i in 0..talk.remarks.len() { if !talk.remarks[i].bot { out.push(.Said { at: i }) } }
+        if talk.remarks.any({ r => r.bot }) { out.push(.Bots) }
+        if s.page.bots { for i in 0..talk.remarks.len() { if talk.remarks[i].bot { out.push(.Said { at: i }) } } }
+    }
+    out.push(.End)
+    out
+}
+
+fn lay_overview(mut s: State) {
+    if !on_overview(s) { return }
+    let rows = overview_rows(s)
+    let heights: Vec<i64> = []
+    let tops: Vec<i64> = []
+    let all: i64 = 0
+    for r in rows { let h = ui.engine.units(overview_height(s, r)); tops.push(all); heights.push(h); all += h }
+    let at = s.page.list.offset()
+    let list = ui.VList.from(MAX_ROWS, 0, heights, Vec.filled<bool>(rows.len(), false), LIST_START, DIFF_ROW * WHEEL_ROWS)
+    list.view = ui.engine.units(std.num.max(s.height - header_tall(s) - SPACE_16, LIST_MIN))
+    s.page.rows = move rows
+    s.page.tops = move tops
+    s.page.tall = all
+    s.page.list = move list
+    let _ = s.page.list.scroll_to(at)
+}
+
+fn choose_threads(mut s: State, to: Picked) {
+    s.page.choice = to
+    s.page.unfolded = []
+    lay_overview(mut s)
+}
+
+fn to_review_threads(mut s: State, review: str) {
+    let first: Option<u64> = .None
+    let resolved = false
+    if s.page.talk is .Some(talk) { for i in 0..talk.threads.len() { if first is .None && talk.threads[i].review == review { first = .Some(i); resolved = talk.threads[i].resolved } } }
+    let wanted = first ?? { return }
+    if s.page.choice != Picked.All && resolved != (s.page.choice == Picked.Resolved) { choose_threads(mut s, .All) }
+    for i in 0..s.page.rows.len() {
+        let here = match s.page.rows[i] { OverviewRow.Thread { at } => at == wanted, OverviewRow.Folded { at } => at == wanted, _ => false }
+        if here { let _ = s.page.list.scroll_to(s.page.tops[i]); return }
+    }
+}

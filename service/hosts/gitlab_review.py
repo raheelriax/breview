@@ -75,6 +75,17 @@ def call(host, method: str, address: str, body: dict | None = None):
     raise Lost(why or f"{host.name} did not answer")
 
 
+def same_account(host, me: str):
+    if host.connection.account and me != host.connection.account:
+        raise RuntimeError(f"The GitLab CLI is signed in as {me} now, not as {host.connection.account}. Sign in again, or choose {me} for this repository")
+
+
+def send(host, method: str, address: str, body: dict):
+    """One change outside a review, from the right account only."""
+    same_account(host, call(host, "GET", "user")["username"])
+    call(host, method, address, body)
+
+
 def submit(host, repo: dict, number: int, review: dict) -> ReviewResult:
     """Comments arrive together or not at all. The verdict goes last, so an approval never arrives without its comments."""
     verdict, drafts = review["verdict"], host.rest(repo, number, "/draft_notes")
@@ -127,8 +138,7 @@ def approved(me: str, mr: dict) -> bool:
 
 
 def check(host, me: str, mr: dict, review: dict):
-    if host.connection.account and me != host.connection.account:
-        raise RuntimeError(f"The GitLab CLI is signed in as {me} now, not as {host.connection.account}. Sign in again, or choose {me} for this repository")
+    same_account(host, me)
     if review["head"] != mr["diffHeadSha"]:
         raise RuntimeError("New commits were pushed. Open the pull request again, check your draft, then submit")
     if review["verdict"] != "comment" and not mr["userPermissions"]["canApprove"] and not approved(me, mr):

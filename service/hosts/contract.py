@@ -5,7 +5,7 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 
 import localgit
-from hosts.answers import OwnComment, PullRequest, RecentPull, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
+from hosts.answers import Description, OwnComment, PullRequest, RecentPull, Remark, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
 
 
 @dataclass(frozen=True)
@@ -27,6 +27,8 @@ class Features:
     reviewed: bool = False
     pictures: bool = False
     viewed: bool = False
+    resolve: bool = False
+    conversation: bool = False
     shared_notes: bool = False
 
     @property
@@ -35,12 +37,14 @@ class Features:
 
 
 NEEDS = {
-    "pulls": ("viewer", "refs", "parse_link", "pull_url", "open_prs", "one_pr", "overview", "threads", "own_comments", "submit", "recent_prs", "read_pr"),
+    "pulls": ("viewer", "refs", "parse_link", "pull_url", "open_prs", "one_pr", "overview", "description", "threads", "own_comments", "submit", "recent_prs", "read_pr"),
     "status": ("status", "statuses"),
     "waiting": ("waiting_for",),
     "reviewed": ("reviewed_by", "my_reviews"),
     "pictures": ("picture",),
     "viewed": ("viewed", "set_viewed"),
+    "resolve": ("set_resolved",),
+    "conversation": ("conversation", "comment"),
 }
 
 
@@ -135,6 +139,10 @@ class Origin(ABC):
         """What a pull request says about itself, for the agent."""
         raise NotImplementedError
 
+    def description(self, repo: dict, number: int) -> Description:
+        """What the author wrote, for the person."""
+        raise NotImplementedError
+
     def threads(self, repo: dict, number: int) -> tuple[list[Thread], int]:
         """The comment threads, and how many there are in all."""
         raise NotImplementedError
@@ -173,6 +181,17 @@ class Origin(ABC):
         raise NotImplementedError
 
     def picture(self, login: str) -> bytes:
+        raise NotImplementedError
+
+    def set_resolved(self, repo: dict, number: int, thread: str, on: bool):
+        raise NotImplementedError
+
+    def conversation(self, repo: dict, number: int) -> list[Remark]:
+        """Comments on the whole pull request, and reviews that say something. Oldest first."""
+        raise NotImplementedError
+
+    def comment(self, repo: dict, number: int, body: str):
+        """Posts a comment on the whole pull request at once."""
         raise NotImplementedError
 
     def viewed(self, repo: dict, number: int) -> tuple[str, set[str]]:

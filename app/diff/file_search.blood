@@ -85,6 +85,7 @@ fn step_file(mut s: State, down: bool) {
 }
 
 fn go_to_file(mut s: State, file: u64) {
+    to_diff(mut s)
     let row = s.files[file].row
     unhide(mut s, row)
     if row < s.slot_of.len() { let _ = s.diff_list.scroll_to(s.tops[s.slot_of[row]]) }
