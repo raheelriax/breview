@@ -135,3 +135,30 @@ test "a tab that is parked while it posts gets its answer" {
     replied_event(mut s, RepliedEvent { r#type: "replied", repo: repo.clone(), number: number, id: "", failed: "No." })
     for p in s.parked { if p.repo == repo && p.number == number { assert !p.page.say.sending && value_of(p.page.say.box) == "Nice" } }
 }
+
+test "Reply and the comment field take the caret when they are clicked" {
+    let s = threaded()
+    let w = ui.Scene.open<Msg>(4096, 1560.0, 1400.0)
+    w.prefer(.Instant)
+    s.height = 1400.0
+    let sh = ui.FakeShell {}
+    lay_overview(mut s)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let say = w.rect_of(talk_field(s, .Say)) ?? { assert false; return }
+    w.input_with(mut s, .Down { x: say.x + 20.0, y: say.y + 12.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: say.x + 20.0, y: say.y + 12.0 }, draw, routed)
+    assert w.focused() == talk_field(s, .Say)
+    press(mut s, box_event(.Say, .Text { text: "Hi @" }))
+    assert value_of(s.page.say.box) == "Hi @" && offers(s, .Say).is_empty()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let above: f32 = 0.0
+    for r in s.page.rows { above += overview_height(s, r); if r is .Thread { .. } { break } }
+    let row = w.rect_of(frame("split").child("diff").child("overview").child("page")) ?? { assert false; return }
+    let foot = row.y + above - SPACE_12 - CARD_FOOT / 2.0
+    let left = say.x + SPACE_12
+    w.input_with(mut s, .Down { x: left, y: foot }, draw, routed)
+    w.input_with(mut s, .Up { x: left, y: foot }, draw, routed)
+    assert s.page.reply.id == "t1"
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert w.focused() == talk_field(s, .Reply)
+}

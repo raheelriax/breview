@@ -6,7 +6,7 @@ fn place_words(x: CodeThread) -> str {
     if x.first == x.last || x.first == 0 { "line ${x.last}" } else { "lines ${x.first}–${x.last}" }
 }
 
-fn page_card(t: Theme) -> ui.Style { ui.Style { clip_children: true, ..fill(t.canvas).with_border(EDGE, rgb(t.border)).with_radius(RADIUS_CARD) } }
+fn page_card(t: Theme, clip: bool = true) -> ui.Style { ui.Style { clip_children: clip, ..fill(t.canvas).with_border(EDGE, rgb(t.border)).with_radius(RADIUS_CARD) } }
 
 fn draw_overview_row(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
@@ -214,6 +214,7 @@ fn draw_overview_part(s: State, mut v: ui.View<Msg>, row: OverviewRow) {
     let t = s.theme
     let dim = v.style(words(.Body, t.muted))
     let card = ui.Box { h: .Fill, style: v.style(page_card(t)), pad: ui.Insets { left: EDGE, right: EDGE, top: EDGE, bottom: EDGE } }
+    let open_card = ui.Box { h: .Fill, style: v.style(page_card(t, false)), pad: ui.Insets { left: EDGE, right: EDGE, top: EDGE, bottom: EDGE } }
     match row {
         OverviewRow.About => if s.page.about is .Some(e) { v.col("about", card) { mut v => draw_description(s, mut v, e) } },
         OverviewRow.AboutBars => draw_bars(s, mut v, 4),
@@ -230,7 +231,7 @@ fn draw_overview_part(s: State, mut v: ui.View<Msg>, row: OverviewRow) {
                 plain(mut v, t, "show", "Show", Msg.TogglePanel)
             }
         },
-        OverviewRow.Thread { at } => if s.page.talk is .Some(talk) { v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { bottom: SPACE_12 } }) { mut v => v.col("thread", card) { mut v => draw_page_thread(s, mut v, at, talk.threads[at]) } } },
+        OverviewRow.Thread { at } => if s.page.talk is .Some(talk) { v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { bottom: SPACE_12 } }) { mut v => v.col("thread", if replying_to(s, talk.threads[at].id) { open_card } else { card }) { mut v => draw_page_thread(s, mut v, at, talk.threads[at]) } } },
         OverviewRow.Folded { at } => if s.page.talk is .Some(talk) { v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { bottom: SPACE_12 } }) { mut v => v.col("thread", card) { mut v => draw_folded_thread(s, mut v, talk.threads[at]) } } },
         OverviewRow.NoThreads => draw_none(s, mut v),
         OverviewRow.Partly => if s.page.talk is .Some(talk) { v.text("partly", "Showing ${talk.threads.len()} of ${talk.total} threads.", v.style(words(.Small, t.muted))) },
@@ -258,7 +259,7 @@ fn draw_overview_part(s: State, mut v: ui.View<Msg>, row: OverviewRow) {
                 }
             } }
         },
-        OverviewRow.Say => v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { bottom: SPACE_12 } }) { mut v => v.col("thread", card) { mut v => draw_talking(s, mut v, .Say) } },
+        OverviewRow.Say => v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { bottom: SPACE_12 } }) { mut v => v.col("thread", open_card) { mut v => draw_talking(s, mut v, .Say) } },
         OverviewRow.End => {},
     }
 }

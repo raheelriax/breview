@@ -39,7 +39,7 @@ fn add_person(mut out: Vec<Offer>, name: str, about: str, typed: str) {
 
 fn offers(s: State, which: Which) -> Vec<Offer> {
     let out: Vec<Offer> = []
-    if s.offer_off || which == Which.Prompt || which == Which.Chat || (which == Which.Comment && s.tab == Tab.Ask && s.editing.is_empty()) { return out }
+    if s.offer_off || which == Which.Prompt || which == Which.Chat || which == Which.Say || (which == Which.Comment && s.tab == Tab.Ask && s.editing.is_empty()) { return out }
     let c = match which { Which.Comment => s.box, Which.Reply => s.page.reply.box, Which.Say => s.page.say.box, _ => s.summary }
     let at = looked_up(c) ?? { return out }
     let (_a, b) = picked_text(c)
