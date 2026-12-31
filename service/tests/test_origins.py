@@ -4,9 +4,10 @@ from dataclasses import replace
 from pathlib import Path
 
 import hosts, localgit
+from hosts import github
 from api import home
 from api.service import Service
-from hosts.answers import OwnComment, PullRequest, RecentPull, Seen, Thread
+from hosts.answers import Description, OwnComment, PullRequest, RecentPull, Remark, Seen, Thread
 from hosts.contract import Features, mismatches
 from notes.store import Store
 from pulls import lookups, others
@@ -163,8 +164,15 @@ assert ticked(bare_app) == ({"a.ts"}, []), "an origin without viewed files keeps
 
 PR = {"number": 7, "title": "AB-1 Retry", "author": {"login": "bo"}, "headRefName": "retry", "headRefOid": "h1", "baseRefName": "main", "state": "OPEN", "isDraft": True, "updatedAt": "2026-01-01T00:00:00Z",
       "createdAt": "2026-01-01T00:00:00Z", "reviewDecision": None, "body": None, "url": "u", "additions": 1, "deletions": 1, "files": [{"path": "a.ts"}], "mergeCommit": None}
-THREAD = {"isResolved": True, "isOutdated": False, "path": "a.ts", "line": 3, "diffSide": "LEFT", "comments": {"nodes": [{"author": None, "body": "b", "createdAt": "2026-01-01T00:00:00Z"}]}}
-ANSWERS = (("viewerViewedState", '["h1",["a.ts"]]\n["h1",["n\\u00e9 b/x\u2028.ts"]]\n'), ("pr list", json.dumps([PR])), ("pr view", json.dumps(PR)), ("pr diff", "+one"), ("reviewThreads", json.dumps({"data": {"repository": {"pullRequest": {"reviewThreads": {"totalCount": 1, "nodes": [THREAD]}}}}})),
+SAID = {"createdAt": "2026-01-02T00:00:00Z", "url": "u", "isMinimized": False}
+TALK = {"comments": {"nodes": [{**SAID, "id": "c1", "author": {"login": "cover", "__typename": "Bot"}, "body": "80%"}, {**SAID, "id": "c2", "author": None, "body": "spam", "isMinimized": True}]},
+        "reviews": {"nodes": [{**SAID, "id": "r1", "author": {"login": "bo", "__typename": "User"}, "body": "", "state": "APPROVED", "submittedAt": "2026-01-01T00:00:00Z"},
+                              {**SAID, "id": "r2", "author": None, "body": "", "state": "COMMENTED", "submittedAt": "2026-01-01T00:00:00Z"}, {**SAID, "id": "r3", "author": None, "body": "x", "state": "PENDING", "submittedAt": None}]}}
+ABOUT = {"author": None, "body": "Why", "createdAt": "2026-01-01T00:00:00Z", "lastEditedAt": "2026-01-02T00:00:00Z", "url": "u"}
+of_pr = lambda found: json.dumps({"data": {"repository": {"pullRequest": found}}})
+THREAD = {"id": "T1", "startLine": None, "originalLine": 3, "originalStartLine": None, "subjectType": "LINE", "viewerCanResolve": False, "viewerCanUnresolve": True, "viewerCanReply": True, "resolvedBy": {"login": "bo"},
+          "isResolved": True, "isOutdated": False, "path": "a.ts", "line": 3, "diffSide": "LEFT", "comments": {"nodes": [{"author": None, "body": "b", "createdAt": "2026-01-01T00:00:00Z", "url": "u", "diffHunk": "@@ -3 +3 @@\n-x", "pullRequestReview": None}]}}
+ANSWERS = (("lastEditedAt", of_pr(ABOUT)), ("reviews(last", of_pr(TALK)), ("viewerViewedState", '["h1",["a.ts"]]\n["h1",["n\\u00e9 b/x\u2028.ts"]]\n'), ("pr list", json.dumps([PR])), ("pr view", json.dumps(PR)), ("pr diff", "+one"), ("reviewThreads", json.dumps({"data": {"repository": {"pullRequest": {"reviewThreads": {"totalCount": 1, "nodes": [THREAD]}}}}})),
            ("/comments", json.dumps({"path": "a.ts", "side": "LEFT", "body": "b", "author": "me", "lines": [None, 3]})), ("api user ", "me\n"), ("repo view", json.dumps({"nameWithOwner": "acme/orders", "visibility": "PRIVATE"})))
 real, localgit.run = localgit.run, lambda *command, **_: next(answer for words, answer in ANSWERS if words in " ".join(map(str, command)) + " ")
 
@@ -177,6 +185,8 @@ def neutral(adapter, repo):
     assert all(isinstance(c, OwnComment) and c.author == adapter.viewer() for c in adapter.own_comments(repo, 7))
     about, text = adapter.read_pr(repo, 7)
     assert isinstance(about, RecentPull) and isinstance(text, str)
+    assert isinstance(adapter.description(repo, 7), Description)
+    assert not adapter.features.conversation or all(isinstance(r, Remark) for r in adapter.conversation(repo, 7))
     assert not adapter.features.viewed or all(isinstance(path, str) for path in adapter.viewed(repo, 7)[1])
     assert adapter.parse_link(adapter.pull_url(repo, 7)) == (repo["name"], 7) and len(adapter.refs(pr.number, pr.base)) == 2
     assert adapter.lookup(repo["name"]) == adapter.identify(Path()) == (repo["name"], False)
@@ -184,6 +194,13 @@ def neutral(adapter, repo):
 
 neutral(origin, {"name": "acme/orders", "ticket": r"AB-\d+"})
 assert origin.recent_prs({"name": "acme/orders"}, 1, 1)[0].state == "draft" and origin.threads({"name": "acme/orders"}, 7)[0][0].side == "old"
+assert [(r.id, r.author, r.bot, r.verdict) for r in origin.conversation({"name": "acme/orders"}, 7)] == [("r1", "bo", False, "approved"), ("c1", "cover", True, "")]
+assert origin.description({"name": "acme/orders"}, 7).author == "ghost" and origin.description({"name": "acme/orders"}, 7).edited
+gone = origin.threads({"name": "acme/orders"}, 7)[0][0]
+assert (gone.lines, gone.resolved_by, gone.may_resolve) == ([3, 3], "bo", True), "a resolved thread asks whether it may be reopened"
+moved = github.thread({**THREAD, "line": None, "startLine": None, "originalLine": 9, "originalStartLine": 7, "isResolved": False})
+assert (moved.line, moved.lines, moved.may_resolve) == (None, [7, 9], False)
+assert github.thread({**THREAD, "subjectType": "FILE", "line": None, "originalLine": None}).lines == []
 assert origin.viewed({"name": "acme/orders"}, 7) == ("h1", {"a.ts", "né b/x\u2028.ts"})
 sent = []
 localgit.run = lambda *command, **_: sent.append(command) or "PR_node h1\n"

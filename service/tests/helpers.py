@@ -3,7 +3,7 @@ import tempfile
 from pathlib import Path
 
 import hosts, localgit
-from hosts.answers import PullRequest, ReviewResult
+from hosts.answers import Comment, PullRequest, ReviewResult, Thread
 from pulls import diff
 
 
@@ -43,6 +43,11 @@ def refused(work, words):
 def pull(**more):
     return PullRequest(**{"repo": "o/r", "number": 1, "title": "T", "author": "bo", "tickets": [], "head": "h1", "base": "main", "branch": "b", "state": "open", "draft": False,
                           "review": "", "updated": "2026-01-01T00:00:00Z", "created": "2026-01-01T00:00:00Z", "url": "u", "size": 0, **more})
+
+
+def talk(**more):
+    return Thread(**{"id": "T1", "path": "a.ts", "line": 3, "lines": [3, 3], "side": "new", "hunk": "", "resolved": False, "resolved_by": "", "outdated": False, "may_resolve": True,
+                     "may_reply": True, "review": "", "url": "u", "comments": [Comment(author="bo", body="Why?", created=1.0)], **more})
 
 
 def all_posted(review):

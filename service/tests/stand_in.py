@@ -1,7 +1,7 @@
 """Two origins that only exist in tests: one with nothing but pull requests, and one with everything."""
 from dataclasses import fields, replace
 
-from hosts.answers import Check, Label, PullRequest, RecentPull, Review, ReviewRequest, Seen, Status
+from hosts.answers import Check, Description, Label, PullRequest, RecentPull, Review, ReviewRequest, Seen, Status
 from hosts.contract import Features, Origin
 from tests.helpers import all_posted, git, work
 
@@ -15,6 +15,7 @@ SEEN = Seen(checks="failed", checks_text="1 of 1 check failed", conflict=True)
 class Bare(Origin):
     name = "Plainhub"
     features = Features(pulls=True)
+    talk, said = (), ()
 
     def __init__(self):
         self.sent, self.author = [], "bo"
@@ -52,8 +53,11 @@ class Bare(Origin):
     def overview(self, repo, number):
         return {"title": PULL.title}
 
+    def description(self, repo, number):
+        return Description(author="bo", body="Why", created=1.0, edited=False, url=LINK)
+
     def threads(self, repo, number):
-        return [], 0
+        return list(self.talk), len(self.talk)
 
     def own_comments(self, repo, number):
         return []
@@ -95,6 +99,15 @@ class Full(Bare):
 
     def viewed(self, repo, number):
         return self.head(), self.seen
+
+    def set_resolved(self, repo, number, thread, on):
+        self.talk = [replace(t, resolved=on, resolved_by="me" if on else "") if t.id == thread else t for t in self.talk]
+
+    def conversation(self, repo, number):
+        return list(self.said)
+
+    def comment(self, repo, number, body):
+        self.sent.append(body)
 
     def set_viewed(self, repo, number, head, path, on):
         self.seen = self.seen | {path} if on else self.seen - {path}

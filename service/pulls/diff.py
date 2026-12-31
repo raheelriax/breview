@@ -98,6 +98,23 @@ def ago(when: float) -> str:
     return "just now"
 
 
+def thread_code(thread) -> list[dict]:
+    """The lines a thread is about, numbered as they are now."""
+    lines, old, new = thread.hunk.split("\n"), 0, 0
+    if not thread.lines or not (hunk := HUNK.match(lines[0])):
+        return []
+    old, new, rows, side = int(hunk[1]), int(hunk[2]), [], "o" if thread.side == "old" else "n"
+    for line in lines[1:]:
+        if line[:1] in KINDS:
+            kind = KINDS[line[0]]
+            rows.append(row(kind, line[1:].expandtabs(4), old if kind != "add" else 0, new if kind != "del" else 0))
+            old, new = old + (kind != "add"), new + (kind != "del")
+    first, last = thread.lines
+    end = max((r[side] for r in rows), default=0)
+    start = next((i for i, r in enumerate(rows) if r[side] and r[side] >= end - (last - first)), len(rows))
+    return [{"k": r["k"], "n": (r[side] or r["o"] or r["n"]) + last - end, "t": r["t"]} for r in rows[start:]]
+
+
 def comment_rows(thread: dict) -> list[dict]:
     state = "Resolved" if thread.resolved else "Outdated" if thread.outdated else ""
     rows = []
