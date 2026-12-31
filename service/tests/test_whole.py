@@ -3,7 +3,7 @@ import asyncio, os, subprocess, tempfile
 from pathlib import Path
 
 from agents import cli, review, whole
-from github import lookups, material
+from pulls import lookups, material
 from tests.helpers import good, lines, sized
 
 box = Path(tempfile.mkdtemp()).resolve()
@@ -28,7 +28,7 @@ commit("feat: start"); git("checkout", "-qb", "change")
 commit("fix: change the code"); git("checkout", "-q", "main")
 git("clone", "-q", "--bare", str(work), str(clone), at=box)
 git("update-ref", "refs/review/1/base", "refs/heads/main", at=clone); git("update-ref", "refs/review/1/head", "refs/heads/change", at=clone)
-kept = material.gather(clone, 1, ["code.py", "rules.md"], {"src/long.py": "a diff"}, box / "material")
+kept = material.gather({"name": "o/r"}, clone, 1, ["code.py", "rules.md"], {"src/long.py": "a diff"}, box / "material")
 assert (kept / "rules/rules.md").read_text() == "Merged rule" and (kept / "rules/guide [v1].md").exists()
 assert not (kept / "rules/code.py").exists() and not (kept / "rules/.claude/pointer.md").exists()
 assert (kept / "diff/1.diff").read_text() == "a diff"
@@ -51,12 +51,12 @@ for bad in (lambda: ask.commit(sha("private")), lambda: ask.commit("private"), l
 rows = [{"k": "del", "o": 1, "n": 0, "t": "one"}]
 assert "one" in lookups.blames(clone, 1, [{"path": "code.py", "from": "", "rows": rows}, {"path": "gone.py", "from": "", "rows": rows}])
 git("symbolic-ref", "HEAD", "refs/heads/change", at=clone)
-assert (material.gather(clone, 1, [], {}, box / "again") / "rules/rules.md").read_text() == "Merged rule", "the clone's own HEAD is not the default branch"
+assert (material.gather({"name": "o/r"}, clone, 1, [], {}, box / "again") / "rules/rules.md").read_text() == "Merged rule", "the clone's own HEAD is not the default branch"
 git("remote", "set-url", "origin", str(box / "gone"), at=clone)
-assert (material.gather(clone, 1, [], {}, box / "again") / "rules/rules.md").read_text() == "Merged rule", "without a connection the last fetched rules are used"
+assert (material.gather({"name": "o/r"}, clone, 1, [], {}, box / "again") / "rules/rules.md").read_text() == "Merged rule", "without a connection the last fetched rules are used"
 git("update-ref", "-d", "refs/review/default", at=clone)
 try:
-    material.gather(clone, 1, [], {}, box / "again")
+    material.gather({"name": "o/r"}, clone, 1, [], {}, box / "again")
     raise SystemExit("reviewed without knowing the merged rules")
 except RuntimeError:
     pass

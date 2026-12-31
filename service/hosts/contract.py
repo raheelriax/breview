@@ -1,0 +1,171 @@
+"""What BReview can do with an origin, and what an adapter supplies for it. A feature is off until the adapter turns it on."""
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, fields
+from pathlib import Path
+
+import localgit
+
+
+@dataclass(frozen=True)
+class Features:
+    pulls: bool = False
+    approve: bool = False
+    request_changes: bool = False
+    own_verdict: bool = False
+    line_ranges: bool = False
+    draft_state: bool = False
+    decision: bool = False
+    checks: bool = False
+    required_checks: bool = False
+    merge_state: bool = False
+    labels: bool = False
+    resolved: bool = False
+    outdated: bool = False
+    waiting: bool = False
+    reviewed: bool = False
+    pictures: bool = False
+    shared_notes: bool = False
+
+    @property
+    def status(self) -> bool:
+        return self.decision or self.checks or self.merge_state or self.labels
+
+
+NEEDS = {
+    "pulls": ("viewer", "refs", "parse_link", "pull_url", "open_prs", "one_pr", "overview", "threads", "own_comments", "submit", "recent_prs", "read_pr"),
+    "status": ("status", "statuses"),
+    "waiting": ("waiting_for",),
+    "reviewed": ("reviewed_by", "my_reviews"),
+    "pictures": ("picture",),
+}
+
+
+class Origin(ABC):
+    """One connection to a service that keeps repositories. Answers are neutral: sides are old and new, a repository is its dict from
+    the config, and a state is open, draft, merged or closed."""
+    name: str
+    features = Features()
+
+    @abstractmethod
+    def lookup(self, path: str) -> tuple[str, bool]:
+        """The repository's real path, and whether everyone can read it."""
+
+    @abstractmethod
+    def identify(self, folder: Path) -> tuple[str, bool]:
+        """The same for a checkout on this Mac."""
+
+    @abstractmethod
+    def clone_url(self, repo: dict) -> str: ...
+
+    def git_auth(self, repo: dict) -> list[tuple[str, str]]:
+        """Settings that git gets for one command, in order."""
+        return []
+
+    def setup_steps(self) -> list[dict]:
+        """For the setup guide: title, about, command, check and link."""
+        return []
+
+    def viewer(self) -> str:
+        """The name of the signed-in person."""
+        raise NotImplementedError
+
+    def refs(self, pull: dict) -> tuple[str, str]:
+        """What to fetch for the head and the base."""
+        raise NotImplementedError
+
+    def parse_link(self, link: str) -> tuple[str, int] | None:
+        """The repository's path and the number, when the link is a pull request here."""
+        return None
+
+    def pull_url(self, repo: dict, number: int) -> str:
+        return ""
+
+    def open_prs(self, repo: dict) -> list[dict]:
+        raise NotImplementedError
+
+    def one_pr(self, repo: dict, number: int) -> dict:
+        raise NotImplementedError
+
+    def overview(self, repo: dict, number: int) -> dict:
+        """What a pull request says about itself, for the agent."""
+        raise NotImplementedError
+
+    def threads(self, repo: dict, number: int) -> tuple[list[dict], int]:
+        """The comment threads, and how many there are in all."""
+        raise NotImplementedError
+
+    def own_comments(self, repo: dict, number: int) -> list[dict]:
+        """The signed-in person's comments on lines, without replies: path, side, lines and body."""
+        raise NotImplementedError
+
+    def submit(self, repo: dict, number: int, review: dict) -> dict:
+        """Posts a review and tells what became of each part: posted, failed, unknown or skipped. Raises only before anything was sent."""
+        raise NotImplementedError
+
+    def recent_prs(self, repo: dict, live: int, merged: int) -> list[dict]:
+        """number, title, author, state, branch, head, base, body, files, merged_as and updated."""
+        raise NotImplementedError
+
+    def read_pr(self, repo: dict, number: int) -> tuple[dict, str]:
+        """title, author, state, branch, base and body, and the diff."""
+        raise NotImplementedError
+
+    def status(self, repo: dict, number: int) -> tuple[dict, dict]:
+        """Everything for the header, and what the list shows."""
+        raise NotImplementedError
+
+    def statuses(self, repo: dict) -> dict[int, dict]:
+        """What the list shows, by number."""
+        raise NotImplementedError
+
+    def waiting_for(self, repos: list[dict]) -> list[dict]:
+        raise NotImplementedError
+
+    def reviewed_by(self, repos: list[dict], me: str, since: float, live: bool) -> list[dict]:
+        raise NotImplementedError
+
+    def my_reviews(self, repos: list[dict]) -> list[dict]:
+        raise NotImplementedError
+
+    def picture(self, login: str) -> bytes:
+        raise NotImplementedError
+
+    def require(self, feature: str, doing: str):
+        if not getattr(self.features, feature):
+            raise ValueError(f"{self.name} does not support {doing}")
+
+    def fetch(self, repo: dict, clone: Path, *refs: str):
+        config = [part for key, value in self.git_auth(repo) for part in ("-c", f"{key}={value}")]
+        localgit.run("git", "-C", clone, *config, "fetch", "-q", "--no-tags", "origin", *refs, timeout=300)
+
+    def bare_clone(self, repo: dict, cache: Path) -> Path:
+        path = cache / "repos" / f"{repo['name']}.git"
+        if path.exists():
+            return path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_suffix(".partial")
+        url, local = self.clone_url(repo), repo.get("path")
+        localgit.run("git", "clone", "-q", "--bare", "--", Path(local).expanduser() if local else url, partial, timeout=900)
+        localgit.run("git", "-C", partial, "remote", "set-url", "origin", url)
+        partial.rename(path)
+        return path
+
+    def patch(self, clone: Path, repo: dict, pr: dict) -> tuple[str, str]:
+        head, base = self.refs(pr)
+        kept = f"refs/review/{pr['number']}"
+        self.fetch(repo, clone, f"+{head}:{kept}/head", f"+{base}:{kept}/base")
+        return localgit.stored_patch(clone, pr["number"])
+
+
+def mismatches(origin: Origin) -> list[str]:
+    """Features that are on without their methods, and methods whose feature is off."""
+    wrong = []
+    for feature, methods in NEEDS.items():
+        on = getattr(origin.features, feature)
+        for method in methods:
+            there = getattr(type(origin), method) is not getattr(Origin, method)
+            if there != on:
+                wrong.append(f"{origin.name}: {feature} is {'on' if on else 'off'}, but {method} is {'there' if there else 'missing'}")
+    if not origin.features.pulls and any(getattr(origin.features, f.name) for f in fields(Features) if f.name not in ("pictures", "shared_notes")):
+        wrong.append(f"{origin.name}: a feature needs pulls, which is off")
+    return wrong

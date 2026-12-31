@@ -1,9 +1,8 @@
 """Pictures of people and the agent, kept on this Mac as raw pixels that the app draws."""
-import json, os, re, struct, subprocess, tempfile, time, urllib.request
+import os, re, struct, subprocess, tempfile, time
 from pathlib import Path
 
-import localgit
-from hosts import github
+from hosts import having
 
 SIDE = 64
 LOGO = Path(__file__).resolve().parents[2] / "assets/logo.rgba"
@@ -65,12 +64,15 @@ def write(path, data):
     part.replace(path)
 
 
-def from_github(login):
-    address = json.loads(localgit.run("gh", "api", f"users/{login}"))["avatar_url"]
-    if not address.startswith("https://avatars.githubusercontent.com/"):
-        raise ValueError("Unexpected picture address")
-    with urllib.request.urlopen(f"{address}{'&' if '?' in address else '?'}s={SIDE}", timeout=10) as reply:
-        return reply.read(MOST + 1)
+def fetched(login):
+    """From the first connection that knows this person."""
+    failed = ValueError("No connection has pictures")
+    for origin in having("pictures"):
+        try:
+            return origin.picture(login)
+        except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            failed = error
+    raise failed
 
 
 class Pictures:
@@ -81,7 +83,7 @@ class Pictures:
             emit({"type": "picture", "name": login, "path": str(path)})
         if not fresh:
             try:
-                write(path, pixels(from_github(login), SIDE / 2))
+                write(path, pixels(fetched(login), SIDE / 2))
                 emit({"type": "picture", "name": login, "path": str(path)})
             except Exception:
                 return
@@ -121,7 +123,7 @@ class Pictures:
             emit({"type": "picture", "name": "app:logo", "path": str(LOGO)})
         if action == "start" and not self.store.pref("login", ""):
             try:
-                self.store.set_pref("login", github.viewer())
+                self.store.set_pref("login", having("pulls")[0].viewer())
             except Exception:
                 pass
         self.emit_looks(emit)

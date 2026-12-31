@@ -1,7 +1,7 @@
-"""The reviewer's draft, and posting it to GitHub."""
+"""The reviewer's draft, and posting it."""
 
 import localgit
-from github import diff, posting
+from pulls import diff, posting
 from hosts import get
 from notes.store import taken
 
@@ -22,7 +22,7 @@ class Drafts:
         elif action == "remove":
             self.store.close_drafts(name, number, [int(args["id"][1:])], "removed")
         elif action == "summary":
-            self.store.set_summary(name, number, body, args["verdict"] if args["verdict"] in posting.EVENTS else "comment")
+            self.store.set_summary(name, number, body, args["verdict"] if args["verdict"] in posting.VERDICTS else "comment")
         elif action == "post":
             chosen = [d for d in self.store.drafts(name, number) if f"d{d['id']}" == args["id"]]
             if not chosen:
@@ -32,7 +32,7 @@ class Drafts:
 
     def submit(self, args, emit):
         repo, number, name = self.repos[args["repo"]], int(args["number"]), args["repo"]
-        if args["verdict"] not in posting.EVENTS:
+        if args["verdict"] not in posting.VERDICTS:
             raise ValueError("Choose comment, approve or request changes")
         self.store.set_summary(name, number, args["summary"], args["verdict"])
         drafts = [d for d in self.store.drafts(name, number) if f"d{d['id']}" in args["ids"]]
@@ -66,13 +66,17 @@ class Drafts:
             waiting = {d["id"] for d in self.store.drafts(name, number)}
             if not all(d["id"] in waiting for d in drafts):
                 raise ValueError("These comments were already posted")
+            if verdict != "comment":
+                host.require(verdict, posting.VERDICTS[verdict])
             now = host.one_pr(repo, number)
             if not head or {now["head"], localgit.tree(clone, number)[0]} != {head}:
                 raise ValueError("New commits were pushed. Open the pull request again, check your draft, then submit")
-            if verdict != "comment" and now["author"] == host.viewer(repo):
-                raise ValueError("GitHub only allows comments on your own pull request")
+            if verdict != "comment" and not host.features.own_verdict and now["author"] == host.viewer():
+                raise ValueError(f"{host.name} only allows comments on your own pull request")
             files = diff.parse_patch(*localgit.stored_patch(clone, number), limit=None)
             review = posting.build(files, drafts, summary or "", verdict, head)
+            if not host.features.line_ranges:
+                review["comments"] = [{**c, "first": c["last"]} for c in review["comments"]]
             left = posting.unposted(review["comments"], host.own_comments(repo, number)) if review["comments"] else []
             twice, result = len(review["comments"]) - len(left), posting.NOTHING_SENT
             if left or not twice or verdict != "comment" or review["body"] != posting.BELOW:
@@ -85,7 +89,7 @@ class Drafts:
             if problem:
                 raise posting.Unfinished(problem)
         count = len(drafts) - twice
-        told = f"Posted {count} comment{'' if count == 1 else 's'} to GitHub" if count else "Posted your review to GitHub" if not twice or review["body"] != posting.BELOW else "Nothing new to post"
+        told = f"Posted {count} comment{'' if count == 1 else 's'} to {host.name}" if count else f"Posted your review to {host.name}" if not twice or review["body"] != posting.BELOW else "Nothing new to post"
         return f"{told}, {twice} already there" if twice else told
 
     def after_review(self, repo, number, tree, head, complete, since, report="") -> str:

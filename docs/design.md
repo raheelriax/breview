@@ -28,7 +28,7 @@ or if anything reaches GitHub that the reviewer did not choose to send.
   using the subscription.
 - GitHub and git calls take seconds, so they live in the service and never block the UI.
 - Blood is pre-alpha, so the toolchain version is pinned.
-- GitHub and the agents each sit behind a small provider interface.
+- Each service that keeps repositories, and each agent, sits behind a small interface.
 
 ## Layout
 
@@ -45,9 +45,9 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 | `app/ui` | The window, its layout and menus, the header and shared widgets |
 | `service/api` | The HTTP server, and one file per group of requests |
 | `service/agents` | Running each agent, what it may read, prompts, checkouts and reviews |
-| `service/hosts` | One module per provider (`github.py`, more to come), behind `hosts.get(repo)`. The only place that calls `gh` |
-| `service/localgit.py` | Plain, host-agnostic git on an already-cloned local repo: diff, patch, tree, commits. No provider ever touches it |
-| `service/github` | GitHub-specific pieces that are not the provider contract itself: parsing patches, building a review payload, the other-pull-requests index, checks/status, blame lookups |
+| `service/hosts` | One adapter per service, behind the contract in `contract.py`. The only place that knows `gh` or any other service |
+| `service/pulls` | What is the same for every service: parsing patches, building a review, the other pull requests, history and rule files |
+| `service/localgit.py` | Plain git on a clone that is already there: diff, patch, tree, commits |
 | `service/notes` | The local store, and sharing notes through git |
 | `service/config` | Settings, the setup guide and `breview init` |
 
@@ -55,6 +55,18 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 - App tests are next to the code as `*_tests.blood`. Service tests are in `service/tests`, one file per area.
 - Folders in `app` share one namespace, which is how Blood's own apps are laid out.
 - In the service, `api` uses the other packages and none of them use `api`.
+
+## Origins
+
+An origin is one connection to a service such as GitHub. `hosts.get(repo)` gives its adapter, and nothing outside `service/hosts` asks which
+service it is. `python -m tests origins` fails when something does.
+
+- An adapter lists what it can do in `Features`. Everything is off until it is turned on, so a forgotten feature is missing, not broken.
+- A feature that is on needs its methods, and a method needs its feature. BReview does not start when they do not match.
+- Something an origin cannot do is refused in the service too, because shortcuts and automatic posting reach the same action.
+- Adapters translate and never decide. Drafts, duplicates and wording stay in the shared code.
+
+To add one: write the adapter, add one line to `CONNECTIONS` in `hosts/__init__.py`, and give `neutral` in `tests/test_origins.py` its stored answers.
 
 ## Themes
 
@@ -185,7 +197,7 @@ its thread, and a follow-up carries the whole thread.
 
 ## Pull request status
 
-- Checks, conflicts, the review decision and labels come from one GraphQL query (`service/github/status.py`). The agent is told the same.
+- Checks, conflicts, the review decision and labels come from one GraphQL query (`service/hosts/github_status.py`). The agent is told the same.
 - GitHub also lists runs that a newer run replaced. Only the latest run of each check counts.
 - The list asks once per repository. The open pull request asks again every 2 minutes, every 30 seconds while checks run, and after a few
   seconds while GitHub is still working out conflicts.

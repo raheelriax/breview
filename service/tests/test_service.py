@@ -6,9 +6,8 @@ from agents import prompts
 from api import service
 from config import commands, settings
 import localgit
-from hosts import github
 from notes.store import Store
-from tests.helpers import git, note, refused, work
+from tests.helpers import git, note, origin, refused, work
 
 
 sent, events = [], []
@@ -17,11 +16,11 @@ settings.save({"repos": [{"name": "o/r", "ticket": "X"}]}, config)
 app = service.Service(Store(Path(tempfile.mkdtemp()) / "s.sqlite"), Path(tempfile.mkdtemp()), config)
 fake = app.repos["o/r"]
 remote = {"head": "h1", "author": "me"}
-github.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
-github.one_pr, github.viewer = lambda *_: remote, lambda _repo=None: "me"
+origin.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
+origin.one_pr, origin.viewer = lambda *_: remote, lambda: "me"
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
-github.own_comments = lambda *_: []
-github.submit = lambda _repo, _number, review: sent.append(review) or {
+origin.own_comments = lambda *_: []
+origin.submit = lambda _repo, _number, review: sent.append(review) or {
     "url": "url", "comments": {c["draft_id"]: "posted" for c in review["comments"]} | {i: "posted" for i in review.get("folded", [])},
     "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None}
 app.store.add_note("o/r", 1, note)
@@ -83,11 +82,11 @@ refused(lambda: turn("ticket", "("), "regular expression"); refused(lambda: turn
 assert app.repos["o/r"]["ticket"] == "X"
 turn("confirm_submit", "off", ""); assert [p for e in events if e["type"] == "prs" for p in e["prs"]] == [] and app.repos["o/r"]["confirm_submit"] is False
 
-real_lookup, github.lookup = github.lookup, lambda name: (name, "PUBLIC")
+real_lookup, origin.lookup = origin.lookup, lambda name: (name, True)
 refused(lambda: turn("share", "on"), "is public"); assert not app.repos["o/r"]["share"] and "share" not in config.read_text()
-github.lookup = lambda name: (name, "PRIVATE")
+origin.lookup = lambda name: (name, False)
 turn("save_notes", "off"); refused(lambda: turn("share", "on"), "Save notes")
-github.lookup = real_lookup
+origin.lookup = real_lookup
 app.store.start_review("o/r", 1, ["a.ts"]); app.store.add_note("o/r", 1, {**note, "text": "kept"}); app.store.add_note("o/r", 1, {**note, "text": "passing"}, False)
 app.store.finish_review("o/r", 1, {"a.ts": "d"}, False); app.store.finish_review("o/r", 1, {"b.ts": "d"})
 assert [n["text"] for n in app.store.own_notes("o/r", 1)] == ["kept"], "unsaved notes are never shared"

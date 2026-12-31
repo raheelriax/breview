@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timezone
 
 import localgit
-from github import diff
+from pulls import diff
 
 CHECK = """__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl %s checkSuite{workflowRun{workflow{name}}}}
 ...on StatusContext{context state createdAt targetUrl %s}"""

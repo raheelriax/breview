@@ -4,7 +4,7 @@ from pathlib import Path
 
 import localgit
 from agents import access, prompts, review
-from github import others
+from pulls import others
 from tests.helpers import git, sized, work
 
 git("switch", "-qc", "same", "base"); (work / "a.ts").write_text("one\nretry\n"); git("commit", "-qam", "same")
@@ -18,13 +18,13 @@ localgit.run("git", "-C", bare, "update-ref", "refs/review/1/base", oid("base"))
 localgit.run("git", "-C", bare, "update-ref", "refs/review/1/head", oid("same"))
 
 
-def pull(number, title, files, state="OPEN", **more):
-    return {"number": number, "title": title, "author": {"login": "bo"}, "state": state, "isDraft": False, "headRefName": "b", "headRefOid": oid("same"),
-            "baseRefName": "base", "body": "Why", "files": [{"path": f} for f in files], "mergeCommit": None, "updatedAt": "2026-01-01T00:00:00Z", **more}
+def pull(number, title, files, state="open", **more):
+    return {"number": number, "title": title, "author": "bo", "state": state, "branch": "b", "head": oid("same"),
+            "base": "base", "body": "Why", "files": files, "merged_as": "", "updated": "2026-01-01T00:00:00Z", **more}
 
 
-prs = [pull(1, "This one", ["a.ts"]), pull(3, "Colours\u202e", ["z.ts"], headRefOid=oid("base"), body="see\U000e0041"), pull(2, "Retry orders", ["a.ts"]),
-       pull(4, "Remove old", ["old.ts"], "MERGED", mergeCommit={"oid": oid("merged")}), pull(5, "Lost", [], "MERGED", mergeCommit={"oid": "1" * 40})]
+prs = [pull(1, "This one", ["a.ts"]), pull(3, "Colours\u202e", ["z.ts"], head=oid("base"), body="see\U000e0041"), pull(2, "Retry orders", ["a.ts"]),
+       pull(4, "Remove old", ["old.ts"], "merged", merged_as=oid("merged")), pull(5, "Lost", [], "merged", merged_as="1" * 40)]
 real, others.listed = others.listed, lambda _repo: prs
 text = lambda number: (folders[0] / others.file_of(number)).read_text()
 found, folders = others.gather({"name": "o/r"}, bare, 1, cache)

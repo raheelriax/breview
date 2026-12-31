@@ -5,6 +5,7 @@ from pathlib import Path
 from api import pictures
 from api.service import Service
 from notes.store import Store
+from tests.helpers import origin
 
 if sys.platform != "darwin":
     sys.exit(0)  # pictures are read with sips, which only a Mac has
@@ -34,7 +35,7 @@ folder = Path(tempfile.mkdtemp())
 (folder / "config.json").write_text("{}")
 service = Service(Store(folder / "s.sqlite"), folder, folder / "config.json")
 fetched = []
-pictures.from_github = lambda login: fetched.append(login) or wide
+origin.picture = lambda login: fetched.append(login) or wide
 
 
 def ask(**args):

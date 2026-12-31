@@ -5,13 +5,13 @@ from pathlib import Path
 from agents import cli, review, sdk, setup, whole
 from config import commands, settings
 import localgit
-from github import diff, lookups, material, others
+from pulls import diff, lookups, material, others
 from hosts import get
 from notes import share
 from notes.store import taken
 
 
-RULES = "Report each note as soon as you find it, with file, line and type. Do not post to GitHub. Do not change files."
+RULES = "Report each note as soon as you find it, with file, line and type. Do not post to {name}. Do not change files."
 
 
 class Reviews:
@@ -19,7 +19,7 @@ class Reviews:
         """What {link} and the others stand for. With no number, an example. The author of a pull request picks its title and
         branches, so the prompt only points to them and the agent gets the text itself as data."""
         pr = next((p for p in self.store.prs() if p["repo"] == repo["name"] and p["number"] == number), {})
-        return {"link": pr.get("url") or f"https://github.com/{repo['name']}/pull/{number or 123}", "number": number or 123,
+        return {"link": pr.get("url") or get(repo).pull_url(repo, number or 123), "number": number or 123,
                 **{key: f"({key} in the pull request data)" for key in ("title", "branch", "base")}}
 
     def about(self, repo, number) -> str:
@@ -38,7 +38,7 @@ class Reviews:
         used = text.strip() or self.default_prompt()
         name, where = commands.check(used, repo.get("path"))
         emit({"type": "prompt", "repo": args["repo"], "number": number, "fresh": args["text"] is None, "text": text, "saved": repo["prompt"], "own": bool(entry.get("prompt", "").strip()),
-              "command": name, "place": where, "first": commands.fill(used, self.values(repo, number)) + (f"\n\nPull request data:\n{self.about(repo, number)}" if number else ""), "rules": RULES})
+              "command": name, "place": where, "first": commands.fill(used, self.values(repo, number)) + (f"\n\nPull request data:\n{self.about(repo, number)}" if number else ""), "rules": RULES.format(name=get(repo).name)})
 
     def review(self, args, emit):
         repo, number = self.repos[args["repo"]], int(args["number"])
@@ -111,12 +111,13 @@ class Reviews:
         except (RuntimeError, subprocess.SubprocessError):
             about = json.loads(self.about(repo, number))
         try:
-            about = {"live": lookups.state(repo, number), **about}
+            live = lookups.state(repo, number)
+            about = {"live": live, **about} if live else about
         except (RuntimeError, subprocess.SubprocessError):
             about = {"live": "not known", **about}
         brain = settings.brain(repo)
         shown, long = whole.fitting(files)
-        kept = material.gather(clone, number, [f["path"] for f in files], long, self.cache.resolve() / "material" / name / str(number),
+        kept = material.gather(repo, clone, number, [f["path"] for f in files], long, self.cache.resolve() / "material" / name / str(number),
                                lookups.blames(clone, number, files) if brain[0] in cli.NAMES else "")
         source = commands.source(prompt, repo.get("path"))
         if browse and source.endswith("/SKILL.md") and Path(source).is_absolute():
@@ -132,8 +133,11 @@ class Reviews:
             self.emit_chat(clone, name, number, emit)
         return report
 
+    def shares(self, repo) -> bool:
+        return bool(repo["share"] and repo["save_notes"] and get(repo).features.shared_notes)
+
     def share_notes(self, repo, clone, number) -> str:
-        if not (repo["share"] and repo["save_notes"]):
+        if not self.shares(repo):
             return ""
         try:
             share.sync(self.store, repo, clone, number)

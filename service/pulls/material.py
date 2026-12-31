@@ -4,18 +4,18 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import localgit
-from github import diff
-from hosts import github
+from pulls import diff
+from hosts import get
 
 RULES = re.compile(r"\.(md|mdc|txt)$|(^|/)\.(claude|cursor|agents|codex)/|(^|/)\.\w+rules$", re.I)
 MOST_RULES, MOST_FILES, COMMITS = 2000, 100, 8
 
 
-def merged(clone: Path) -> str:
-    """GitHub's default branch, or how it was when last fetched. The clone's own HEAD may be any branch of the reviewer's checkout."""
+def merged(repo: dict, clone: Path) -> str:
+    """The repository's default branch, or how it was when last fetched. The clone's own HEAD may be any branch of the reviewer's checkout."""
     ref = "refs/review/default"
     try:
-        github.fetch(clone, f"+HEAD:{ref}")
+        get(repo).fetch(repo, clone, f"+HEAD:{ref}")
     except (RuntimeError, subprocess.SubprocessError):
         localgit.run("git", "-C", clone, "rev-parse", "-q", "--verify", ref)
     return ref
@@ -28,10 +28,10 @@ def inside_only(member, folder):
         return None
 
 
-def write_rules(clone: Path, folder: Path):
+def write_rules(repo: dict, clone: Path, folder: Path):
     """The rule files of the default branch, so that a pull request cannot change the rules it is reviewed by."""
     folder.mkdir(parents=True)
-    ref = merged(clone)
+    ref = merged(repo, clone)
     names = [n for n in localgit.run("git", "-C", clone, "ls-tree", "-r", "-z", "--name-only", ref).split("\0") if RULES.search(n)][:MOST_RULES]
     if names:
         packed = subprocess.run(["git", "-C", str(clone), "--literal-pathspecs", "archive", "--format=tar", ref, "--", *names], capture_output=True, check=True, timeout=60).stdout
@@ -49,10 +49,10 @@ def history(clone: Path, number: int, paths: list[str]) -> str:
                         "# Earlier commits of each changed file", *files])
 
 
-def gather(clone: Path, number: int, paths: list[str], long: dict, folder: Path, blamed: str = "") -> Path:
+def gather(repo: dict, clone: Path, number: int, paths: list[str], long: dict, folder: Path, blamed: str = "") -> Path:
     """long holds the diffs that do not fit into the prompt, by path."""
     shutil.rmtree(folder, ignore_errors=True)
-    write_rules(clone, folder / "rules")
+    write_rules(repo, clone, folder / "rules")
     (folder / "history.md").write_text(diff.shown(history(clone, number, paths)), encoding="utf-8")
     if blamed:
         (folder / "blame.md").write_text(blamed, encoding="utf-8")

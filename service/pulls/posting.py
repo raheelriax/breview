@@ -1,7 +1,7 @@
-"""Turns a draft into one GitHub review."""
+"""Turns a draft into one review."""
 import html, re
 
-EVENTS = {"comment": "COMMENT", "approve": "APPROVE", "request_changes": "REQUEST_CHANGES"}
+VERDICTS = {"comment": "commenting", "approve": "approving", "request_changes": "requesting changes"}
 CODE = ("add", "del", "ctx")
 BELOW = "Comments are on the lines below."
 NOTHING_SENT = {"comments": {}, "body": "posted", "verdict": "posted", "error": None}
@@ -12,7 +12,7 @@ class Unfinished(RuntimeError):
 
 
 def anchor(rows: list[dict], draft: dict) -> tuple[int, int] | None:
-    """Where the draft's code is in the current diff, or None. GitHub rejects a range that crosses a gap in the diff."""
+    """Where the draft's code is in the current diff, or None. A range never crosses a gap in the diff, because hosts reject that."""
     key = "o" if draft["side"] == "old" else "n"
     wanted = [line for line in draft["code"].split("\n") if line.strip()]
     spots = [i for i, r in enumerate(rows) if r["k"] in CODE and r[key]]
@@ -59,11 +59,11 @@ def content(comment: dict) -> list[tuple]:
 
 
 def unposted(comments: list[dict], posted: list[dict]) -> list[dict]:
-    """The comments that are not on GitHub yet, each once."""
+    """The comments that are not on the pull request yet, each once."""
     text, out = lambda c: c["body"].replace("\r\n", "\n").strip(), []
     for comment in comments:
-        on_github = any(p["path"] == comment["path"] and p["side"] == comment["side"] and comment["last"] in p["lines"] and text(p) == text(comment) for p in posted)
-        if not on_github and content(comment) not in map(content, out):
+        there = any(p["path"] == comment["path"] and p["side"] == comment["side"] and comment["last"] in p["lines"] and text(p) == text(comment) for p in posted)
+        if not there and content(comment) not in map(content, out):
             out.append(comment)
     return out
 

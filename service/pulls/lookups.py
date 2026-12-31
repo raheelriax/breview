@@ -1,19 +1,24 @@
-"""The few read-only questions about git and GitHub that a review may ask. Each is a fixed command; the agent only fills in checked values."""
+"""The few read-only questions about git and the pull request that a review may ask. Each is a fixed command; the agent only fills in checked values."""
 import re, subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import localgit
-from github import diff, status
+from hosts import get
+from pulls import diff
 
 MOST, COMMIT = 30_000, re.compile(r"[0-9a-f]{7,40}")
 
 
 def state(repo: dict, number: int) -> dict:
     """Whether it can be merged, what reviewers decided and how its checks went, as of now."""
-    found, _ = status.one(repo, number)
-    return {"state": found["phase"], "merge": found["merge"] or "not open", "review": found["review"] or "none", "labels": [label["name"] for label in found["labels"]],
-            "checks": found["text"], "checks not passed": {c["title"][:100]: c["note"] for c in found["checks"] if c["kind"] in ("failed", "running")}}
+    has = get(repo).features
+    if not has.status:
+        return {}
+    found, _ = get(repo).status(repo, number)
+    return {"state": found["phase"], **({"merge": found["merge"] or "not open"} if has.merge_state else {}), **({"review": found["review"] or "none"} if has.decision else {}),
+            **({"labels": [label["name"] for label in found["labels"]]} if has.labels else {}),
+            **({"checks": found["text"], "checks not passed": {c["title"][:100]: c["note"] for c in found["checks"] if c["kind"] in ("failed", "running")}} if has.checks else {})}
 
 
 class Lookups:
