@@ -82,6 +82,7 @@ fn draw_header(s: State, mut v: ui.View<Msg>) {
     let wide = std.num.min(v.measure_text(s.title, font_of(.Title)) + SPACE_2, room)
     v.row("header", ui.Box { h: .Fixed { pt: STATUS_AT }, gap: if narrow(s) { SPACE_8 } else { SPACE_12 }, align: .Center, pad: ui.Insets { left: edge, right: edge, top: HEADER_BAR - STATUS_AT } }) { mut v =>
         icon_button(mut v, t, "tree", ICON_TREE, if s.hide_tree { "Show the files" } else { "Hide the files" }, Msg.ToggleTree)
+        if s.hide_tree { icon_button(mut v, t, "overview", ICON_TALK, overview_hint(s), Msg.SwapOverview) }
         v.col("about", ui.Box { w: .Fill, h: .Hug }) { mut v =>
             v.row("title", ui.Box { h: .Fixed { pt: LINE_TITLE }, gap: SPACE_6, align: .Center }) { mut v =>
                 v.text_box("t", s.title, .Fixed { pt: wide }, .Fixed { pt: LINE_TITLE }, title)
@@ -119,8 +120,8 @@ fn draw_header(s: State, mut v: ui.View<Msg>) {
             v.text("l", if named.is_empty() { "Custom group" } else { named }, label)
             icon(mut v, "i", ICON_FOLD_OPEN, GLYPH_BADGE, t.muted)
         }
-        draw_view_button(s, mut v)
-        button(mut v, t, "notes", if s.notes_on { "Hide notes" } else { "Show notes" }, Msg.ToggleNotes)
+        if !on_overview(s) { draw_view_button(s, mut v) }
+        if !on_overview(s) { button(mut v, t, "notes", if s.notes_on { "Hide notes" } else { "Show notes" }, Msg.ToggleNotes) }
         if reviewing(s) { labelled(mut v, "halt", ICON_STOP, "Stop review", false, t.text, second_look(t), Msg.StopReview) } else { labelled(mut v, "agent-go", s.mark, review_label(s), false, t.agent, if s.start_open { agent_look(t).with_bg(rgb(t.control_pressed)) } else { agent_look(t) }, Msg.Review) }
         draw_submit(s, mut v)
         v.row("panel", ui.Box { w: .Fixed { pt: ICON_WIDTH }, h: .Fixed { pt: CONTROL }, align: .Center, justify: .Center, style: v.style(row_look(t).with_hover_bg(rgb(t.control))) }) { mut v =>

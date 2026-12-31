@@ -38,10 +38,11 @@ fn draw_files(s: State, mut v: ui.View<Msg>) {
     let row = v.style(row_look(t))
     let here = v.style(ui.Style { radius: RADIUS, bg: .Some(rgb(t.selected)) })
     let at = s.files_list.shown()
-    let current = current_file(s)
+    let current = if on_overview(s) { s.files.len() } else { current_file(s) }
     let total = v.style(words(.Small, t.muted))
     let wanted = name_parts(s.file_search.value)
     let chosen = v.style(row_look(t).with_border(EDGE, rgb(t.accent)))
+    draw_overview_row(s, mut v)
     draw_file_search(s, mut v)
     v.row("count", ui.Box { h: .Fixed { pt: TREE_HEAD }, align: .Center, pad: ui.Insets { left: SPACE_8 } }) { mut v =>
         if !s.files.is_empty() { v.text("n", if !s.file_search.value.trim().is_empty() { "${found_files(s).len()} of ${s.files.len()} files" } else if s.files.len() == 1 { "1 file" } else { "${s.files.len()} files" }, total) }

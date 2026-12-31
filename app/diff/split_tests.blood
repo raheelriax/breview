@@ -68,6 +68,7 @@ test "a selection stays on one side" {
 test "clicking the right half picks the added line" {
     let s = sided("-+")
     s.loading = false
+    to_diff(mut s)
     let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
     w.prefer(.Instant)
     let sh = ui.FakeShell {}

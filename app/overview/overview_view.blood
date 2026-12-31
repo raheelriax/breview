@@ -1,0 +1,239 @@
+namespace breview
+
+fn place_words(x: CodeThread) -> str {
+    if x.side == "file" || x.last == 0 { return "whole file" }
+    if x.first == x.last || x.first == 0 { "line ${x.last}" } else { "lines ${x.first}–${x.last}" }
+}
+
+fn page_card(t: Theme) -> ui.Style { ui.Style { clip_children: true, ..fill(t.canvas).with_border(EDGE, rgb(t.border)).with_radius(RADIUS_CARD) } }
+
+fn draw_overview_row(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let on = on_overview(s)
+    let look = v.style(if on { ui.Style { radius: RADIUS, bg: .Some(rgb(t.selected)) } } else { row_look(t) })
+    v.row("overview", ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, gap: SPACE_8, align: .Center, style: look, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+        v.on_click(Msg.ShowOverview)
+        icon(mut v, "i", ICON_TALK, GLYPH_LARGE, if on { t.text } else { t.muted })
+        v.text_box("l", "Overview", .Fill, .Fixed { pt: LINE_BODY }, v.style(words(if on { Type.BodyStrong } else { Type.Body }, t.text)))
+        let open = threads_in(s, .Open)
+        if open > 0 { v.text("n", "$open open", v.style(words(.Small, t.muted))) } else if threads_in(s, .All) > 0 { icon(mut v, "done", ICON_CHECK, GLYPH_MARK, t.muted) }
+    }
+    v.row("under-overview", ui.Box { h: .Fixed { pt: SPACE_6 } }) { _v => }
+}
+
+fn overview_hint(s: State) -> str {
+    let open = threads_in(s, .Open)
+    if open > 0 { "Overview, ${counted(open, "open thread")}" } else { "Overview" }
+}
+
+fn draw_page_said(s: State, mut v: ui.View<Msg>, key: str, c: ThreadSaid, verdict: str, threads: u64, review: str) {
+    let t = s.theme
+    let rows = markdown(c.body, said_text(s))
+    v.row(key, ui.Box { h: .Fixed { pt: page_said_tall(s, c.body) }, gap: SPACE_8, pad: ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
+        avatar(mut v, s, c.author, AVATAR)
+        v.col("said", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.row("head", ui.Box { h: .Fixed { pt: CARD_ROW }, gap: SPACE_6, align: .Center }) { mut v =>
+                v.text("who", c.author, v.style(words(.BodyStrong, t.text)))
+                if verdict == "approved" {
+                    icon(mut v, "ok", ICON_DONE, GLYPH, t.success)
+                    v.text("verdict", "Approved", v.style(words(.BodyStrong, t.success)))
+                } else if verdict == "changes_requested" {
+                    icon(mut v, "no", ICON_WARNING, GLYPH, t.danger)
+                    v.text("verdict", "Requested changes", v.style(words(.BodyStrong, t.danger)))
+                }
+                v.text("when", if verdict == "commented" { "reviewed · ${c.when}" } else if verdict == "dismissed" { "review dismissed · ${c.when}" } else { c.when.clone() }, v.style(words(.Small, t.muted)))
+                if c.fresh { v.text("new", "New", v.style(words(.SmallStrong, t.accent))) }
+                v.row("room", ui.Box { w: .Fill }) { _v => }
+                if threads > 0 { plain(mut v, t, "threads", counted(threads, "thread"), Msg.ReviewThreads { review: review.clone() }) }
+            }
+            md_rows(s, mut v, "page-$key", rows, false)
+        }
+    }
+}
+
+fn draw_description(s: State, mut v: ui.View<Msg>, e: AboutEvent) {
+    let t = s.theme
+    let dim = v.style(words(.Small, t.muted))
+    v.row("head", ui.Box { h: .Fixed { pt: SPACE_40 }, gap: SPACE_8, align: .Center, style: v.style(top_round(t.surface)), pad: ui.Insets { left: SPACE_14, right: SPACE_8 } }) { mut v =>
+        avatar(mut v, s, e.author, AVATAR)
+        v.text("who", e.author, v.style(words(.BodyStrong, t.text)))
+        v.text_box("when", "opened this ${e.when}${if e.edited { " · edited" } else { "" }}", .Fill, .Fixed { pt: LINE_BODY }, dim)
+        if !e.url.is_empty() { labelled(mut v, "open", ICON_OPEN, "Open on ${origin_name(s, s.repo)}", true, t.muted, plain_look(t, t.muted), Msg.OpenLink { url: e.url.clone() }) }
+    }
+    v.col("body", ui.Box { h: .Fill, pad: ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_12, bottom: SPACE_14 } }) { mut v =>
+        if e.body.trim().is_empty() { v.text("none", "${e.author} did not write a description.", v.style(words(.Body, t.muted))); return }
+        let (rows, cut) = about_rows(s, e.body)
+        md_rows(s, mut v, "page-about", rows, false)
+        if cut { v.row("more", ui.Box { h: .Fixed { pt: SPACE_8 + CONTROL_SMALL }, align: .End }) { mut v => press_button(mut v, "whole", "Show the whole description", true, plain_look(t, t.accent), Msg.WholeDescription) } }
+    }
+}
+
+fn draw_thread_code(s: State, mut v: ui.View<Msg>, x: CodeThread) {
+    let t = s.theme
+    let quiet = v.style(words(.CodeBlock, t.muted))
+    let inks: Vec<ui.StyleId> = []
+    for hex in [t.text, t.keyword, t.literal, t.comment, t.number, t.kind, t.function] { inks.push(v.style(words(.CodeBlock, hex))) }
+    let lexer = syntax.start(extension(x.path))
+    let room = std.num.max((page_width(s) - OLD - SIGN - SPACE_16) / CELL, 1.0).to_u64()
+    for k in 0..x.code.len() {
+        let c = x.code[k]
+        let back = v.style(fill(if c.k == "add" { t.add_bg } else if c.k == "del" { t.del_bg } else { t.canvas }))
+        v.row("c$k", ui.Box { h: .Fixed { pt: DIFF_ROW }, align: .Center, style: back }) { mut v =>
+            v.row("n", ui.Box { w: .Fixed { pt: OLD }, justify: .End }) { mut v => v.text("t", number_text(c.n), quiet) }
+            v.row("sign", ui.Box { w: .Fixed { pt: SIGN }, justify: .Center }) { mut v => v.text("t", if c.k == "add" { "+" } else if c.k == "del" { "−" } else { " " }, quiet) }
+            let (skip, left) = (0u64, room)
+            for p in pieces_of(c.t, mut lexer) {
+                let part = visible(p, mut skip, mut left)
+                if !part.is_empty() { v.text_box("p$left", part, .Fixed { pt: cell_count(part).to_f32() * CELL }, .Fixed { pt: LINE }, inks[p.ink]) }
+            }
+        }
+    }
+    if x.more > 0 { v.row("more", ui.Box { h: .Fixed { pt: DIFF_ROW }, align: .Center, pad: ui.Insets { left: OLD + SIGN } }) { mut v => v.text("t", counted(x.more, "more line"), v.style(words(.Small, t.muted))) } }
+}
+
+fn draw_page_thread(s: State, mut v: ui.View<Msg>, at: u64, x: CodeThread) {
+    let t = s.theme
+    let dim = v.style(words(.Small, t.muted))
+    let line = v.style(fill(t.border_subtle))
+    let shown = thread_line(s, x)
+    v.row("head", ui.Box { h: .Fixed { pt: CARD_FOOT }, gap: SPACE_8, align: .Center, style: v.style(top_round(t.surface)), pad: ui.Insets { left: SPACE_14, right: SPACE_6 } }) { mut v =>
+        let room = page_width(s) - THREAD_TOOLS
+        v.text_box("path", x.path, .Fixed { pt: std.num.min(cell_count(x.path).to_f32() * CELL + SPACE_2, room) }, .Fixed { pt: LINE_BODY }, v.style(words(.CodeBlock, t.text)))
+        v.text("place", place_words(x), dim)
+        if x.outdated { chip(mut v, "old", "Outdated", LINE, TAG_SIDE, v.style(words(.CaptionStrong, t.pending)), v.style(fill(t.pending_soft).with_radius(RADIUS_SMALL))) }
+        v.row("room", ui.Box { w: .Fill }) { _v => }
+        if shown is .Some(_) { plain(mut v, t, "show", "Show in diff", Msg.ShowThread { at: at }) } else if !s.loading && !x.url.is_empty() { labelled(mut v, "open", ICON_OPEN, "Open on ${origin_name(s, s.repo)}", true, t.muted, plain_look(t, t.muted), Msg.OpenLink { url: x.url.clone() }) }
+    }
+    draw_thread_code(s, mut v, x)
+    for k in 0..x.comments.len() {
+        v.row("line$k", ui.Box { h: .Fixed { pt: EDGE }, style: line }) { _v => }
+        draw_page_said(s, mut v, "${x.id}-$k", x.comments[k], "", 0, "")
+    }
+    if x.resolved {
+        v.row("foot", ui.Box { h: .Fixed { pt: CARD_FOOT }, gap: SPACE_6, align: .Center, style: v.style(fill(t.surface)), pad: ui.Insets { left: SPACE_14, right: SPACE_6 } }) { mut v =>
+            icon(mut v, "i", ICON_CHECK, GLYPH_MARK, t.success)
+            v.text_box("by", if x.by.is_empty() { "Resolved" } else { "Resolved by ${x.by}" }, .Fill, .Fixed { pt: LINE_BODY }, dim)
+            plain(mut v, t, "fold", "Fold", Msg.FoldThread { id: x.id.clone() })
+        }
+    }
+}
+
+fn draw_folded_thread(s: State, mut v: ui.View<Msg>, x: CodeThread) {
+    let t = s.theme
+    let dim = v.style(words(.Body, t.muted))
+    let words_of = if x.comments.is_empty() { "" } else { x.comments[0].body.lines()[0].clone() }
+    let replies = if x.comments.len() > 1 { " · ${counted(x.comments.len() - 1, "reply").replace("replys", "replies")}" } else { "" }
+    v.row("fold", ui.Box { h: .Fill, gap: SPACE_6, align: .Center, style: v.style(row_look(t)), pad: ui.Insets { left: SPACE_14, right: SPACE_14 } }) { mut v =>
+        v.on_click(Msg.FoldThread { id: x.id.clone() })
+        icon(mut v, "i", ICON_CHECK, GLYPH_MARK, t.success)
+        v.text("by", if x.by.is_empty() { "Resolved" } else { "Resolved by ${x.by}" }, dim)
+        v.text("place", if x.last > 0 { "${file_name(x.path)}:${x.last}" } else { file_name(x.path) }, v.style(words(.CodeBlock, t.muted)))
+        v.text_box("said", "“$words_of”$replies", .Fill, .Fixed { pt: LINE_BODY }, dim)
+    }
+}
+
+fn draw_threads_title(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    v.row("title", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v =>
+        v.text_box("t", "Threads in the code", .Fill, .Fixed { pt: LINE_TITLE }, v.style(words(.Heading, t.text)))
+        if threads_in(s, .All) > 0 {
+            v.row("choice", track(SEGMENT, v.style(fill(t.control).with_radius(RADIUS)))) { mut v =>
+                for (name, to) in [("Open", Picked.Open), ("Resolved", Picked.Resolved), ("All", Picked.All)] {
+                    let label = "$name ${threads_in(s, to)}"
+                    panel_segment(mut v, t, name, label, s.page.choice == to, v.measure_text(label, font_of(.BodyStrong)) + SPACE_20, Msg.ChooseThreads { to: to })
+                }
+            }
+        }
+    }
+}
+
+fn draw_failure(s: State, mut v: ui.View<Msg>, what: str, why: str) {
+    let t = s.theme
+    v.row("failed", ui.Box { h: .Fixed { pt: NOTE_LINE }, gap: SPACE_8, align: .Center }) { mut v =>
+        icon(mut v, "i", ICON_WARNING, GLYPH, t.danger)
+        v.text_box("t", "$what $why", .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.danger)))
+        if s.page.waiting { v.text("again", "Loading…", v.style(words(.Small, t.muted))) } else { button(mut v, t, "again", "Try again", Msg.LoadOverview) }
+    }
+}
+
+fn draw_bars(s: State, mut v: ui.View<Msg>, count: u64) {
+    if !s.page.slow { return }
+    let bar = v.style(fill(s.theme.control).with_radius(RADIUS_SMALL))
+    for i in 0..count { v.row("b$i", ui.Box { h: .Fixed { pt: SPACE_24 }, align: .End }) { mut v => v.row("bar", ui.Box { w: .Fixed { pt: CARD_MIN + (i * 7 % 5).to_f32() * PAGE_TOP }, h: .Fixed { pt: SKELETON }, style: bar }) { _v => } } }
+}
+
+fn draw_none(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let all = threads_in(s, .All)
+    let (told, button_on) = if all == 0 { ("No comments on the code yet.", false) } else if s.page.choice == Picked.Resolved { ("No thread is resolved yet.", false) } else { (if all == 1 { "The thread is resolved." } else { "All $all threads are resolved." }, true) }
+    v.row("none", ui.Box { h: .Fixed { pt: NOTE_LINE }, gap: SPACE_8, align: .Center }) { mut v =>
+        if button_on { icon(mut v, "i", ICON_CHECK, GLYPH, t.success) }
+        v.text("t", told, v.style(words(.Body, t.muted)))
+        if button_on { plain(mut v, t, "show", "Show resolved", Msg.ChooseThreads { to: .Resolved }) }
+    }
+}
+
+fn draw_overview_part(s: State, mut v: ui.View<Msg>, row: OverviewRow) {
+    let t = s.theme
+    let dim = v.style(words(.Body, t.muted))
+    let card = ui.Box { h: .Fill, style: v.style(page_card(t)), pad: ui.Insets { left: EDGE, right: EDGE, top: EDGE, bottom: EDGE } }
+    match row {
+        OverviewRow.About => if s.page.about is .Some(e) { v.col("about", card) { mut v => draw_description(s, mut v, e) } },
+        OverviewRow.AboutBars => draw_bars(s, mut v, 4),
+        OverviewRow.TalkBars => draw_bars(s, mut v, 5),
+        OverviewRow.AboutFailed => draw_failure(s, mut v, "The description could not be loaded.", s.page.about_failed),
+        OverviewRow.TalkFailed => v.col("wrong", ui.Box { h: .Fill, justify: .End }) { mut v => draw_failure(s, mut v, "The comments could not be loaded.", s.page.talk_failed) },
+        OverviewRow.ThreadsTitle => draw_threads_title(s, mut v),
+        OverviewRow.Pending => v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { bottom: SPACE_12 } }) { mut v =>
+            let n = draft_ids(s).len()
+            let look = v.style(fill(t.pending_soft).with_border(EDGE, rgb(t.pending_border)).with_radius(RADIUS))
+            v.row("pending", ui.Box { h: .Fill, gap: SPACE_8, align: .Center, style: look, pad: ui.Insets { left: SPACE_12, right: SPACE_4 } }) { mut v =>
+                icon(mut v, "i", ICON_PENDING, GLYPH, t.pending)
+                v.text_box("t", "You have ${counted(n, "pending comment")}. ${if n == 1 { "It is" } else { "They are" }} posted when you submit.", .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.text)))
+                plain(mut v, t, "show", "Show", Msg.TogglePanel)
+            }
+        },
+        OverviewRow.Thread { at } => if s.page.talk is .Some(talk) { v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { bottom: SPACE_12 } }) { mut v => v.col("thread", card) { mut v => draw_page_thread(s, mut v, at, talk.threads[at]) } } },
+        OverviewRow.Folded { at } => if s.page.talk is .Some(talk) { v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { bottom: SPACE_12 } }) { mut v => v.col("thread", card) { mut v => draw_folded_thread(s, mut v, talk.threads[at]) } } },
+        OverviewRow.NoThreads => draw_none(s, mut v),
+        OverviewRow.Partly => if s.page.talk is .Some(talk) { v.text("partly", "Showing ${talk.threads.len()} of ${talk.total} threads.", v.style(words(.Small, t.muted))) },
+        OverviewRow.TalkTitle => if s.page.talk is .Some(talk) {
+            v.row("title", ui.Box { h: .Fill, gap: SPACE_6, align: .Center, pad: ui.Insets { top: SPACE_12, bottom: SPACE_8 } }) { mut v =>
+                v.text("t", "Conversation", v.style(words(.Heading, t.text)))
+                if !talk.remarks.is_empty() { v.text("n", "${talk.remarks.len()}", dim) }
+            }
+        },
+        OverviewRow.NoTalk => v.row("none", ui.Box { h: .Fixed { pt: NOTE_LINE }, align: .Center }) { mut v => v.text("t", "No comments on the whole pull request yet.", dim) },
+        OverviewRow.Said { at } => if s.page.talk is .Some(talk) {
+            let r = talk.remarks[at]
+            v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { bottom: SPACE_12 } }) { mut v => v.col("said", card) { mut v => draw_page_said(s, mut v, r.id, ThreadSaid { author: r.author.clone(), body: r.body.clone(), when: r.when.clone(), fresh: r.fresh }, r.verdict, r.threads, r.id) } }
+        },
+        OverviewRow.Bots => if s.page.talk is .Some(talk) {
+            let names: Vec<str> = []
+            let named = ""
+            let count: u64 = 0
+            for r in talk.remarks { if r.bot { count += 1; if !names.contains(r.author) { names.push(r.author.clone()); named.push(if named.is_empty() { r.author.clone() } else { ", ${r.author}" }) } } }
+            v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { bottom: SPACE_12 } }) { mut v => v.col("bots", card) { mut v =>
+                v.row("fold", ui.Box { h: .Fill, gap: SPACE_6, align: .Center, style: v.style(row_look(t)), pad: ui.Insets { left: SPACE_14, right: SPACE_14 } }) { mut v =>
+                    v.on_click(Msg.FoldBots)
+                    icon(mut v, "i", if s.page.bots { ICON_FOLD_OPEN } else { ICON_FOLD_SHUT }, GLYPH_BADGE, t.muted)
+                    v.text_box("t", "${counted(count, "comment")} by bots: $named", .Fill, .Fixed { pt: LINE_BODY }, dim)
+                }
+            } }
+        },
+        OverviewRow.End => {},
+    }
+}
+
+fn draw_overview(s: State, mut v: ui.View<Msg>) {
+    let at = s.page.list.shown()
+    v.col("overview", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { top: SPACE_16 } }) { mut v =>
+        v.list("page", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
+            for i in at.first..at.end {
+                v.row_ix(i, ui.Box { h: .Fixed { pt: overview_height(s, s.page.rows[i]) }, justify: .Center }) { mut v =>
+                    v.col("column", ui.Box { w: .Fixed { pt: page_width(s) }, h: .Fill }) { mut v => draw_overview_part(s, mut v, s.page.rows[i]) }
+                }
+            }
+        }
+    }
+}

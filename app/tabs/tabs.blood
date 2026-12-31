@@ -7,7 +7,7 @@ pub struct Page {
     slots: Vec<Slot>, slot_of: Vec<u64>, spots: Vec<Spot>, noted: Vec<bool>, note_counts: Vec<u64>, tops: Vec<i64>
     files_list: ui.VList, diff_list: ui.VList, shift: u64, picked: Option<(u64, u64)>, live_line: u64
     box: Composer, tab: Tab, editing: str, summary: Composer, saved_summary: str, verdict: str, notes_on: bool, name: ui.TextField, file_search: ui.TextField, only: Vec<bool>
-    unseen: Vec<str>, note_at: str, agent_view: AgentView, agent_chosen: bool, talks: Vec<Talk>, chat_box: Composer, kept: Kept
+    unseen: Vec<str>, note_at: str, agent_view: AgentView, agent_chosen: bool, talks: Vec<Talk>, chat_box: Composer, kept: Kept, page: Overview
 }
 
 pub struct Mark { repo: str, number: u64, title: str }
@@ -27,7 +27,7 @@ fn park(mut s: State) {
     s.want_leave = true
     let kept = keep_page(s)
     s.parked.push(Page {
-        kept: move kept,
+        kept: move kept, page: std.mem.replace(mut s.page, Overview {}),
         repo: s.repo.clone(), number: s.number, title: s.title.clone(), head: s.head.clone(), loaded: !s.loading,
         files: std.mem.take(mut s.files), lines: std.mem.take(mut s.lines), answers: std.mem.take(mut s.answers), tree: std.mem.take(mut s.tree),
         rails: std.mem.take(mut s.rails), shut_folders: std.mem.take(mut s.shut_folders),
@@ -90,6 +90,9 @@ fn resume(mut s: State, move p: Page) {
     s.agent_chosen = p.agent_chosen
     s.talks = move p.talks
     s.chat_box = move p.chat_box
+    s.page = move p.page
+    s.want_overview = ""
+    if s.page.talk is .None || s.page.about is .None { ask_overview(mut s, false) } else { s.page.waiting = false }
     s.loading = false
     s.want_open = false
     s.pr_status = "${s.files.len()} files"

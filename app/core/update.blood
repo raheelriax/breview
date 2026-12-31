@@ -34,9 +34,9 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"ready\"") { s.ready = std.json.decode<ReadyEvent>(line)?.ready; return }
     if line.starts_with("{\"type\": \"done\"") { return }
     if line.starts_with("{\"type\": \"stored\"") { s.leaving = true; return }
-    if line.starts_with("{\"type\": \"kept\"") { s.kept = std.json.decode<Session>(std.json.decode<TextEvent>(line)?.text)?; reopen(mut s); return }
+    if line.starts_with("{\"type\": \"kept\"") { s.kept = std.json.decode<Session>(std.json.decode<TextEvent>(line)?.text)?; s.left_on_diff = s.kept.left_on_diff.clone(); reopen(mut s); return }
     let e = std.json.decode<TextEvent>(line)?
-    if e.r#type == "posted" { s.panel = false; ask_status(mut s) }
+    if e.r#type == "posted" { s.panel = false; ask_status(mut s); ask_overview(mut s, false) }
     s.notice = move e.text
 }
 
@@ -100,6 +100,9 @@ fn select(mut s: State, i: u64) {
     s.loading = true
     s.slow = false
     s.fresh = .None
+    s.page = Overview {}
+    ask_overview(mut s, true)
+    lay_overview(mut s)
     fit(mut s)
 }
 
@@ -128,6 +131,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             Pane.Repos => { let _ = s.repo_list.scroll_by(dy) },
             Pane.Authors => { let _ = s.author_list.scroll_by(dy) },
             Pane.Agent => { let _ = s.agent_list.scroll_by(dy) },
+            Pane.Overview => { let _ = s.page.list.scroll_by(dy) },
             Pane.Files => { let _ = s.files_list.scroll_by(dy) },
             Pane.Diff => {
                 s.fresh = .None
@@ -183,6 +187,16 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.ClearFiles => clear_files(mut s),
         Msg.LeaveFiles => { if s.file_search.value.is_empty() { cmds.focus(ui.Id.none()) } else { clear_files(mut s) } },
         Msg.FocusFiles => { if s.hide_tree { s.hide_tree = false; keep_prefs(mut s); relay(mut s) }; cmds.focus(files_id()) },
+        Msg.ShowOverview => to_overview(mut s),
+        Msg.SwapOverview => if on_overview(s) { to_diff(mut s) } else { to_overview(mut s) },
+        Msg.LoadOverview => ask_overview(mut s, false),
+        Msg.OverviewSlow => s.page.slow = true,
+        Msg.WholeDescription => { s.page.whole = true; lay_overview(mut s) },
+        Msg.ChooseThreads { to } => choose_threads(mut s, to),
+        Msg.FoldThread { id } => { if s.page.unfolded.contains(id) { s.page.unfolded = without(s.page.unfolded, id) } else { s.page.unfolded.push(id.clone()) }; lay_overview(mut s) },
+        Msg.FoldBots => { s.page.bots = !s.page.bots; lay_overview(mut s) },
+        Msg.ShowThread { at } => show_thread(mut s, at),
+        Msg.ReviewThreads { review } => to_review_threads(mut s, review),
         Msg.StepFile { down } => step_file(mut s, down),
         Msg.OpenFile => {
             let found = found_files(s)
@@ -427,7 +441,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.SortBy { by } => { if s.sort != by { s.sort = by; s.flip = false; regroup(mut s) } },
         Msg.Order { flip } => { s.flip = flip; regroup(mut s) },
         Msg.PickName { name } => { s.name.set(name); save_name(mut s) },
-        Msg.Refresh => { s.want_list = true; s.want_home = true; s.list_status = "Refreshing"; ask_status(mut s) },
+        Msg.Refresh => { s.want_list = true; s.want_home = true; s.list_status = "Refreshing"; ask_status(mut s); ask_overview(mut s, false) },
         Msg.Type => type_on(mut s),
         Msg.Dots => s.dots += 1,
         Msg.PostSaid { id } => post_said(mut s, id),

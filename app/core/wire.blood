@@ -37,7 +37,7 @@ namespace breview
 @derive(std.Json) struct PrefsEvent { r#type: str, group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64, sort: str = "", flip: bool = false, filters: Vec<str> = [], repos: Vec<str> = [], shut: Vec<str> = [], opened: bool = false, agent: bool = false }
 @derive(Copy, std.Json) pub struct Features {
     pulls: bool = false, approve: bool = false, request_changes: bool = false, draft_state: bool = false, decision: bool = false, checks: bool = false
-    merge_state: bool = false, labels: bool = false, waiting: bool = false, reviewed: bool = false, pictures: bool = false
+    merge_state: bool = false, labels: bool = false, waiting: bool = false, reviewed: bool = false, pictures: bool = false, resolve: bool = false, conversation: bool = false
 }
 @derive(std.Json) pub struct Origin { id: str, name: str, features: Features, repos: Vec<str> }
 @derive(std.Json) struct OriginsEvent { r#type: str, origins: Vec<Origin> }

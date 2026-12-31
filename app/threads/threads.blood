@@ -65,6 +65,7 @@ fn thread_of(s: State) -> Vec<u64> {
 
 fn show(mut s: State, from: u64, to: u64) {
     if s.picked is .None { s.outbox.push(Post { path: "/prepare", body: std.json.encode(OpenRequest { repo: s.repo.clone(), number: s.number }) }) }
+    to_diff(mut s)
     stop_editing(mut s)
     s.panel = false
     s.picked = .Some((from, to))

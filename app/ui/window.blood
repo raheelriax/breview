@@ -56,8 +56,9 @@ fn draw_main(s: State, mut v: ui.View<Msg>) {
                 v.col("files", ui.Box { w: .Fixed { pt: tree }, h: .Fill, style: v.style(ui.Style { clip_children: tree != tree_width(s), ..ui.Style.plain() }), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v => draw_files(s, mut v) }
                 if !covered(s) { v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Files, move e) } }
             }
-            v.col("diff", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: if s.hide_tree { SPACE_8 } else { 0.0 } } }) { mut v => if s.lines.is_empty() { draw_waiting(s, mut v) } else { draw_diff(s, mut v) } }
-            if !covered(s) { v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Diff, move e) } }
+            let over = on_overview(s)
+            v.col("diff", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: if s.hide_tree { SPACE_8 } else { 0.0 } } }) { mut v => if on_overview(s) { draw_overview(s, mut v) } else if s.lines.is_empty() { draw_waiting(s, mut v) } else { draw_diff(s, mut v) } }
+            if !covered(s) { v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(if over { .Overview } else { .Diff }, move e) } }
             if agent_width(s) > 0.0 { draw_agent(s, mut v) }
         }
     }
@@ -74,6 +75,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             tab_keys(s, mut v)
             if !s.panel && !s.settings && !s.guiding { v.key(.Char { ch: '/' }, ui.Mods {}, Msg.FocusSearch) }
             if !s.panel && !s.settings && !s.guiding && !s.files.is_empty() { v.key(.Char { ch: 't' }, ui.Mods {}, Msg.FocusFiles) }
+            if !s.panel && !s.settings && !s.guiding && s.number > 0 { v.key(.Char { ch: 'o' }, ui.Mods {}, Msg.SwapOverview) }
             v.key(.Char { ch: '=' }, ui.Mods { cmd: true }, Msg.Zoom { to: s.zoom + ZOOM_STEP })
             v.key(.Char { ch: '+' }, ui.Mods { cmd: true, shift: true }, Msg.Zoom { to: s.zoom + ZOOM_STEP })
             v.key(.Char { ch: '-' }, ui.Mods { cmd: true }, Msg.Zoom { to: s.zoom - ZOOM_STEP })
