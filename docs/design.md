@@ -169,6 +169,20 @@ its thread, and a follow-up carries the whole thread.
 - Sharing can only be turned on per repository, because it publishes to other people.
 - Notes made while saving is off are marked, and removed when the app next starts. They are never shared.
 
+## Updates
+
+- `service/config/updates.py` compares the running version with the latest GitHub release, and has Homebrew install it. The app does not
+  replace its own files, because Homebrew would then record the wrong version.
+- The old version stays on disk, so the open window and its reviews keep working. Homebrew removes it in a later cleanup.
+- An install goes on when the app quits. What Homebrew said is in `~/.cache/breview/update.log`.
+- The app never restarts by itself. To restart, it quits with exit code 75, and `run.sh` starts the version Homebrew linked last.
+- Before that, the app hands its tabs, scroll positions and unsaved text to the service (`app/tabs/keep.blood`), and quits only once they are
+  stored. The next start gets them once. Text whose lines are gone goes to the chat box.
+- A review or an answer that is running stops at a restart, so the app asks first. The review shows as stopped, and the question goes back in
+  its box.
+- The cross on the sign hides one version. An install that failed by itself shows only on the About page.
+- A copy built from source only learns that there is a new version.
+
 ## Pull request status
 
 - Checks, conflicts, the review decision and labels come from one GraphQL query (`service/github/status.py`). The agent is told the same.
@@ -185,6 +199,8 @@ its thread, and a follow-up carries the whole thread.
   and puts it in the draft on those lines. This works with every agent, because it needs no tool.
 - Only a click on Post now posts it. The agent reads text that others wrote, which could ask it to post something.
 - Post now posts that one comment and leaves the rest of the draft and its summary alone.
+- A note keeps the state of its comment: pending or posted. It is not offered again, also after an edit, and later reviews are told what was posted.
+- Before posting, the service asks GitHub for your own comments on the pull request, and leaves out any with the same text on the same line.
 - Drafts live in the local store. The service builds one GitHub review from them, so everything is posted together or not at all.
 - A submit names the commit and the comments that were on screen. It is refused if either changed.
 - A failed submit is never retried, because GitHub may have accepted it before the reply was lost.

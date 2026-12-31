@@ -36,15 +36,15 @@ test "steps say what the agent does and did" {
     hear(mut s, "{\"type\": \"progress\", \"done\": 1, \"total\": 2, \"notes\": 0, \"seconds\": 130}")
     let (_, told, _) = job_state(s, 0)
     assert told == "Reading a.ts" && spent(s.jobs[0].seconds) == "2 min 10 s" && clock_text(66) == "1:06"
-    assert done_text(s, s.jobs[0].deeds[0]) == "Started with /review-pr" && done_text(s, s.jobs[0].deeds[1]) == "Read a.ts"
+    assert done_text(s, s.jobs[0].deeds[1]) == "Started with /review-pr" && done_text(s, s.jobs[0].deeds[2]) == "Read a.ts"
     press(mut s, Msg.ShowAgent { view: .Activity })
-    assert s.agent_rows.len() == 3
-    let shut = agent_row_height(s, .Deed { at: 1 })
-    press(mut s, Msg.OpenDeed { at: 1 })
-    assert agent_row_height(s, .Deed { at: 1 }) > shut
+    assert s.agent_rows.len() == 4
+    let shut = agent_row_height(s, .Deed { at: 2 })
+    press(mut s, Msg.OpenDeed { at: 2 })
+    assert agent_row_height(s, .Deed { at: 2 }) > shut
     press(mut s, Msg.StopReview)
     let (_, ended, _) = job_state(s, 0)
-    assert ended == "Review stopped" && s.agent_rows.len() == 2
+    assert ended == "Review stopped" && s.agent_rows.len() == 3
 }
 
 test "a new note keeps the reading place, is marked new, and is named while out of sight" {

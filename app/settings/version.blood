@@ -1,0 +1,110 @@
+namespace breview
+
+// The launcher, run.sh, starts the app again when it quits with this code.
+const RESTART: u8 = 75
+const RELEASE: str = "https://github.com/raheelriax/breview/releases/tag/v"
+const SLOW_INSTALL: u64 = 300
+
+// "state" is current, available, installing, ready, offline, unanswered or failed, "checking" after a click, and empty before the first check.
+// "next" is the version it is about, "asked" is true when the user started the install, and ages are in seconds.
+pub struct Version {
+    now: str = "", source: bool = false, hidden: str = "", state: str = "", next: str = "", text: str = "", asked: bool = false
+    checked: Option<u64> = .None, spent: u64 = 0, holding: bool = false, held: Option<UpdateEvent> = .None
+}
+
+fn ask_update(mut s: State, action: str) { s.want_update = std.json.encode(UpdateRequest { action: action.clone(), version: s.version.next.clone() }) }
+
+fn version_event(mut s: State, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"version\"") {
+        let e = std.json.decode<VersionEvent>(line)?
+        s.version.now = move e.version
+        s.version.source = e.source
+        s.version.hidden = move e.hidden
+        return
+    }
+    if line.starts_with("{\"type\": \"update\"") { return take_update(mut s, std.json.decode<UpdateEvent>(line)?) }
+    if line.starts_with("{\"type\": \"error\"") { take_update(mut s, UpdateEvent { state: "unanswered" }) }
+}
+
+// A check the user asked for is shown for a moment, so its result waits.
+fn take_update(mut s: State, move e: UpdateEvent) {
+    if s.version.holding { s.version.held = .Some(move e); return }
+    if e.state == "installing" && s.version.state != "installing" { s.version.spent = 0 }
+    if e.state != "offline" && e.state != "unanswered" { s.version.checked = .Some(0) }
+    if s.version.next != e.latest && e.state != "installing" { s.version.asked = false }
+    s.version.state = move e.state
+    s.version.next = move e.latest
+    s.version.text = move e.text
+    if s.menu == Menu.Update && popup_words(s).title.is_empty() { s.menu = .Closed }
+}
+
+fn stop_holding(mut s: State) {
+    s.version.holding = false
+    if std.mem.take(mut s.version.held) is .Some(e) { take_update(mut s, e.clone()) }
+}
+
+fn check_update(mut s: State) {
+    s.version.state = "checking"
+    s.version.holding = true
+    ask_update(mut s, "check")
+}
+
+fn install_update(mut s: State) {
+    s.version.state = "installing"
+    s.version.spent = 0
+    s.version.asked = true
+    ask_update(mut s, "install")
+}
+
+fn hide_update(mut s: State) {
+    s.menu = .Closed
+    s.version.hidden = s.version.next.clone()
+    s.version.asked = false
+    s.outbox.push(Post { path: "/update", body: std.json.encode(UpdateRequest { action: "hide", version: s.version.next.clone() }) })
+}
+
+// A version found while updates were off is installed once they are turned on.
+fn update_if_allowed(mut s: State) {
+    if s.version.state == "available" && s.items.any({ i => i.key == AUTO_UPDATE && i.value == "on" }) { ask_update(mut s, "check") }
+}
+
+fn updating(s: State) -> bool { s.version.state == "installing" || s.version.state == "checking" }
+
+fn time_spent(seconds: u64) -> str { if seconds < 60 { "$seconds s so far" } else { "${seconds / 60} min so far" } }
+
+fn last_checked(s: State) -> str { if s.version.checked is .Some(age) { " Last checked ${ago(age)}." } else { "" } }
+
+pub struct Told { sign: str, ink: u32, text: str, title: str = "", strong: bool = true }
+
+// What the version row on the About page says.
+fn version_told(s: State) -> Told {
+    let t = s.theme
+    let x = s.version
+    let name = "BReview ${x.next}"
+    if x.state == "current" { return Told { sign: ICON_DONE, ink: t.success, text: "Up to date.${if x.source { " Built from source." } else { "" }}${last_checked(s)}", strong: false } }
+    if x.state == "available" { return Told { sign: ICON_UPDATE, ink: t.accent, text: "$name is available.${if x.source { " This copy was built from source: pull the latest code and build it again." } else { "" }}" } }
+    if x.state == "installing" { return Told { sign: ICON_STEP_OPTIONAL, ink: t.muted, text: "Installing $name… ${time_spent(x.spent)}.${if x.spent > SLOW_INSTALL { " This is slower than usual." } else { "" }} You can keep working." } }
+    if x.state == "ready" { return Told { sign: ICON_RESTART, ink: t.accent, text: "$name is installed. Restart to use it." } }
+    if x.state == "offline" { return Told { sign: ICON_OFFLINE, ink: t.muted, text: "Could not check. You are offline.${last_checked(s)}" } }
+    if x.state == "unanswered" { return Told { sign: ICON_WARNING, ink: t.pending, text: "Could not check. The update service did not answer.${last_checked(s)}" } }
+    if x.state == "failed" { return Told { sign: ICON_WARNING, ink: t.danger, text: "Could not install $name. ${x.text}" } }
+    Told { sign: ICON_STEP_OPTIONAL, ink: t.muted, text: "Checking for updates…", strong: false }
+}
+
+// What the sign in the tab bar says, or nothing. An install that failed by itself shows only on the About page.
+fn update_sign(s: State) -> str {
+    let x = s.version
+    if x.source || (x.next == x.hidden && !x.asked) { return "" }
+    if x.state == "ready" { return "Restart to update" }
+    if x.state == "available" || (x.state == "failed" && x.asked) { "Update available" } else { "" }
+}
+
+fn popup_words(s: State) -> Told {
+    let t = s.theme
+    let x = s.version
+    if x.state == "available" { return Told { sign: ICON_UPDATE, ink: t.accent, title: "BReview ${x.next} is available", text: "You are using ${x.now}. It installs while you keep working." } }
+    if x.state == "ready" { return Told { sign: ICON_RESTART, ink: t.accent, title: "BReview ${x.next} is ready", text: "You are still using ${x.now}. Your tabs and unposted comments are kept." } }
+    if x.state == "installing" { return Told { sign: ICON_STEP_OPTIONAL, ink: t.muted, title: "Installing BReview ${x.next}", text: "${time_spent(x.spent)}. You can close this and keep working." } }
+    if x.state == "failed" { return Told { sign: ICON_WARNING, ink: t.danger, title: "BReview ${x.next} was not installed", text: x.text.clone() } }
+    Told { sign: "", ink: t.muted, title: "", text: "" }
+}

@@ -64,7 +64,12 @@ fn draw_panel_note(s: State, mut v: ui.View<Msg>, slot: u64, i: u64) {
                 }
             }
             v.row("acts", ui.Box { h: .Fixed { pt: SPACE_6 + CONTROL_SMALL }, gap: SPACE_4, align: .End }) { mut v =>
-                if drafted(s, i) {
+                if a.taken == "posted" {
+                    v.row("on", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_4, align: .Center }) { mut v =>
+                        icon(mut v, "i", ICON_DONE, GLYPH, t.success)
+                        v.text("t", "Posted to GitHub", v.style(words(.Small, t.muted)))
+                    }
+                } else if drafted(s, i) {
                     v.row("in", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_4, align: .Center }) { mut v =>
                         icon(mut v, "i", ICON_PENDING, GLYPH, t.pending)
                         v.text("t", "In your review, not posted", v.style(words(.Small, t.pending)))

@@ -20,6 +20,7 @@ remote = {"head": "h1", "author": "me"}
 github.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
 github.one_pr, github.viewer = lambda *_: remote, lambda: "me"
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
+github.own_comments = lambda *_: []
 github.submit = lambda _repo, _number, body: sent.append(body) or "url"
 app.store.add_note("o/r", 1, note)
 finish = lambda mode, complete=True, since=0: (fake.update(after_review=mode), app.after_review(fake, 1, {"a.ts": "1"}, "h1", complete, since))[1]

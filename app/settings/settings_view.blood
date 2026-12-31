@@ -43,7 +43,7 @@ fn draw_typed(s: State, mut v: ui.View<Msg>, i: u64) {
 
 fn scope_row(s: State, mut v: ui.View<Msg>, key: str, label: str, repo: str) {
     let t = s.theme
-    let on = s.scope == repo && !s.guiding && !s.dressing
+    let on = s.scope == repo && !s.guiding && !s.dressing && !s.about
     let ink = v.style(words(.Body, t.text))
     let st = v.style((if on { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS))
     v.row(key, ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: st, pad: ui.Insets { left: SPACE_10, right: SPACE_4 } }) { mut v =>
@@ -71,6 +71,10 @@ fn draw_scopes(s: State, mut v: ui.View<Msg>) {
         v.row("guide", ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: v.style((if s.guiding { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_10 } }) { mut v =>
             v.on_click(Msg.Guide)
             v.text("t", "Setup guide", ink)
+        }
+        v.row("about", ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: v.style((if s.about { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_10 } }) { mut v =>
+            v.on_click(Msg.About)
+            v.text("t", "About", ink)
         }
         menu_rule(mut v, t, "rule")
         scope_row(s, mut v, "all", "All repositories", "")
@@ -130,12 +134,13 @@ fn draw_settings(s: State, mut v: ui.View<Msg>) {
         draw_scopes(s, mut v)
         if s.guiding { draw_guide(s, mut v); return }
         if s.dressing { draw_appearance(s, mut v); return }
+        if s.about { draw_about(s, mut v); return }
         v.scroll("rows", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: SPACE_32, bottom: SPACE_32 } }) { mut v =>
             v.text("t", if s.scope.is_empty() { "All repositories" } else { s.scope.clone() }, title)
             v.text("scope", if s.scope.is_empty() { "Used by every repository that does not set its own value." } else { "These values replace the ones in All repositories." }, dim)
             if !s.notice.is_empty() { v.text_box("notice", s.notice, .Fill, .Hug, warn) }
             for i in 0..s.items.len() {
-                if s.items[i].section == "Appearance" { continue }
+                if s.items[i].section == "Appearance" || s.items[i].key == AUTO_UPDATE { continue }
                 if i == 0 || s.items[i - 1].section != s.items[i].section {
                     v.row("s$i", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", s.items[i].section, head) }
                 }

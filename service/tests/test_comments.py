@@ -36,6 +36,7 @@ class PretendHost:
     overview = staticmethod(lambda repo, number: {"title": "x"})
     one_pr = staticmethod(lambda repo, number: {"head": "h1", "author": "bo"})
     viewer = staticmethod(lambda: "ana")
+    own_comments = staticmethod(lambda repo, number: [])
     submit = staticmethod(lambda repo, number, review: sent.append(review))
 
 

@@ -168,6 +168,14 @@ def identify(folder: Path) -> tuple[str, str]:
     return found["nameWithOwner"], found["visibility"]
 
 
+def own_comments(repo: dict, number: int) -> list[dict]:
+    """The reviewer's own comments on lines of a pull request, without replies."""
+    out = localgit.run("gh", "api", f"repos/{repo['name']}/pulls/{number}/comments?per_page=100", "--paginate", "--jq",
+                        ".[] | select(.in_reply_to_id == null) | {path, side, body, author: .user.login, lines: [.line, .original_line]} | @json")
+    me = viewer()
+    return [c for c in map(json.loads, out.splitlines()) if c["author"] == me]
+
+
 def submit(repo: dict, number: int, review: dict) -> str:
     """Posts one review and returns its address. Never retried, because a lost reply may still have been posted."""
     done = subprocess.run(["gh", "api", f"repos/{repo['name']}/pulls/{number}/reviews", "--method", "POST", "--input", "-"],

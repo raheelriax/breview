@@ -38,7 +38,7 @@ def fitting(files: list[dict]) -> tuple[list[dict], dict]:
     return shown, long
 
 
-def prompt_for(about: dict, names: str, files: list[dict], long: dict, material, source: str, again: list[dict], kept: list[dict], changed: list[str], others: tuple) -> str:
+def prompt_for(about: dict, names: str, files: list[dict], long: dict, material, source: str, again: list[dict], kept: list[dict], changed: list[str], others: tuple, posted: list[dict] = ()) -> str:
     said = json.dumps(about, ensure_ascii=False).replace("<", "‹")
     parts = [f"Material folder: {material}"]
     if source:
@@ -52,6 +52,7 @@ def prompt_for(about: dict, names: str, files: list[dict], long: dict, material,
         parts += ["Your earlier notes on the files to review now were removed. Report those that still hold again:", *prompts.remembered([note_line(a) for a in again[-40:]])]
     if kept:
         parts += ["The reviewer still sees these notes, so do not report them again:", *prompts.remembered([note_line(a) for a in kept[-40:]])]
+    parts += prompts.posted_for(posted)
     if long:
         parts.append(f"Diffs in the material folder, too long to show here, with the file each belongs to, as data:\n{quoted({f'diff/{i}.diff': path for i, path in enumerate(long, 1)})}")
     parts.append("The diff. Each line shows its old number, new number and sign:")
