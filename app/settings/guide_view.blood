@@ -7,45 +7,6 @@ fn tour() -> Vec<(str, str)> { [
     ("Group your list", "The buttons above the list group, sort and choose repositories."),
 ] }
 
-fn step_state(t: Theme, state: str) -> (str, u32, str) {
-    if state == "done" { return (ICON_DONE, t.success, "Done") }
-    if state == "todo" { return (ICON_STEP, t.text, "To do") }
-    (ICON_STEP_OPTIONAL, t.muted, "Optional")
-}
-
-fn draw_step(s: State, mut v: ui.View<Msg>, i: u64) {
-    let t = s.theme
-    let x = s.steps[i]
-    let (sign, ink, label) = step_state(t, x.state)
-    let name = v.style(words(.BodyStrong, t.text))
-    let state = v.style(words(.Small, ink))
-    let dim = v.style(words(.Body, t.muted))
-    let code = v.style(words(.CodeBlock, t.text))
-    let frame_look = v.style(fill(t.control).with_radius(RADIUS))
-    let rule = v.style(fill(t.border_subtle))
-    v.row("p$i", ui.Box { gap: SPACE_12, pad: ui.Insets { top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
-        icon(mut v, "mark", sign, GLYPH_STEP - GLYPH_ROOM, ink)
-        v.col("words", ui.Box { w: .Fill }) { mut v =>
-            v.row("l", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_8, align: .Center }) { mut v => v.text("l", x.title, name); v.text("s", label, state) }
-            if x.state != "done" {
-                v.text_box("a", x.about, .Fill, .Hug, dim)
-                if !x.command.is_empty() {
-                    v.row("gap", ui.Box { h: .Fixed { pt: SPACE_6 } }) { _v => }
-                    v.row("do", ui.Box { h: .Fixed { pt: COMMAND }, align: .Center, style: frame_look, pad: ui.Insets { left: SPACE_10, right: SPACE_4 } }) { mut v =>
-                        v.text_box("c", x.command, .Fill, .Fixed { pt: LINE_BODY }, code)
-                        icon_button(mut v, t, "copy", if s.copied == i + 1 { ICON_CHECK } else { ICON_COPY }, if s.copied == i + 1 { "Copied" } else { "Copy the command" }, Msg.CopyStep { step: i })
-                    }
-                }
-                if !x.link.is_empty() {
-                    v.row("gap2", ui.Box { h: .Fixed { pt: SPACE_6 } }) { _v => }
-                    labelled(mut v, "page", ICON_OPEN, "Open page", true, t.text, second_look(t), Msg.OpenStep { step: i })
-                }
-            }
-        }
-    }
-    v.row("r$i", ui.Box { h: .Fixed { pt: EDGE }, style: rule }) { _v => }
-}
-
 fn draw_agents(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     v.row("agents", ui.Box { gap: SPACE_12, pad: ui.Insets { top: SPACE_16, bottom: SPACE_12 } }) { mut v =>
@@ -80,28 +41,141 @@ fn draw_tips(mut v: ui.View<Msg>, t: Theme) {
     }
 }
 
-fn draw_guide(s: State, mut v: ui.View<Msg>) {
+fn draw_guide_part(s: State, mut v: ui.View<Msg>, part: u64, name: str, about: str, body: (mut ui.View<Msg>) -> ()) {
     let t = s.theme
-    let title = v.style(words(.PageTitle, t.text))
-    let head = v.style(words(.Section, t.muted))
-    let dim = v.style(words(.Body, t.muted))
-    let edge = page_edge(if s.settings { s.width - SIDEBAR } else { s.width })
+    let done = part_done(s, part)
+    let open = open_part(s) == part
+    v.col("part$part", ui.Box { w: .Fill, style: v.style(ui.Style.plain().with_border(EDGE, rgb(t.border)).with_radius(RADIUS_CARD)) }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed { pt: AGENT_CARD }, gap: SPACE_12, align: .Center, style: v.style(row_look(t).with_radius(RADIUS_CARD)), pad: ui.Insets { left: SPACE_12, right: SPACE_16 } }) { mut v =>
+            v.on_click(Msg.OpenPart { part: if open { LATER } else { part } })
+            icon(mut v, "mark", if done { ICON_DONE } else { ICON_STEP }, GLYPH_STEP - GLYPH_ROOM, if done { t.success } else { t.text })
+            v.text("n", "$part. $name", v.style(words(.Section, t.text)))
+            v.text_box("a", about, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.muted)))
+            icon(mut v, "fold", if open { ICON_FOLD_OPEN } else { ICON_FOLD_SHUT }, GLYPH_TINY, t.muted)
+        }
+        if open {
+            thin_rule(mut v, t, "line")
+            v.col("body", ui.Box { w: .Fill, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_4, bottom: SPACE_12 } }) { mut v => body(mut v) }
+        }
+    }
+    v.row("room$part", ui.Box { h: .Fixed { pt: SPACE_12 } }) { _v => }
+}
+
+fn about_repos(s: State) -> str {
+    let n = link_repos(s)
+    let on = used_links(s).len()
+    if n == 0 { return if s.folders.is_empty() { "" } else if s.folders.len() == 1 { "1 folder found" } else { "${s.folders.len()} folders found" } }
+    "${if n == 1 { "1 repository" } else { "$n repositories" }} on ${if on == 1 { "1 server" } else { "$on servers" }}"
+}
+
+fn about_links(s: State) -> str {
+    let used = used_links(s)
+    if used.is_empty() { return "" }
+    if used.any({ l => l.state == CHECKING }) { return "Checking…" }
+    let can = used.filter({ l => l.supported }).len()
+    if can == 0 { "None that BReview supports yet" } else { "${linked(s)} of $can connected" }
+}
+
+fn about_agent(s: State) -> str {
+    let name = chosen_label(s.agents, s.agent)
+    if s.agents.is_empty() { return "Checking…" }
     let left: u64 = 0
     for x in s.steps { if x.state == "todo" { left += 1 } }
-    v.col("guide", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-        v.scroll("steps", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: PAGE_TOP, bottom: SPACE_32 } }) { mut v =>
-            v.text("t", if s.settings { "Setup guide" } else { "Set up BReview" }, title)
-            v.text("about", if !s.notice.is_empty() { s.notice.clone() } else if left == 0 { "Everything is ready." } else { "Choose an agent, then finish the steps." }, dim)
-            draw_agents(s, mut v)
-            for i in 0..s.steps.len() { draw_step(s, mut v, i) }
-            v.row("go", ui.Box { gap: SPACE_8, justify: .End, pad: ui.Insets { top: SPACE_16, bottom: SPACE_24 } }) { mut v =>
-                if !s.settings { press_button(mut v, "later", "Set up later", false, plain_look(t, t.muted), Msg.CloseGuide); v.row("room", ui.Box { w: .Fill }) { _v => } }
-                labelled(mut v, "again", ICON_REFRESH, "Check again", false, t.text, second_look(t), Msg.CheckSteps)
-                if s.settings { return }
-                if left == 0 { primary(mut v, t, "close", "Start reviewing", Msg.CloseGuide) } else { idle_button(mut v, t, "close", "Start reviewing", .Hug) }
+    if left == 0 { name } else if left == 1 { "$name · 1 step left" } else { "$name · $left steps left" }
+}
+
+fn draw_repo_part(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    v.row("choose", ui.Box { gap: SPACE_12, align: .Center, pad: ui.Insets { top: SPACE_8, bottom: SPACE_4 } }) { mut v =>
+        v.text_box("a", "Choose the folders you cloned. BReview reads their remotes, whatever the service.", .Fill, .Hug, v.style(words(.Body, t.muted)))
+        labelled(mut v, "pick", ICON_FOLDER_ADD, "Choose folders…", false, t.text, second_look(t), Msg.PickFolder { why: "add" })
+    }
+    for i in 0..s.folders.len() { draw_folder(s, mut v, i) }
+    if !s.folders.is_empty() { draw_ending(s, mut v) }
+    for l in used_links(s) {
+        for r in l.repos {
+            v.row("have ${r.name}", ui.Box { min_h: FOLDER_ROW, gap: SPACE_10, align: .Center }) { mut v =>
+                v.row("sign", ui.Box { w: .Fixed { pt: FOLDER_SIGN }, align: .Center }) { mut v => icon(mut v, "i", if r.path.is_empty() { ICON_COPY_HERE } else { ICON_FOLDER }, GLYPH_LARGE, t.muted) }
+                v.col("words", ui.Box { w: .Fill, gap: SPACE_2 }) { mut v =>
+                    v.row("l", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_8, align: .Center }) { mut v => v.text("n", r.name, v.style(words(.BodyStrong, t.text))); v.text_box("p", r.path, .Fill, .Fixed { pt: LINE }, v.style(words(.Code, t.muted))) }
+                    told_line(mut v, t, "told", if l.supported { "done" } else { "off" }, "${l.name} · ${l.server}")
+                }
+                icon_button(mut v, t, "drop", ICON_CLOSE, "Remove from BReview", Msg.RemoveRepo { repo: r.name.clone() })
             }
-            v.row("using", ui.Box { pad: ui.Insets { bottom: SPACE_10 } }) { mut v => v.text("t", "Using BReview", head) }
+            thin_rule(mut v, t, "hr ${r.name}")
+        }
+    }
+}
+
+fn draw_link_part(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let used = used_links(s)
+    if used.is_empty() { v.row("none", ui.Box { pad: ui.Insets { top: SPACE_8 } }) { mut v => v.text_box("t", "Add a repository first. Its remote tells BReview which service it uses.", .Fill, .Hug, v.style(words(.Body, t.muted))) }; return }
+    for i in 0..used.len() {
+        let l = used[i]
+        let open = s.guide_link == l.id
+        let left = steps_left(l.steps)
+        v.row("u$i", ui.Box { min_h: SETTING, gap: SPACE_10, align: .Center }) { mut v =>
+            v.on_click(Msg.UnfoldLink { id: if open { "" } else { l.id.clone() } })
+            icon(mut v, "fold", if open { ICON_FOLD_OPEN } else { ICON_FOLD_SHUT }, GLYPH_TINY, t.muted)
+            service_tile(s, mut v, l.service, CONTROL_SMALL)
+            v.text("n", l.name, v.style(words(.BodyStrong, t.text)))
+            v.text_box("s", server_words(l), .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.muted)))
+            v.row("told", ui.Box { w: .Hug, gap: SPACE_4, align: .Center }) { mut v =>
+                let (sign, ink) = sign_of(t, l.state)
+                icon(mut v, "i", sign, GLYPH, ink)
+                let short = if !l.supported { "Not supported yet" } else if l.state == CHECKING || l.state == "done" { l.text.clone() } else if left == 1 { "1 step left" } else { "$left steps left" }
+                v.text("t", short, v.style(words(.Small, if l.state == "done" || !l.supported { t.muted } else { t.text })))
+            }
+        }
+        if open {
+            v.col("s$i", ui.Box { w: .Fill, pad: ui.Insets { left: SPACE_24 } }) { mut v =>
+                draw_link_steps(s, mut v, l)
+                if l.supported && !l.spare.is_empty() { draw_spare(s, mut v, l) }
+            }
+        } else { thin_rule(mut v, t, "ur$i") }
+    }
+}
+
+fn draw_agent_part(s: State, mut v: ui.View<Msg>) {
+    draw_agents(s, mut v)
+    for i in 0..s.steps.len() {
+        let x = s.steps[i]
+        let shown = LinkStep { title: x.title.clone(), state: x.state.clone(), text: if x.state == "done" { "" } else { x.about.clone() }, command: x.command.clone(), link: x.link.clone() }
+        draw_one_step(mut v, s.theme, i, shown, s.copied == i + 1, { what => if what == "copy" { Msg.CopyStep { step: i } } else { Msg.OpenStep { step: i } } })
+    }
+}
+
+fn draw_guide_end(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    if !s.settings { press_button(mut v, "later", "Set up later", false, plain_look(t, t.muted), Msg.CloseGuide); v.row("room", ui.Box { w: .Fill }) { _v => } }
+    labelled(mut v, "again", ICON_REFRESH, "Check again", false, t.text, second_look(t), Msg.CheckSteps)
+    if s.settings { return }
+    if can_start(s) { primary(mut v, t, "close", "Start reviewing", Msg.CloseGuide) } else { idle_button(mut v, t, "close", "Start reviewing", .Hug) }
+}
+
+fn draw_guide(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let edge = page_edge(if s.settings { s.width - SIDEBAR } else { s.width })
+    let bar = !s.settings && s.height < WINDOW_SHORT
+    let about = if !s.notice.is_empty() { s.notice.clone() } else if part_done(s, 1) && part_done(s, 2) && s.ready { "Everything is ready." } else { "BReview asks only for the services your repositories use." }
+    v.col("guide", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.scroll("steps", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: if s.settings { SPACE_32 } else { PAGE_TOP }, bottom: SPACE_32 } }) { mut v =>
+            if !s.picking.is_empty() { v.on_click(Msg.CloseMenus) }
+            v.text("t", if s.settings { "Setup guide" } else { "Set up BReview" }, v.style(words(.PageTitle, t.text)))
+            v.text_box("about", about, .Fill, .Hug, v.style(words(.Body, t.muted)))
+            v.row("room", ui.Box { h: .Fixed { pt: SPACE_16 } }) { _v => }
+            draw_guide_part(s, mut v, 1, "Repositories", about_repos(s), { mut v => draw_repo_part(s, mut v) })
+            draw_guide_part(s, mut v, 2, "Connections", about_links(s), { mut v => draw_link_part(s, mut v) })
+            draw_guide_part(s, mut v, 3, "Agent", about_agent(s), { mut v => draw_agent_part(s, mut v) })
+            if !bar { v.row("go", ui.Box { gap: SPACE_8, justify: .End, pad: ui.Insets { bottom: SPACE_24 } }) { mut v => draw_guide_end(s, mut v) } }
+            if !s.settings { return }
+            v.row("using", ui.Box { pad: ui.Insets { bottom: SPACE_10 } }) { mut v => v.text("t", "Using BReview", v.style(words(.Section, t.muted))) }
             draw_tips(mut v, t)
+        }
+        if bar {
+            thin_rule(mut v, t, "bar line")
+            v.row("bar", ui.Box { h: .Fixed { pt: GUIDE_BAR }, gap: SPACE_8, align: .Center, justify: .End, pad: ui.Insets { left: edge, right: edge } }) { mut v => draw_guide_end(s, mut v) }
         }
     }
 }

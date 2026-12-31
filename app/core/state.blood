@@ -82,6 +82,18 @@ pub struct State {
     typed: Vec<ui.TextField> = []
     new_repo: ui.TextField = ui.TextField {}
     guiding: bool = false
+    part: u64 = 0
+    guide_link: str = ""
+    linking: bool = false
+    links: Vec<Link> = []
+    link_id: str = ""
+    link_service: str = ""
+    link_from: str = ""
+    link_more: bool = false
+    link_services: Vec<Service> = []
+    copied_step: str = ""
+    ssh_home: str = ""
+    focused: bool = true
     dressing: bool = false
     picking: str = ""
     mark_at: u64 = 0
@@ -143,6 +155,7 @@ pub struct State {
     found_state: str = ""
     found_text: str = ""
     found_action: str = ""
+    found_server: str = ""
     folders: Vec<Folder> = []
     address: ui.TextField = ui.TextField {}
     into: ui.TextField = ui.TextField {}

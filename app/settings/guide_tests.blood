@@ -3,12 +3,13 @@ namespace breview
 test "the setup guide shows its steps, and Copy and an agent button say which one" {
     let s = new_state()
     change_event(mut s, "{\"type\": \"guide\", \"agent\": \"claude\", \"agents\": [{\"value\": \"claude\", \"label\": \"Claude\"}, {\"value\": \"codex\", \"label\": \"Codex\"}], \"steps\": [{\"title\": \"A\", \"about\": \"x\", \"command\": \"\", \"link\": \"\", \"state\": \"done\"}, {\"title\": \"B\", \"about\": \"x\", \"command\": \"run b\", \"link\": \"https://b\", \"state\": \"todo\"}]}")?
-    assert s.guiding && s.steps.len() == 2
+    assert s.guiding && s.steps.len() == 2 && !s.ready
+    s.part = 3
     let w = ui.Scene.open<Msg>(1024, 1560.0, 900.0)
     w.prefer(.Instant)
     let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    let copy = frame("guide").child("steps").child("p1").child("words").child("do").child("copy")
+    let copy = frame("guide").child("steps").child("part3").child("body").child("p1").child("words").child("run").child("do").child("copy")
     let at = w.rect_of(copy) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
     w.input_with(mut s, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 }, draw, routed)
     w.input_with(mut s, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 }, draw, routed)

@@ -3,7 +3,6 @@ import json, shutil, subprocess, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from agents import sdk
-from hosts import having
 
 
 LINKS = {"claude": "https://code.claude.com/docs/en/setup", "codex": "https://developers.openai.com/codex/cli",
@@ -73,11 +72,7 @@ def steps(name: str, model: str) -> list[dict]:
         ],
     }
     index = [step("Install codegraph", "Optional. Helps the agent find what calls a piece of code.", "npm install -g @colbymchenry/codegraph", installed("codegraph"), optional=True)]
-    signs = {(given["title"], given["command"]): step(**given) for origin in having("pulls") for given in origin.setup_steps()}
-    return [
-        *signs.values(),
-        *agents[name], *(index if name in ("claude", "ollama") else []),
-    ]
+    return [*agents[name], *(index if name in ("claude", "ollama") else [])]
 
 
 def listing(name: str, model: str) -> list[dict]:

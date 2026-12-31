@@ -105,6 +105,11 @@ def title(service: str, server: str) -> str:
     return {"github": "GitHub", "bitbucket": "Bitbucket"}.get(service, TITLES[service]) if server in KNOWN else TITLES[service]
 
 
+def offered() -> list[dict]:
+    """The services that a reviewer can connect without a repository. The others are found through a remote."""
+    return [{"value": server, "label": title(service, server), "service": service} for server, service in KNOWN.items() if service in SERVICES]
+
+
 def candidates(server: str):
     """The connections to a server, then the accounts that are signed in there without one. The later ones are only asked for when needed."""
     known = [o for o in CONNECTIONS.values() if server in (o.connection.server, o.connection.ssh)]
@@ -186,8 +191,12 @@ def keep(config: dict, entry: dict, origin: Origin):
     if connection.id == FIRST or "connection" in entry:
         return
     entry["connection"] = connection.id
+    save_connection(config, connection)
+
+
+def save_connection(config: dict, connection: Connection):
     saved = config.setdefault("connections", [])
-    if connection.id not in [Connection(**one).id for one in saved]:
+    if connection.id != FIRST and connection.id not in [Connection(**one).id for one in saved]:
         saved.append({key: value for key, value in asdict(connection).items() if value})
 
 

@@ -43,7 +43,7 @@ fn draw_typed(s: State, mut v: ui.View<Msg>, i: u64) {
 
 fn scope_row(s: State, mut v: ui.View<Msg>, key: str, label: str, repo: str) {
     let t = s.theme
-    let on = s.scope == repo && !s.guiding && !s.dressing && !s.about && !s.adding
+    let on = s.scope == repo && !s.guiding && !s.dressing && !s.about && !s.adding && !s.linking
     let ink = v.style(words(.Body, t.text))
     let st = v.style((if on { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS))
     v.row(key, ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: st, pad: ui.Insets { left: SPACE_10, right: SPACE_4 } }) { mut v =>
@@ -67,6 +67,10 @@ fn draw_scopes(s: State, mut v: ui.View<Msg>) {
         v.row("looks", ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: v.style((if s.dressing { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_10 } }) { mut v =>
             v.on_click(Msg.Appearance)
             v.text("t", "Appearance", ink)
+        }
+        v.row("links", ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: v.style((if s.linking { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_10 } }) { mut v =>
+            v.on_click(Msg.Links)
+            v.text("t", "Connections", ink)
         }
         v.row("guide", ui.Box { h: .Fixed { pt: SIDEBAR_ROW }, align: .Center, style: v.style((if s.guiding { fill(t.selected) } else { row_look(t) }).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_10 } }) { mut v =>
             v.on_click(Msg.Guide)
@@ -123,6 +127,7 @@ fn draw_settings(s: State, mut v: ui.View<Msg>) {
         if s.dressing { draw_appearance(s, mut v); return }
         if s.about { draw_about(s, mut v); return }
         if s.adding { draw_adding(s, mut v); return }
+        if s.linking { draw_links(s, mut v); return }
         v.scroll("rows", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: SPACE_32, bottom: SPACE_32 } }) { mut v =>
             if !s.picking.is_empty() { v.on_click(Msg.CloseMenus) }
             v.text("t", if s.scope.is_empty() { "All repositories" } else { s.scope.clone() }, title)

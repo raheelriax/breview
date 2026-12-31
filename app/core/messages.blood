@@ -5,6 +5,7 @@ namespace breview
 pub enum Msg {
     Scroll { pane: Pane, dy: f32, dx: f32 }
     Resized { w: f32, h: f32 }
+    WindowIs { w: f32, h: f32, focused: bool }
     OpenPr { pr: u64 }
     OpenTab { at: u64 }
     CloseTab { at: u64 }
@@ -161,6 +162,17 @@ pub enum Msg {
     Move { what: str, value: str }
     OpenPick { key: str }
     Guide
+    OpenPart { part: u64 }
+    UnfoldLink { id: str }
+    Links
+    OpenConnection { id: str, service: str }
+    NewLink { id: str, service: str }
+    LinkBack
+    TestLink
+    AnotherAccount
+    UseAccount { id: str, account: str }
+    LinkStep { id: str, step: u64, action: str }
+    DropLink { id: str }
     CloseGuide
     CheckSteps
     ChooseAgent { name: str }

@@ -17,6 +17,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
         for i in s.items { let f = ui.TextField {}; f.set(i.value); s.typed.push(move f) }
         s.notice = ""
         if s.keeping { adding_ended(mut s) }
+        if s.guiding || s.linking { check_links(mut s) }
         if s.settings && !s.scope.is_empty() { ask_place(mut s) }
         update_if_allowed(mut s)
         if s.settings && s.items.any({ i => i.key == "prompt" }) { clear_prompt(mut s, PROMPT_WIDE); ask_prompt(mut s, .None) }
@@ -24,11 +25,10 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
     }
     if line.starts_with("{\"type\": \"guide\"") {
         let e = std.json.decode<GuideEvent>(line)?
+        if s.agents.is_empty() && s.part == 0 && !s.settings && !s.guiding { s.guiding = true; ask_links(mut s, "show", "") }
         s.agent = move e.agent
         s.agents = move e.agents
         s.steps = move e.steps
-        s.guiding = true
-        s.dressing = false; s.about = false; s.adding = false
         s.ready = !s.steps.any({ x => x.state == "todo" })
         s.notice = ""
         return
@@ -139,6 +139,12 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 let moved = s.shift.to_f64() + dx.to_f64() / WHEEL_CELL
                 s.shift = std.num.clamp(moved, 0.0, SHIFT_MAX).to_u64()
             },
+        },
+        Msg.WindowIs { w, h, focused } => {
+            let back = focused && !s.focused
+            s.focused = focused
+            if back { window_back(mut s) }
+            update(mut s, Msg.Resized { w: w, h: h }, mut cmds)
         },
         Msg.Resized { w, h } => { let wide = s.width != w; s.width = w; if !narrow(s) { s.drawer = false }; s.height = h; fit(mut s); if wide { s.sweep = Sweep {}; weave(mut s) } else { lay_agent(mut s) } },
         Msg.OpenPr { pr } => { s.drawer = false; open_pr(mut s, pr); rebuild_nav(mut s); leave_list(mut s) },
@@ -264,7 +270,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.OpenNote { answer } => { let at = s.spots[answer]; show(mut s, at.from, at.to); focus_box(s, mut cmds) },
         Msg.ToggleNotes => { s.notes_on = !s.notes_on; weave(mut s) },
         Msg.Review => {
-            if !s.ready && !reviewing(s) { guide(mut s, "show", "", 0); return }
+            if !s.ready && !reviewing(s) { open_guide(mut s, 3); return }
             if failed_review(s) is .Some(text) { start_review(mut s, move text, false); return }
             if s.start_open { s.start_open = false; return }
             open_start(mut s)
@@ -310,13 +316,10 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Submit => submit(mut s),
         Msg.Settings => {
             s.settings = !s.settings
-            s.guiding = false
-            s.dressing = false; s.about = false; s.adding = false
-            s.picking = ""
-            s.notice = ""
+            leave_pages(mut s)
             if s.settings { let at = s.repo.clone(); setting(mut s, "show", at, "", "") }
         },
-        Msg.Scope { repo } => { s.guiding = false; s.dressing = false; s.about = false; s.adding = false; s.picking = ""; s.notice = ""; setting(mut s, "show", repo, "", "") },
+        Msg.Scope { repo } => { leave_pages(mut s); setting(mut s, "show", repo, "", "") },
         Msg.Set { item, value } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "set", at, key, value) },
         Msg.Default { item } => {
             if s.items[item].key == "prompt" { pose(mut s, .DropPrompt { item: item }, mut cmds); return }
@@ -344,13 +347,25 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Reveal { path } => s.want_reveal = path,
         Msg.Move { what, value } => { s.picking = ""; move_place(mut s, what, value) },
         Msg.OpenPick { key } => s.picking = if s.picking == key { "" } else { key },
-        Msg.Guide => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "show", "", 0) },
-        Msg.CheckSteps => { s.notice = "Checking your setup"; s.copied = 0; let name = s.agent.clone(); guide(mut s, "show", name, 0) },
+        Msg.Guide => { leave_pages(mut s); s.folders = []; open_guide(mut s, 0) },
+        Msg.OpenPart { part } => { s.picking = ""; s.part = part },
+        Msg.UnfoldLink { id } => s.guide_link = id,
+        Msg.Links => { s.folders = []; open_links(mut s, "", "") },
+        Msg.OpenConnection { id, service } => { s.links = s.links.filter({ l => l.id != id || !l.service.is_empty() }); open_links(mut s, id, service) },
+        Msg.NewLink { id, service } => { open_links(mut s, id, service); s.link_more = true },
+        Msg.LinkBack => link_back(mut s),
+        Msg.TestLink => { s.notice = ""; s.copied_step = ""; check_links(mut s) },
+        Msg.AnotherAccount => s.link_more = true,
+        Msg.UseAccount { id, account } => { s.notice = ""; s.link_more = false; ask_links(mut s, "use", id, "", account); if s.linking { link_back(mut s) } },
+        Msg.LinkStep { id, step, action } => { if action != "open" { s.copied_step = "$id $step" }; ask_links(mut s, action, id, "", "", step) },
+        Msg.DropLink { id } => pose(mut s, .DropLink { id: id }, mut cmds),
+        Msg.CheckSteps => { s.notice = "Checking your setup"; s.copied = 0; s.copied_step = ""; ask_links(mut s, "show", ""); let name = s.agent.clone(); guide(mut s, "show", name, 0) },
         Msg.ChooseAgent { name } => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "choose", name, 0) },
         Msg.CopyStep { step } => { s.copied = step + 1; let name = s.agent.clone(); guide(mut s, "copy", name, step) },
         Msg.OpenStep { step } => { let name = s.agent.clone(); guide(mut s, "open", name, step) },
         Msg.CloseGuide => {
             s.guiding = false
+            s.part = LATER
             s.settings = false
             s.notice = ""
             guide(mut s, "close", "", 0)
@@ -369,8 +384,8 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         },
         Msg.Stay => {},
         Msg.ToggleAgent => toggle_agent(mut s),
-        Msg.Appearance => { s.guiding = false; s.dressing = true; s.about = false; s.adding = false; s.picking = ""; s.notice = ""; setting(mut s, "show", "", "", "") },
-        Msg.About => { s.guiding = false; s.dressing = false; s.about = true; s.adding = false; s.picking = ""; s.notice = ""; setting(mut s, "show", "", "", "") },
+        Msg.Appearance => { leave_pages(mut s); s.dressing = true; setting(mut s, "show", "", "", "") },
+        Msg.About => { leave_pages(mut s); s.about = true; setting(mut s, "show", "", "", "") },
         Msg.PickLook { who } => {
             s.picking = if s.picking == who { "" } else { who.clone() }
             s.mark_at = 0
@@ -380,9 +395,9 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.ChooseLook { who, look } => choose_look(mut s, who, look),
         Msg.PickImage { who } => { s.picking = ""; s.want_image = who },
         Msg.StepMark { by } => step_mark(mut s, by),
-        Msg.AskChat { question, again } => if s.ready { chat_ask(mut s, question, again) } else { guide(mut s, "show", "", 0) },
+        Msg.AskChat { question, again } => if s.ready { chat_ask(mut s, question, again) } else { open_guide(mut s, 3) },
         Msg.SendChat => {
-            if !s.ready { guide(mut s, "show", "", 0); return }
+            if !s.ready { open_guide(mut s, 3); return }
             if s.chat_busy { return }
             let text = value_of(s.chat_box)
             s.chat_box = Composer { room: CHAT_FIELD }

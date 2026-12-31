@@ -28,7 +28,7 @@ class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Elsewhere, Home
     def __init__(self, store: Store, cache: Path, config: Path = settings.CONFIG, folder: str = "", asked: str = ""):
         self.store, self.cache, self.config, self.folder = store, cache, config, folder
         self.workspaces, self.posting = workspace.Workspaces(cache), threading.Lock()
-        self.reviewed_there, self.standings = None, {}
+        self.reviewed_there, self.standings, self.steps_told = None, {}, {}
         self.changing, self.updating, self.stopping, self.visiting = threading.Lock(), threading.Lock(), threading.Event(), []
         if named := ASKED.fullmatch(asked):
             self.visiting.append({"name": named[1]})
