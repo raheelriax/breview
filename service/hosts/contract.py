@@ -1,4 +1,5 @@
 """What BReview can do with an origin, and what an adapter supplies for it. A feature is off until the adapter turns it on."""
+import fcntl, shutil
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -145,9 +146,14 @@ class Origin(ABC):
         path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_suffix(".partial")
         url, local = self.clone_url(repo), repo.get("path")
-        localgit.run("git", "clone", "-q", "--bare", "--", Path(local).expanduser() if local else url, partial, timeout=900)
-        localgit.run("git", "-C", partial, "remote", "set-url", "origin", url)
-        partial.rename(path)
+        with open(path.with_suffix(".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if path.exists():
+                return path
+            shutil.rmtree(partial, ignore_errors=True)
+            localgit.run("git", "clone", "-q", "--bare", "--", Path(local).expanduser() if local else url, partial, timeout=900)
+            localgit.run("git", "-C", partial, "remote", "set-url", "origin", url)
+            partial.rename(path)
         return path
 
     def patch(self, clone: Path, repo: dict, pr: dict) -> tuple[str, str]:
