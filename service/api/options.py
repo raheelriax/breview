@@ -4,7 +4,7 @@ from pathlib import Path
 
 import localgit
 from config import guide, settings
-from hosts import described, get, identify
+from hosts import connect, described, find, get, identify, keep, remotes, server_of
 from notes import share
 
 
@@ -12,6 +12,7 @@ class Options:
     def load(self):
         """Repositories from the config file, and those opened only for this session."""
         config = settings.read(self.config)
+        connect(config)
         listed = config.get("repos", [])
         extra = [v for v in self.visiting if not settings.entry(config, v["name"])]
         self.repos = {r["name"]: settings.resolve(config, r) for r in [*listed, *extra]}
@@ -21,11 +22,16 @@ class Options:
         folder, self.folder = self.folder, ""
         try:
             root = folder and localgit.run("git", "-C", folder, "rev-parse", "--show-toplevel").strip()
-            name = root and identify(Path(root))[0]
+            found = identify(Path(root)) if root else None
         except (RuntimeError, OSError, subprocess.SubprocessError):
             return
-        if name and name.lower() not in (r.lower() for r in self.repos):
-            self.visiting.append({"name": name, "path": root})
+        if not found:
+            return
+        asked = next((v for v in self.visiting if v["name"].lower() == found.name.lower()), None)
+        if asked or found.name.lower() not in (r.lower() for r in self.repos):
+            if not asked:
+                self.visiting.append(asked := {"name": found.name, "path": root})
+            asked["connection"] = found.origin.connection.id
             self.load()
 
     def guide(self, args, emit):
@@ -118,20 +124,27 @@ class Options:
         visited, mine = next((v for v in self.visiting if v["name"] == name), {}), settings.entry(config, name) if name else None
         if mine is not None and "path" in visited:
             mine.setdefault("path", visited["path"])
+        if mine is not None and "connection" in visited:
+            keep(config, mine, get(visited))
 
     def add_repo(self, config, name) -> str:
-        if not settings.REPO.fullmatch(name):
+        """Takes OWNER/NAME, SERVER/PATH or the address that git uses."""
+        remote = remotes.read(name)
+        if not remote and not settings.REPO.fullmatch(name):
             raise ValueError("Type it as OWNER/NAME")
-        found, _ = get({"name": name}).lookup(name)
-        if not settings.entry(config, found):
-            config.setdefault("repos", []).append({"name": found})
-            self.keep_path(config, found)
-        return found
+        server = remote.server if remote else server_of(name)
+        found = find(server, remote.path if remote else name.removeprefix(f"{server}/"))
+        entry = settings.entry(config, found.name)
+        if not entry:
+            config.setdefault("repos", []).append(entry := {"name": found.name})
+        keep(config, entry, found.origin)
+        self.keep_path(config, found.name)
+        return found.name
 
     def start_sharing(self, config, name):
         repo = settings.resolve(config, settings.entry(config, name))
         get(repo).require("shared_notes", "team notes")
-        if get(repo).lookup(name)[1]:
+        if get(repo).lookup(get(repo).path(repo))[1]:
             raise ValueError(f"{name} is public, so anyone could read the notes. To share them anyway, run: breview init --public")
         if not repo["save_notes"]:
             raise ValueError("Turn on Save notes and answers first")

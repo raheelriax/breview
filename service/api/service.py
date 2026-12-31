@@ -4,6 +4,7 @@ from pathlib import Path
 
 from agents import workspace
 from api.chats import Chats
+from api.connections import Connections
 from api.drafts import Drafts
 from api.elsewhere import Elsewhere
 from api.home import Home
@@ -22,7 +23,7 @@ from notes.store import Store, taken
 ASKED = re.compile(rf"({settings.REPO.pattern})#\d+")
 
 
-class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Elsewhere, Home, Pictures, Standing, Updates):
+class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Elsewhere, Home, Pictures, Standing, Updates, Connections):
     def __init__(self, store: Store, cache: Path, config: Path = settings.CONFIG, folder: str = "", asked: str = ""):
         self.store, self.cache, self.config, self.folder = store, cache, config, folder
         self.workspaces, self.posting = workspace.Workspaces(cache), threading.Lock()

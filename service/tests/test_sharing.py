@@ -3,6 +3,7 @@ import json, subprocess, tempfile, time
 from pathlib import Path
 
 from config import init
+from hosts import Found
 from pulls import diff
 from notes import share
 from notes.store import Store
@@ -66,10 +67,10 @@ assert not share.NAME.fullmatch("notes/1/../x.json") and not share.NAME.fullmatc
 assert not any(share.valid({**note, "created": when}) for when in (float("nan"), float("inf"), -1, 1e300)) and diff.ago(float("nan")) == ""
 
 target = base / "config" / "config.json"
-origin.identify, origin.bare_clone = lambda _folder: ("o/r", False), lambda *_: people["ana"][1]
+init.identify, origin.bare_clone = lambda _folder: Found("o/r", False, origin), lambda *_: people["ana"][1]
 assert "Joined" in init.init(base / "ana", False, target, base)
 made = json.loads(target.read_text())["repos"]; assert len(made) == 1 and made[0]["share"] and made[0]["name"] == "o/r"
 target.write_text(json.dumps({"repos": [{"name": "O/r", "ticket": "Z", "skills": ["k"]}]})); init.init(base / "ana", False, target, base)
 assert json.loads(target.read_text())["repos"] == [{"name": "O/r", "ticket": "Z", "skills": ["k"], "share": True}]
-origin.identify = lambda _folder: ("o/p", True); refused(lambda: init.init(base / "ana", False, target, base), "is public")
+init.identify = lambda _folder: Found("o/p", True, origin); refused(lambda: init.init(base / "ana", False, target, base), "is public")
 refused(lambda: init.init(base, False, target, base), "inside a git repository")

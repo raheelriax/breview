@@ -2,7 +2,6 @@
 import json
 from datetime import datetime, timezone
 
-import localgit
 from hosts.answers import Check, Label, Seen, Status
 from pulls import diff
 
@@ -19,10 +18,10 @@ FAILED = {"FAILURE": "Failed", "ERROR": "Failed", "STARTUP_FAILURE": "Failed to 
 MERGE = {"CONFLICTING": "conflicts", "MERGEABLE": "clean"}
 
 
-def ask(query: str, repo: dict, **values) -> dict:
-    owner, name = repo["name"].split("/")
+def ask(host, query: str, repo: dict, **values) -> dict:
+    owner, name = host.path(repo).split("/")
     given = [part for key, value in values.items() if value is not None for part in ("-F" if isinstance(value, int) else "-f", f"{key}={value}")]
-    return json.loads(localgit.run("gh", "api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}", "-f", f"name={name}", *given))["data"]["repository"]
+    return json.loads(host.gh("api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}", "-f", f"name={name}", *given))["data"]["repository"]
 
 
 def seconds(start: str | None, end: datetime | None) -> int:
@@ -89,11 +88,11 @@ def brief(pr: dict, found: list[dict]) -> Seen:
     return Seen(checks=state, checks_text=text, conflict=pr["mergeable"] == "CONFLICTING")
 
 
-def one(repo: dict, number: int) -> tuple[Status, Seen]:
+def one(host, repo: dict, number: int) -> tuple[Status, Seen]:
     """Everything for the header, and what the list shows."""
     nodes, after = [], None
     for _ in range(PAGES):
-        pr = ask(ONE, repo, number=number, after=after)["pullRequest"]
+        pr = ask(host, ONE, repo, number=number, after=after)["pullRequest"]
         page = contexts(pr)
         nodes += page["nodes"]
         after = page["pageInfo"].get("endCursor")
@@ -109,11 +108,11 @@ def one(repo: dict, number: int) -> tuple[Status, Seen]:
                   checks=[Check(**{key: c[key] for key in ("title", "kind", "note", "required", "url")}) for c in found]), brief(pr, found)
 
 
-def many(repo: dict) -> dict[int, Seen]:
+def many(host, repo: dict) -> dict[int, Seen]:
     """What the list shows for the open pull requests, by number."""
     out, after = {}, None
     for _ in range(PAGES):
-        page = ask(MANY, repo, after=after)["pullRequests"]
+        page = ask(host, MANY, repo, after=after)["pullRequests"]
         now = datetime.now(timezone.utc)
         out |= {pr["number"]: brief(pr, checks(contexts(pr)["nodes"], now)) for pr in page["nodes"]}
         after = page["pageInfo"]["endCursor"]

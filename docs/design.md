@@ -71,7 +71,15 @@ service it is. `python -m tests origins` fails when something does.
 - Adapters answer with the frozen classes in `hosts/answers.py`. A missing field or a wrong value fails in the adapter that made it, not later in a view.
   Shared code turns them into plain data only where they are stored or sent to the app.
 
-To add one: write the adapter, add one line to `CONNECTIONS` in `hosts/__init__.py`, and give `neutral` in `tests/test_origins.py` its stored answers.
+A connection is a service, a server and an account. `github.com` with the active account of the GitHub CLI is always there. Others are under `connections`
+in the config file, without tokens, and a repository names its own with `connection`.
+
+- Repositories on github.com are called `owner/name`. All others start with their server: `ghe.acme.example/tools/build`. `origin.path(repo)` leaves the server out.
+- `hosts.find` tries the connections of a server, then the accounts signed in there. The first one that can read the repository is used.
+- Another account gets its token in the environment of one command. `gh auth switch` is never used, because it changes the account for the whole Mac.
+- `hosts/remotes.py` reads remotes and asks `ssh -G` which server an SSH name means. `hosts/steps.py` checks a connection. It never trusts a new server.
+
+To add one: write the adapter, add one line to `SERVICES` in `hosts/__init__.py`, and give `neutral` in `tests/test_origins.py` its stored answers.
 
 ## Themes
 

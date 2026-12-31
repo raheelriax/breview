@@ -73,8 +73,9 @@ def steps(name: str, model: str) -> list[dict]:
         ],
     }
     index = [step("Install codegraph", "Optional. Helps the agent find what calls a piece of code.", "npm install -g @colbymchenry/codegraph", installed("codegraph"), optional=True)]
+    signs = {(given["title"], given["command"]): step(**given) for origin in having("pulls") for given in origin.setup_steps()}
     return [
-        *(step(**given) for origin in having("pulls") for given in origin.setup_steps()),
+        *signs.values(),
         *agents[name], *(index if name in ("claude", "ollama") else []),
     ]
 

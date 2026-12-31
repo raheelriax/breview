@@ -6,7 +6,7 @@ from config import settings
 import hosts
 from pulls import others
 
-NAMED = re.compile(r"(https://[^\s<>()\"']+)|(?<![\w./-])((?:[A-Za-z0-9-]+/)?[A-Za-z0-9._-]+)(?:#|/pull/)(\d{1,9})\b")
+NAMED = re.compile(r"(https://[^\s<>()\"']+)|(?<![\w./-])((?:[A-Za-z0-9.:-]+/)*[A-Za-z0-9._-]+)(?:#|/pull/)(\d{1,9})\b")
 TOOLS, MOST = ("mcp__elsewhere__list_pull_requests", "mcp__elsewhere__read_pull_request"), 3
 
 
@@ -19,7 +19,7 @@ class Elsewhere:
                 name, number = hosts.parse_link(link) or ("", 0)
                 if not name:
                     continue
-            full = [n for n in self.repos if name.lower() in (n.lower(), n.lower().split("/")[-1])]
+            full = [n for n in self.repos if n.lower() == name.lower()] or [n for n in self.repos if not link and n.lower().endswith(f"/{name}".lower())]
             if len(full) != 1:
                 unknown.append(f"{name}#{number}")
             elif full[0] != repo["name"] and (full[0], int(number)) not in found:
