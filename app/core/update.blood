@@ -35,6 +35,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
     }
     if line.starts_with("{\"type\": \"place\"") || line.starts_with("{\"type\": \"adding\"") { return add_event(mut s, line)? }
     if line.starts_with("{\"type\": \"ready\"") { s.ready = std.json.decode<ReadyEvent>(line)?.ready; return }
+    if line.starts_with("{\"type\": \"replied\"") { let e = std.json.decode<RepliedEvent>(line)?; replied_event(mut s, e); return }
     if line.starts_with("{\"type\": \"resolved\"") { let e = std.json.decode<ResolvedEvent>(line)?; resolved_event(mut s, e); return }
     if line.starts_with("{\"type\": \"done\"") { return }
     if line.starts_with("{\"type\": \"stored\"") { s.leaving = true; return }
@@ -68,6 +69,8 @@ fn select(mut s: State, i: u64) {
     s.folds = s.prs[i].fold
     s.split = s.prs[i].split
     s.notes_on = s.prs[i].notes
+    let again = s.repo == s.prs[i].repo && s.number == s.prs[i].number
+    let written = if again { std.mem.replace(mut s.page, Overview {}) } else { Overview {} }
     s.repo = s.prs[i].repo.clone()
     s.number = s.prs[i].number
     s.title = s.prs[i].title.clone()
@@ -105,7 +108,7 @@ fn select(mut s: State, i: u64) {
     s.loading = true
     s.slow = false
     s.fresh = .None
-    s.page = Overview {}
+    s.page = Overview { reply: written.reply.clone(), say: written.say.clone() }
     ask_overview(mut s, true)
     lay_overview(mut s)
     fit(mut s)
@@ -173,7 +176,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Spend => s.version.spent += 1,
         Msg.Restart => { s.menu = .Closed; if at_work(s).is_empty() { leave(mut s) } else { pose(mut s, .Restart, mut cmds) } },
         Msg.Sure => agree(mut s, mut cmds),
-        Msg.Keep => { let back = s.question == Question.Discard; s.question = .None; if back { focus_box(s, mut cmds) } else { cmds.focus(ui.Id.none()) } },
+        Msg.Keep => { let back = s.question == Question.Discard; let reply = s.question == Question.DropReply; s.question = .None; if back { focus_box(s, mut cmds) } else if reply { cmds.focus(talk_field(s, .Reply)) } else { cmds.focus(ui.Id.none()) } },
         Msg.GoHome => { if s.number > 0 { park(mut s); show_home(mut s); rebuild_nav(mut s) }; s.settings = false; s.guiding = false; s.dressing = false; s.about = false; s.adding = false },
         Msg.ShowSplit { on } => {
             s.menu = .Closed
@@ -207,6 +210,11 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.FoldThread { id } => { if s.page.unfolded.contains(id) { s.page.unfolded = without(s.page.unfolded, id) } else { s.page.unfolded.push(id.clone()) }; lay_overview(mut s) },
         Msg.FoldBots => { s.page.bots = !s.page.bots; lay_overview(mut s) },
         Msg.Resolve { id, on } => ask_resolve(mut s, id, on),
+        Msg.ReplyTo { id } => open_reply(mut s, id, mut cmds),
+        Msg.LeaveReply => leave_reply(mut s, mut cmds),
+        Msg.KeepReply => keep_reply(mut s, mut cmds),
+        Msg.ReplyResolves => s.page.reply.resolve = !s.page.reply.resolve,
+        Msg.PostTalk { which } => post_talk(mut s, which),
         Msg.ShowThread { at } => show_thread(mut s, at),
         Msg.ReviewThreads { review } => to_review_threads(mut s, review),
         Msg.StepFile { down } => step_file(mut s, down),
@@ -263,6 +271,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.preview = if on { .None } else { .Some(which) }
             s.more_tools = .None
             settle(mut s)
+            if talking(which) { lay_talk(mut s); if on { cmds.focus(talk_field(s, which)) }; return }
             if on { if which == Which.Comment { focus_box(s, mut cmds) } else { cmds.focus(summary_id()) } }
         },
         Msg.MoreTools { which } => { let on = if s.more_tools is .Some(now) { now == which } else { false }; s.more_tools = if on { .None } else { .Some(which) } },
@@ -283,7 +292,9 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Stop => stop_ask(mut s),
         Msg.Close => close_dock(mut s),
         Msg.Leave => if unsaved_text(s) { pose(mut s, .Discard, mut cmds) } else { close_dock(mut s) },
-        Msg.OpenNote { answer } => { let at = s.spots[answer]; show(mut s, at.from, at.to); focus_box(s, mut cmds) },
+        Msg.OpenNote { answer } => {
+            if thread_named(s, s.answers[answer].thread) is .Some(_) { let id = s.answers[answer].thread.clone(); go_to_talk(mut s, id); return }
+            let at = s.spots[answer]; show(mut s, at.from, at.to); focus_box(s, mut cmds) },
         Msg.ToggleNotes => { s.notes_on = !s.notes_on; weave(mut s) },
         Msg.Review => {
             if !s.ready && !reviewing(s) { open_guide(mut s, 3); return }
@@ -313,6 +324,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.EditDraft { answer } => {
             let at = s.spots[answer]
             let a = s.answers[answer].clone()
+            if thread_named(s, a.thread) is .Some(_) { edit_reply(mut s, a, mut cmds); return }
             show(mut s, at.from, at.to)
             s.editing = a.id.clone()
             s.tab = .Write
@@ -442,7 +454,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Look => look(mut s),
         Msg.Beat => s.beat = !s.beat,
         Msg.Slow => s.slow = true,
-        Msg.Calm => s.confirm = false,
+        Msg.Calm => { s.confirm = false; calm_talk(mut s) },
         Msg.CloseMenus => { s.menu = .Closed; leave_checks(mut s); s.drawer = false; s.picking = "" },
         Msg.ToggleList => {
             s.menu = .Closed

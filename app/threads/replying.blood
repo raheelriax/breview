@@ -1,0 +1,159 @@
+namespace breview
+
+// Text for a thread, or for the whole pull request, that is written on the page itself.
+pub struct Talking { id: str = "", editing: str = "", box: Composer = Composer {}, resolve: bool = false, sure: bool = false, sending: bool = false, failed: str = "" }
+
+@derive(std.Json) struct ReplyRequest { repo: str, number: u64, id: str, body: str, resolve: bool }
+@derive(std.Json) struct RepliedEvent { r#type: str, repo: str, number: u64, id: str, failed: str }
+
+fn talking(which: Which) -> bool { which == Which.Reply || which == Which.Say }
+fn replying_to(s: State, id: str) -> bool { !id.is_empty() && s.page.reply.id == id }
+
+fn talk_wide(s: State) -> f32 { (if on_overview(s) { page_width(s) } else { card_width(s) }) - EDGE * 2.0 }
+fn talk_tall(s: State, which: Which) -> f32 {
+    let failed = if which == Which.Say { !s.page.say.failed.is_empty() } else { !s.page.reply.failed.is_empty() }
+    SPACE_4 + TOOLBAR + mid_height(s, which) + (if failed { SPACE_24 } else { 0.0 }) + BOX_FOOT
+}
+
+fn fit_talk(mut s: State) {
+    let room = talk_wide(s) - SPACE_8 * 2.0 - SPACE_10 * 2.0 - SPACE_4
+    s.page.reply.box.room = room
+    s.page.say.box.room = room
+}
+
+fn lay_talk(mut s: State) { if on_overview(s) { lay_overview(mut s) } else { weave(mut s) } }
+
+// Where a thread's first comment is in the diff.
+fn talk_row(s: State, id: str) -> Option<u64> {
+    if id.is_empty() { return .None }
+    for l in 0..s.lines.len() { if s.lines[l].kind == Kind.Author && talk_id(s, l) == id { return .Some(l) } }
+    .None
+}
+
+fn line_above(s: State, row: u64) -> u64 {
+    let above = row
+    while above > 0 && (s.lines[above].kind == Kind.Author || s.lines[above].kind == Kind.Comment) { above -= 1 }
+    above
+}
+
+fn talk_field(s: State, which: Which) -> ui.Id {
+    let write = if on_overview(s) {
+        frame("split").child("diff").child("overview").child("page").child(if which == Which.Say { "box-say" } else { "box-reply" }).child("column").child("margin").child("thread")
+    } else if talk_row(s, s.page.reply.id) is .Some(row) {
+        frame("split").child("diff").child("lines").child("t${line_above(s, row)}").child("card").child("reply")
+    } else { return ui.Id.none() }
+    write.child("write").child("mid").child("area").child("field")
+}
+
+fn pending_replies(s: State, id: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    if id.is_empty() { return out }
+    for i in 0..s.answers.len() { if s.answers[i].kind == "draft" && s.answers[i].thread == id && s.answers[i].id != s.page.reply.editing { out.push(i) } }
+    out
+}
+
+fn unsaved_reply(s: State) -> bool {
+    let text = value_of(s.page.reply.box)
+    if text.trim().is_empty() { return false }
+    for a in s.answers { if a.id == s.page.reply.editing && a.answer == text { return false } }
+    true
+}
+
+fn open_reply(mut s: State, id: str, mut cmds: ui.Cmds<Msg>) {
+    if s.page.reply.sending { return }
+    if s.page.reply.id != id {
+        if unsaved_reply(s) { pose(mut s, .DropReply, mut cmds); return }
+        s.page.reply = Talking { id: id.clone() }
+    }
+    s.preview = .None
+    lay_talk(mut s)
+    cmds.focus(talk_field(s, .Reply))
+}
+
+fn edit_reply(mut s: State, a: Answer, mut cmds: ui.Cmds<Msg>) {
+    if s.page.reply.sending { return }
+    if unsaved_reply(s) { pose(mut s, .DropReply, mut cmds); return }
+    s.page.reply = Talking { id: a.thread.clone(), editing: a.id.clone(), resolve: a.resolve }
+    write_text(mut s.page.reply.box, a.answer)
+    s.preview = .None
+    if s.panel || !on_overview(s) && talk_row(s, a.thread) is .None { go_to_talk(mut s, a.thread) } else { lay_talk(mut s) }
+    cmds.focus(talk_field(s, .Reply))
+}
+
+// Opens Overview at a thread, also when the choice above the threads leaves it out.
+fn go_to_talk(mut s: State, id: str) {
+    let x = thread_named(s, id) ?? { return }
+    s.panel = false
+    to_overview(mut s)
+    if s.page.choice != Picked.All && x.resolved != (s.page.choice == Picked.Resolved) { choose_threads(mut s, .All) }
+    if x.resolved && !s.page.unfolded.contains(id) { s.page.unfolded.push(id.clone()); lay_overview(mut s) }
+    let talk = s.page.talk ?? { return }
+    for i in 0..s.page.rows.len() {
+        if s.page.rows[i] is .Thread { at } { if talk.threads[at].id == id { let _ = s.page.list.scroll_to(s.page.tops[i]); return } }
+    }
+}
+
+fn close_reply(mut s: State, mut cmds: ui.Cmds<Msg>) {
+    s.page.reply = Talking {}
+    lay_talk(mut s)
+    cmds.focus(ui.Id.none())
+}
+
+fn leave_reply(mut s: State, mut cmds: ui.Cmds<Msg>) {
+    if s.page.reply.sending { return }
+    if unsaved_reply(s) { pose(mut s, .DropReply, mut cmds) } else { close_reply(mut s, mut cmds) }
+}
+
+fn keep_reply(mut s: State, mut cmds: ui.Cmds<Msg>) {
+    let body = value_of(s.page.reply.box).trim().clone()
+    if body.is_empty() || s.page.reply.sending { return }
+    let (id, editing, resolve) = (s.page.reply.id.clone(), s.page.reply.editing.clone(), s.page.reply.resolve)
+    if !editing.is_empty() { change(mut s, "edit", editing, Answer { resolve: resolve, ..blank() }, body) } else {
+        let x = thread_named(s, id) ?? { return }
+        change(mut s, "reply", "", Answer { path: x.path.clone(), side: x.side.clone(), first: x.first, last: x.last, thread: id.clone(), resolve: resolve, ..blank() }, body)
+    }
+    close_reply(mut s, mut cmds)
+}
+
+fn post_talk(mut s: State, which: Which) {
+    let say = which == Which.Say
+    let t = if say { std.mem.replace(mut s.page.say, Talking {}) } else { std.mem.replace(mut s.page.reply, Talking {}) }
+    let body = value_of(t.box).trim().clone()
+    let ready = !body.is_empty() && !t.sending
+    if ready && t.sure {
+        t.sending = true
+        t.failed = ""
+        s.marks_out.push(Post { path: "/reply", body: std.json.encode(ReplyRequest { repo: s.repo.clone(), number: s.number, id: if say { "" } else { t.id.clone() }, body: body.clone(), resolve: t.resolve }) })
+    }
+    t.sure = ready && !t.sure
+    if say { s.page.say = move t } else { s.page.reply = move t }
+    lay_talk(mut s)
+}
+
+// True when the thread is resolved next.
+fn settle_talk(mut page: Overview, e: RepliedEvent) -> bool {
+    let say = e.id.is_empty()
+    if !say && page.reply.id != e.id { return false }
+    if e.failed.is_empty() {
+        let next = !say && page.reply.resolve
+        if next && !page.sending.contains(e.id) { page.sending.push(e.id.clone()) }
+        if say { page.say = Talking {} } else { page.reply = Talking {} }
+        return next
+    }
+    let why = "Not posted. ${e.failed} Your text is kept."
+    if say { page.say.sending = false; page.say.failed = move why } else { page.reply.sending = false; page.reply.failed = move why }
+    false
+}
+
+fn replied_event(mut s: State, e: RepliedEvent) {
+    s.ticked = .None
+    let next = false
+    let here = e.repo == s.repo && e.number == s.number
+    if here { next = settle_talk(mut s.page, e) } else { for p in mut s.parked { if p.repo == e.repo && p.number == e.number { next = settle_talk(mut p.page, e) } } }
+    if next { s.ticked = .Some(Post { path: "/resolve", body: std.json.encode(ResolveRequest { repo: e.repo.clone(), number: e.number, id: e.id.clone(), on: true }) }) }
+    if !here { return }
+    if e.failed.is_empty() { ask_overview(mut s, false) }
+    lay_talk(mut s)
+}
+
+fn calm_talk(mut s: State) { s.page.reply.sure = false; s.page.say.sure = false }

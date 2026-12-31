@@ -107,6 +107,10 @@ fn draw_resolve(s: State, mut v: ui.View<Msg>, x: CodeThread, raised: bool) {
     } else if x.resolved { press_button(mut v, "reopen", "Reopen", true, look, Msg.Resolve { id: x.id.clone(), on: false }) } else { labelled(mut v, "resolve", ICON_CHECK, "Resolve", true, if raised { t.text } else { t.muted }, look, Msg.Resolve { id: x.id.clone(), on: true }) }
 }
 
+fn draw_reply(s: State, mut v: ui.View<Msg>, x: CodeThread) {
+    if x.reply && !replying_to(s, x.id) { plain(mut v, s.theme, "reply", "Reply", Msg.ReplyTo { id: x.id.clone() }) }
+}
+
 fn draw_page_thread(s: State, mut v: ui.View<Msg>, at: u64, x: CodeThread) {
     let t = s.theme
     let dim = v.style(words(.Small, t.muted))
@@ -125,8 +129,17 @@ fn draw_page_thread(s: State, mut v: ui.View<Msg>, at: u64, x: CodeThread) {
         v.row("line$k", ui.Box { h: .Fixed { pt: EDGE }, style: line }) { _v => }
         draw_page_said(s, mut v, "${x.id}-$k", x.comments[k], "", 0, "")
     }
-    if x.resolved || x.resolve {
-        v.row("foot", ui.Box { h: .Fixed { pt: CARD_FOOT }, gap: SPACE_6, align: .Center, style: v.style(fill(t.surface)), pad: ui.Insets { left: SPACE_14, right: SPACE_6 } }) { mut v =>
+    for n in pending_replies(s, x.id) {
+        v.row("above-${s.answers[n].id}", ui.Box { h: .Fixed { pt: EDGE }, style: line }) { _v => }
+        let e = note_entry(s, 0, n, true, page_pending(s))
+        v.col(e.key, ui.Box { h: .Fixed { pt: entry_height(e, 0.0) - EDGE } }) { mut v => draw_pending(s, mut v, e, 0) }
+    }
+    if replying_to(s, x.id) {
+        v.row("above", ui.Box { h: .Fixed { pt: EDGE }, style: line }) { _v => }
+        draw_talking(s, mut v, .Reply)
+    } else if x.resolved || x.resolve || x.reply {
+        v.row("foot", ui.Box { h: .Fixed { pt: CARD_FOOT }, gap: SPACE_6, align: .Center, style: v.style(fill(t.surface)), pad: ui.Insets { left: if x.reply { SPACE_8 } else { SPACE_14 }, right: SPACE_6 } }) { mut v =>
+            draw_reply(s, mut v, x)
             let why = refusal(s, x.id)
             if !why.is_empty() { draw_refusal(s, mut v, why) } else if x.resolved {
                 icon(mut v, "i", ICON_CHECK, GLYPH_MARK, t.success)
@@ -245,8 +258,13 @@ fn draw_overview_part(s: State, mut v: ui.View<Msg>, row: OverviewRow) {
                 }
             } }
         },
+        OverviewRow.Say => v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { bottom: SPACE_12 } }) { mut v => v.col("thread", card) { mut v => draw_talking(s, mut v, .Say) } },
         OverviewRow.End => {},
     }
+}
+
+fn draw_column(s: State, mut v: ui.View<Msg>, i: u64) {
+    v.col("column", ui.Box { w: .Fixed { pt: page_width(s) }, h: .Fill }) { mut v => draw_overview_part(s, mut v, s.page.rows[i]) }
 }
 
 fn draw_overview(s: State, mut v: ui.View<Msg>) {
@@ -254,9 +272,9 @@ fn draw_overview(s: State, mut v: ui.View<Msg>) {
     v.col("overview", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { top: SPACE_16 } }) { mut v =>
         v.list("page", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
             for i in at.first..at.end {
-                v.row_ix(i, ui.Box { h: .Fixed { pt: overview_height(s, s.page.rows[i]) }, justify: .Center }) { mut v =>
-                    v.col("column", ui.Box { w: .Fixed { pt: page_width(s) }, h: .Fill }) { mut v => draw_overview_part(s, mut v, s.page.rows[i]) }
-                }
+                let box = ui.Box { h: .Fixed { pt: overview_height(s, s.page.rows[i]) }, justify: .Center }
+                let named = match s.page.rows[i] { OverviewRow.Say => "box-say", OverviewRow.Thread { at } => if s.page.talk is .Some(talk) && replying_to(s, talk.threads[at].id) { "box-reply" } else { "" }, _ => "" }
+                if named.is_empty() { v.row_ix(i, box) { mut v => draw_column(s, mut v, i) } } else { v.row(named, box) { mut v => draw_column(s, mut v, i) } }
             }
         }
     }

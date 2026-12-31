@@ -20,7 +20,7 @@ pub struct Refused { id: str, why: str }
 pub enum OverviewRow {
     About, AboutBars, AboutFailed
     ThreadsTitle, Pending, Thread { at: u64 }, Folded { at: u64 }, NoThreads, Partly
-    TalkTitle, Said { at: u64 }, Bots, NoTalk
+    TalkTitle, Said { at: u64 }, Bots, NoTalk, Say
     TalkBars, TalkFailed
     End
 }
@@ -28,7 +28,7 @@ pub enum OverviewRow {
 pub struct Overview {
     about: Option<AboutEvent> = .None, talk: Option<TalkEvent> = .None, about_failed: str = "", talk_failed: str = ""
     waiting: bool = false, slow: bool = false, choice: Picked = .Open, whole: bool = false, unfolded: Vec<str> = [], bots: bool = false
-    sending: Vec<str> = [], refused: Vec<Refused> = [], stay: Vec<str> = []
+    sending: Vec<str> = [], refused: Vec<Refused> = [], stay: Vec<str> = [], reply: Talking = Talking {}, say: Talking = Talking {}
     rows: Vec<OverviewRow> = [], tops: Vec<i64> = [], tall: i64 = 0, list: ui.VList = empty_list(DIFF_ROW)
 }
 
@@ -139,8 +139,7 @@ fn resolved_event(mut s: State, e: ResolvedEvent) {
 fn fold_talk(mut s: State, id: str) {
     for l in 0..s.lines.len() {
         if s.lines[l].kind != Kind.Author || talk_id(s, l) != id { continue }
-        let above = l
-        while above > 0 && (s.lines[above].kind == Kind.Author || s.lines[above].kind == Kind.Comment) { above -= 1 }
+        let above = line_above(s, l)
         let still: Vec<u64> = []
         for o in s.opened { if o != above { still.push(o) } }
         s.opened = move still
@@ -151,6 +150,11 @@ fn fold_talk(mut s: State, id: str) {
 // The connection of a change ended. Without an answer a thread would say "Resolving…" for ever.
 fn end_tick(mut s: State, why: str) {
     let post = std.mem.take(mut s.ticked) ?? { return }
+    if post.path == "/reply" {
+        let sent = try { std.json.decode<ReplyRequest>(post.body)? } catch { std.json.Bad { .. } => { return } }
+        replied_event(mut s, RepliedEvent { r#type: "replied", repo: sent.repo.clone(), number: sent.number, id: sent.id.clone(), failed: why.clone() })
+        return
+    }
     if post.path != "/resolve" { return }
     let asked = try { std.json.decode<ResolveRequest>(post.body)? } catch { std.json.Bad { .. } => { return } }
     resolved_event(mut s, ResolvedEvent { r#type: "resolved", repo: asked.repo.clone(), number: asked.number, id: asked.id.clone(), on: asked.on, failed: why.clone() })
@@ -207,6 +211,12 @@ fn about_rows(s: State, body: str) -> (Vec<MdRow>, bool) {
 
 fn page_said_tall(s: State, body: str) -> f32 { SPACE_10 * 2.0 + CARD_ROW + rows_tall(markdown(body, said_text(s))) }
 
+fn page_pending(s: State) -> f32 { said_text(s) - SPACE_12 - SPACE_2 }
+
+fn thread_foot(s: State, x: CodeThread) -> f32 {
+    if replying_to(s, x.id) { talk_tall(s, .Reply) + EDGE } else if x.resolved || x.resolve || x.reply { CARD_FOOT } else { 0.0 }
+}
+
 fn overview_height(s: State, row: OverviewRow) -> f32 {
     match row {
         OverviewRow.About => {
@@ -230,14 +240,16 @@ fn overview_height(s: State, row: OverviewRow) -> f32 {
         OverviewRow.Thread { at } => {
             let talk = s.page.talk ?? { return 0.0 }
             let x = talk.threads[at]
-            let tall = EDGE * 2.0 + CARD_FOOT + x.code.len().to_f32() * DIFF_ROW + (if x.more > 0 { DIFF_ROW } else { 0.0 }) + (if x.resolved || x.resolve { CARD_FOOT } else { 0.0 }) + SPACE_12
+            let tall = EDGE * 2.0 + CARD_FOOT + x.code.len().to_f32() * DIFF_ROW + (if x.more > 0 { DIFF_ROW } else { 0.0 }) + thread_foot(s, x) + SPACE_12
             for c in x.comments { tall += page_said_tall(s, c.body) + EDGE }
+            for n in pending_replies(s, x.id) { tall += entry_height(note_entry(s, 0, n, true, page_pending(s)), 0.0) }
             tall
         },
         OverviewRow.Said { at } => {
             let talk = s.page.talk ?? { return 0.0 }
             EDGE * 2.0 + page_said_tall(s, talk.remarks[at].body) + SPACE_12
         },
+        OverviewRow.Say => EDGE * 2.0 + talk_tall(s, .Say) + SPACE_12,
         OverviewRow.End => SPACE_24,
     }
 }
@@ -266,6 +278,7 @@ fn overview_rows(s: State) -> Vec<OverviewRow> {
         for i in 0..talk.remarks.len() { if !talk.remarks[i].bot { out.push(.Said { at: i }) } }
         if talk.remarks.any({ r => r.bot }) { out.push(.Bots) }
         if s.page.bots { for i in 0..talk.remarks.len() { if talk.remarks[i].bot { out.push(.Said { at: i }) } } }
+        out.push(.Say)
     }
     out.push(.End)
     out
@@ -273,6 +286,7 @@ fn overview_rows(s: State) -> Vec<OverviewRow> {
 
 fn lay_overview(mut s: State) {
     if !on_overview(s) { return }
+    fit_talk(mut s)
     let rows = overview_rows(s)
     let heights: Vec<i64> = []
     let tops: Vec<i64> = []

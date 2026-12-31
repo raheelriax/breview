@@ -13,7 +13,7 @@ fn draw_preview(s: State, mut v: ui.View<Msg>, which: Which) {
     let rows = preview_rows(s, which)
     let dim = v.style(words(.Body, t.muted))
     let frame = v.style(fill(t.canvas).with_border(EDGE, rgb(t.border_subtle)).with_radius(RADIUS))
-    v.key(.Enter, ui.Mods { cmd: true }, if which == Which.Comment { Msg.Send } else { Msg.Stay })
+    v.key(.Enter, ui.Mods { cmd: true }, match which { Which.Comment => Msg.Send, Which.Reply => Msg.KeepReply, _ => Msg.Stay })
     if which == Which.Comment && !asking_now(s) { v.key(.Escape, ui.Mods {}, Msg.Leave) }
     see_keys(mut v, which)
     v.col("shown", ui.Box { h: .Fixed { pt: mid_height(s, which) }, style: frame, pad: ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
@@ -32,7 +32,7 @@ fn see_keys(mut v: ui.View<Msg>, which: Which) {
 fn draw_mid(s: State, mut v: ui.View<Msg>, which: Which, hint: str) {
     v.stack("mid", ui.Box { h: .Fixed { pt: mid_height(s, which) } }) { mut v =>
         if previewing(s, which) { draw_preview(s, mut v, which); return }
-        text_box(s, mut v, if which == Which.Comment { s.box } else { s.summary }, which, hint)
+        text_box(s, mut v, match which { Which.Comment => s.box, Which.Reply => s.page.reply.box, Which.Say => s.page.say.box, _ => s.summary }, which, hint)
         draw_offers(s, mut v, which)
     }
 }

@@ -40,7 +40,7 @@ fn add_person(mut out: Vec<Offer>, name: str, about: str, typed: str) {
 fn offers(s: State, which: Which) -> Vec<Offer> {
     let out: Vec<Offer> = []
     if s.offer_off || which == Which.Prompt || which == Which.Chat || (which == Which.Comment && s.tab == Tab.Ask && s.editing.is_empty()) { return out }
-    let c = if which == Which.Comment { s.box } else { s.summary }
+    let c = match which { Which.Comment => s.box, Which.Reply => s.page.reply.box, Which.Say => s.page.say.box, _ => s.summary }
     let at = looked_up(c) ?? { return out }
     let (_a, b) = picked_text(c)
     let typed = c.text[at + 1..b].lower()
@@ -78,7 +78,7 @@ fn draw_offers(s: State, mut v: ui.View<Msg>, which: Which) {
     let found = offers(s, which)
     if found.is_empty() { return }
     let t = s.theme
-    let c = if which == Which.Comment { s.box } else { s.summary }
+    let c = match which { Which.Comment => s.box, Which.Reply => s.page.reply.box, Which.Say => s.page.say.box, _ => s.summary }
     let at = looked_up(c) ?? 0
     let left = std.num.min(SPACE_10 + sign_x(c, at), c.room - OFFERS)
     let tall = offers_tall(found.len())
