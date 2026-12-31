@@ -232,6 +232,10 @@ settings.save(config, app.config); app.load()
 gone = shown("rr-home/orders")
 assert gone["problem"].endswith("It was moved or deleted.") and gone["last"] and gone["remote"] and gone["address"]
 assert "Connect the drive" in shown("rr-home/notes")["problem"]
+hosts.GitHub.clone_url = lambda self, repo: str(place / "code.git")
+again = hosts.get(app.repos["rr-home/orders"]).bare_clone(app.repos["rr-home/orders"], place / "fresh")
+assert again.is_dir() and localgit.clone_dir(app.repos["rr-home/orders"], again) == again, "without its folder, the code comes from the server"
+hosts.GitHub.clone_url = clone_url
 
 assert alias(remotes.read("ssh://git@ssh.github.com:443/a/b")) == "" and without_password("https://me:p@w@h.example/a") == "https://h.example/a"
 source = place / "source.git"

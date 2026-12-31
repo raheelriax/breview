@@ -137,6 +137,9 @@ folder has several remotes, when several of your accounts can read it, or when i
 gets the code first. "By name" is for a repository without a folder: type `OWNER/NAME` or paste its web address, and BReview keeps its
 own copy of the code. When something could not be added, the rest still is, and "Try again" repeats only what failed.
 
+A repository on a service that BReview does not support yet is added, but shows no pull requests. The page of a repository starts with
+its folder, its remote and the account that reads it, and each can be changed there. BReview never trusts a new SSH server by itself.
+
 - Appearance: dark or light theme, the agent's colour, your picture and the agent's.
 - Notes: save them or not, show them in the diff, include ones from other pull requests, share them with your team.
 - Agent: what happens after a review, review prompt, skills to follow, model, reuse saved answers, index the code.
