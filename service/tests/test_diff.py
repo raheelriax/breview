@@ -2,7 +2,7 @@
 import time
 
 from pulls import diff
-from hosts import github
+from hosts import shared
 from hosts.answers import Comment, Thread
 from tests.helpers import git, parsed, work
 
@@ -28,9 +28,9 @@ assert diff.outside([a], [talk(path=None)])[0]["rows"][0]["t"] == "General comme
 assert diff.plain("one\r\n\r\n\r\ntwo".replace("\r", "")) == "one\n\ntwo"
 assert diff.plain("<b>hi</b><!-- no -->") == "hi" and diff.plain("a < b") == "a < b"
 
-find = lambda **k: github.tickets({"title": "", "headRefName": "", "body": "", **k}, r"AB-\d+")
+find = lambda title="", branch="", body=None: shared.tickets((title, branch, body), r"AB-\d+")
 assert find(title="[AB-1] [ab-2] [AB-1]", body="AB-9") == ["AB-1", "AB-2"]
-assert find(title="[AB-0000] x", headRefName="fix/AB-7") == ["AB-7"] and find(title="AB-0000") == []
+assert find(title="[AB-0000] x", branch="fix/AB-7") == ["AB-7"] and find(title="AB-0000") == []
 
 hidden = "\x00\x08\x1b\r\x7f\x9b\xad\u061c\u200b\u200c\u2028\u202e\u2066\ufeff\U000e0041"
 assert diff.shown(hidden) == "".join(f"⟨U+{ord(c):04X}⟩" for c in hidden) and diff.shown("a\tb\né 👩\u200d💻") == "a\tb\né 👩\u200d💻"

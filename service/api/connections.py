@@ -57,13 +57,13 @@ class Connections:
             return {**event, "state": "off", "text": "Not supported yet. BReview can fetch the code but not review it.",
                     "steps": [steps.ssh(found, folder_of(repo)), steps.step("Reviews are not possible yet", "off", ALONE)] if found else [steps.step("Reviews are not possible yet", "off", ALONE)]}
         listed, account = steps.listing(origin, repo, found), hosts.account_of(origin)
-        told = summed_up(listed, account, bool(repo))
+        told = summed_up(listed, account, bool(repo), origin.requests)
         if told["state"] == "done" and origin.connection.id not in hosts.CONNECTIONS:
-            told, account = {"state": "todo", "text": f"Signed in as {account}. Use this account to see its pull requests."}, ""
+            told, account = {"state": "todo", "text": f"Signed in as {account}. Use this account to see its {origin.requests}s."}, ""
         return {**event, "steps": listed, "account": account, "spare": spare(origin), "works": works(origin), **told}
 
     def take_account(self, server: str, account: str):
-        """Makes a connection of an account that is already signed in. gh keeps its active account."""
+        """Makes a connection of an account that is already signed in. The service's own tool keeps its active account."""
         origin = next((o for o, name in hosts.signed_accounts(server) if name == account), None)
         if not origin:
             raise RuntimeError(f"{account} is not signed in to {server}")
@@ -109,7 +109,7 @@ def outline(origin: Origin, mine: list[dict]) -> dict:
             "removable": supported and connection.id != hosts.FIRST and connection.id in hosts.CONNECTIONS, "steps": [], "works": [], "spare": [], "kept": origin.kept}
 
 
-def summed_up(listed: list[dict], account: str, tested: bool) -> dict:
+def summed_up(listed: list[dict], account: str, tested: bool, requests: str) -> dict:
     """The one line under the name. A connection without repositories has nothing to test, which is not a step left."""
     left = next((s for s in listed if s["state"] != "done" and (tested or s is not listed[-1])), None)
     if not left:
@@ -117,7 +117,7 @@ def summed_up(listed: list[dict], account: str, tested: bool) -> dict:
     if left["state"] != "todo":
         return {"state": left["state"], "text": left["text"]}
     works = "SSH works. " if tested and listed[0]["state"] == "done" else ""
-    return {"state": "todo", "text": f"{works}Sign in to see pull requests and post reviews."}
+    return {"state": "todo", "text": f"{works}Sign in to see {requests}s and post reviews."}
 
 
 def spare(origin: Origin) -> list[str]:

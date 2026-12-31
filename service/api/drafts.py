@@ -76,7 +76,7 @@ class Drafts:
             files = diff.parse_patch(*localgit.stored_patch(clone, number), limit=None)
             review = posting.build(files, drafts, summary or "", verdict, head)
             if not host.features.line_ranges:
-                review["comments"] = [{**c, "first": c["last"]} for c in review["comments"]]
+                review["comments"] = [{**c, "first": c["last"], "start": c["end"]} for c in review["comments"]]
             left = posting.unposted(review["comments"], host.own_comments(repo, number)) if review["comments"] else []
             twice, result = len(review["comments"]) - len(left), posting.NOTHING_SENT
             if left or not twice or verdict != "comment" or review["body"] != posting.BELOW:

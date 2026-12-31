@@ -34,10 +34,29 @@ def anchor(rows: list[dict], draft: dict) -> tuple[int, int] | None:
     return first, last
 
 
+def places(rows: list[dict]) -> list[tuple[int, int]]:
+    """Where every row is in the old and in the new file. An added line has the old number that comes next, and a removed one the new number."""
+    out, old, new = [], 0, 0
+    for i, row in enumerate(rows):
+        if not i or row["k"] == "hunk":
+            hunk = rows[i:next((j for j in range(i + 1, len(rows)) if rows[j]["k"] == "hunk"), len(rows))]
+            old, new = (next((r[key] for r in hunk if r[key]), 0) for key in ("o", "n"))
+        out.append((old, new))
+        old, new = old + (row["k"] in ("del", "ctx")), new + (row["k"] in ("add", "ctx"))
+    return out
+
+
+def spot(rows: list[dict], side: str, line: int) -> dict:
+    key = "o" if side == "old" else "n"
+    at = next(i for i, r in enumerate(rows) if r["k"] in CODE and r[key] == line)
+    old, new = places(rows)[at]
+    return {"kind": rows[at]["k"], "old": old, "new": new}
+
+
 def build(files: list[dict], drafts: list[dict], summary: str, verdict: str, head: str) -> dict:
     """A host-neutral review: anchored comments carry their draft_id and a plain old/new side; a draft whose
     code moved out of the diff is folded into the body text instead, its draft_id listed separately so it is
-    still accounted for once the host reports whether the body posted."""
+    still accounted for once the host reports whether the body posted. start and end tell where the first and last line are on both sides."""
     by_path, comments, loose, folded = {f["path"]: f for f in files}, [], [], []
     for draft in drafts:
         file = by_path.get(draft["path"])
@@ -47,7 +66,8 @@ def build(files: list[dict], drafts: list[dict], summary: str, verdict: str, hea
             loose.append(f"- `{name}`: {draft['body']}")
             folded.append(draft["id"])
             continue
-        comments.append({"draft_id": draft["id"], "path": draft["path"], "side": draft["side"], "first": lines[0], "last": lines[1], "body": draft["body"]})
+        comments.append({"draft_id": draft["id"], "path": draft["path"], "from": file["from"] or draft["path"], "side": draft["side"], "first": lines[0], "last": lines[1],
+                         "start": spot(file["rows"], draft["side"], lines[0]), "end": spot(file["rows"], draft["side"], lines[1]), "body": draft["body"]})
     body = "\n\n".join(part for part in (summary.strip(), "\n".join(loose)) if part)
     if not body and not comments and verdict != "approve":
         raise ValueError("Add a comment or a summary first")

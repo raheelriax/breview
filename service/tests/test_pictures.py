@@ -2,7 +2,9 @@
 import os, struct, sys, tempfile, time, zlib
 from pathlib import Path
 
+import hosts
 from api import pictures
+from hosts.contract import Connection
 from api.service import Service
 from notes.store import Store
 from tests.helpers import origin
@@ -48,6 +50,12 @@ shown, looks = ask(action="show", names=["sam", "sam", "../etc", "dependabot[bot
 assert shown == ["sam", "dependabot[bot]"] and fetched == ["sam", "dependabot[bot]"]
 assert (looks["me"], looks["agent"], looks["mark"], looks["wrong"]) == ("github", "sparkle", "sparkle", "")
 assert ask(action="show", names=["sam"])[0] == ["sam"] and len(fetched) == 2
+other = type(origin)(Connection("github", "code.example"))
+other.features, other.picture = origin.features, lambda login: fetched.append(f"other {login}") or wide
+hosts.CONNECTIONS["me@code.example"] = other
+assert ask(action="show", names=["me@code.example sam", "gone@code.example sam", "me@code.example ../x"])[0] == ["me@code.example sam"] and fetched[-1] == "other sam", "the same name elsewhere is somebody else"
+assert (folder / "pictures" / "code.example" / "sam.rgba").exists()
+del hosts.CONNECTIONS["me@code.example"]; fetched.pop()
 old = folder / "pictures" / "sam.rgba"
 os.utime(old, (time.time() - 2 * pictures.DAY,) * 2)
 assert ask(action="show", names=["sam"])[0] == ["sam", "sam"] and len(fetched) == 3

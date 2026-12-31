@@ -70,11 +70,17 @@ class Origin(ABC):
     features = Features()
     posting = "Yes"
     kept = ""
+    requests = "pull request"
 
     @staticmethod
     def accounts(server: str) -> list[str]:
         """Who is signed in on a server, the active account first."""
         return []
+
+    @staticmethod
+    def runs_on(server: str) -> bool:
+        """Whether an unknown server is one of this service. It is asked without a token."""
+        return False
 
     def path(self, repo: dict) -> str:
         """The repository's name on its own server."""
@@ -98,7 +104,7 @@ class Origin(ABC):
     def test(self, repo: dict) -> str:
         """Proves that the connection works by reading one repository."""
         count = len(self.open_prs(repo))
-        return f"Read {count} open pull request{'' if count == 1 else 's'} in {self.path(repo)}."
+        return f"Read {count} open {self.requests}{'' if count == 1 else 's'} in {self.path(repo)}."
 
     def setup_steps(self) -> list[dict]:
         """For the setup guide: title, about, command, check and link."""

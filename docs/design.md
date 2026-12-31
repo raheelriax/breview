@@ -13,7 +13,7 @@ If it is ever offered as a product, it needs API keys or provider approval.
 - Reuse earlier answers instead of evaluating the same code again.
 - Resume a review where it was left.
 
-Not goals for now: editing code, GitLab or Bitbucket, Windows and Linux, team-shared sessions.
+Not goals for now: editing code, Bitbucket, Windows and Linux, team-shared sessions.
 
 It has failed if diffs scroll badly, if a cached answer is shown as current after its code changed,
 or if anything reaches GitHub that the reviewer did not choose to send.
@@ -83,9 +83,20 @@ in the config file, without tokens, and a repository names its own with `connect
 - `api/connections.py` sends every connection with its steps to the Connections page and the setup guide. The steps come from the adapter's `setup_steps()`,
   and `posting` and `kept` are its own words for that page. The app sends back only the number of a step, never a command.
 - A removed connection stays removed until the reviewer chooses an account again. Its repositories, notes and pending comments are kept.
+- What runs on an unknown server is found by asking it once, without a token (`runs_on`). Only when that fails the reviewer is asked.
+- The same name on two services can be two people, so the app puts the connection in front of a name when it asks for a picture (`face` in `app/ui/pictures.blood`).
 - Logos are official files in `assets/services`, named `SERVICE-light.rgba` and `SERVICE-dark.rgba` (64 x 64 RGBA). Without a file the tile shows letters.
 
-To add one: write the adapter, add one line to `SERVICES` in `hosts/__init__.py`, and give `neutral` in `tests/test_origins.py` its stored answers.
+GitLab (`hosts/gitlab.py`, `hosts/gitlab_review.py`) differs from GitHub in ways that are easy to miss:
+
+- A review is a draft for each comment, then one call that publishes them, then the approval. When a draft is refused, the others are taken back. GitLab
+  reports success even when it left a draft out or turned a request for changes into a plain review, so both are read back.
+- `glab` keeps one account for each server. BReview refuses to post when it is not the account of the connection.
+- GitLab runs a line that starts with `/merge` as a command. `safe` makes such lines plain text, and `neutral` undoes it for comparing.
+- A comment needs the line on both sides of the diff. `posting.build` gives it as `start` and `end`.
+- `glab` refuses a port in `--hostname`, so the server goes in `GITLAB_HOST`. Tokens in the environment are left out, because they would go to every server.
+
+To add one: write the adapter, add one line to `SERVICES` in `hosts/__init__.py`, and give `neutral` in `tests/helpers.py` its stored answers.
 
 ## Themes
 

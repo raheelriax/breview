@@ -6,11 +6,11 @@ from pathlib import Path
 import hosts, localgit
 from api import home
 from api.service import Service
-from hosts.answers import OwnComment, PullRequest, RecentPull, Seen, Thread
+from hosts.answers import Seen
 from hosts.contract import Features, mismatches
 from notes.store import Store
 from pulls import lookups, others
-from tests.helpers import note, origin, refused
+from tests.helpers import neutral, note, origin, refused
 from tests.stand_in import PULL, SEEN, Bare, Full
 
 SERVICE = Path(__file__).parents[1]
@@ -167,19 +167,6 @@ THREAD = {"isResolved": True, "isOutdated": False, "path": "a.ts", "line": 3, "d
 ANSWERS = (("viewerViewedState", '["h1",["a.ts"]]\n["h1",["n\\u00e9 b/x\u2028.ts"]]\n'), ("pr list", json.dumps([PR])), ("pr view", json.dumps(PR)), ("pr diff", "+one"), ("reviewThreads", json.dumps({"data": {"repository": {"pullRequest": {"reviewThreads": {"totalCount": 1, "nodes": [THREAD]}}}}})),
            ("/comments", json.dumps({"path": "a.ts", "side": "LEFT", "body": "b", "author": "me", "lines": [None, 3]})), ("api user ", "me\n"), ("repo view", json.dumps({"nameWithOwner": "acme/orders", "visibility": "PRIVATE"})))
 real, localgit.run = localgit.run, lambda *command, **_: next(answer for words, answer in ANSWERS if words in " ".join(map(str, command)) + " ")
-
-
-def neutral(adapter, repo):
-    """What every adapter has to answer, with stored answers of its service in place."""
-    pr, (threads, total), recent = adapter.one_pr(repo, 7), adapter.threads(repo, 7), adapter.recent_prs(repo, 5, 5)[0]
-    assert isinstance(pr, PullRequest) and isinstance(recent, RecentPull) and total >= len(threads)
-    assert isinstance(threads[0], Thread) and threads[0].comments[0].author
-    assert all(isinstance(c, OwnComment) and c.author == adapter.viewer() for c in adapter.own_comments(repo, 7))
-    about, text = adapter.read_pr(repo, 7)
-    assert isinstance(about, RecentPull) and isinstance(text, str)
-    assert not adapter.features.viewed or all(isinstance(path, str) for path in adapter.viewed(repo, 7)[1])
-    assert adapter.parse_link(adapter.pull_url(repo, 7)) == (repo["name"], 7) and len(adapter.refs(pr.number, pr.base)) == 2
-    assert adapter.lookup(repo["name"]) == (repo["name"], False)
 
 
 neutral(origin, {"name": "acme/orders", "ticket": r"AB-\d+"})

@@ -43,7 +43,7 @@ fn draw_tick(s: State, mut v: ui.View<Msg>, key: str, k: Tick) {
         if k.kind == "updated" {
             v.row("c", ui.Box { w: .Fixed { pt: CHECK }, align: .Center, justify: .Center }) { mut v => if on { icon(mut v, "i", ICON_CHECK, GLYPH_BADGE, t.accent) } }
         } else { check_box(mut v, t, on) }
-        if k.kind == "author" { avatar(mut v, s, k.value, AVATAR_SMALL) }
+        if k.kind == "author" { avatar_in(mut v, s, repo_of_author(s, k.value), k.value, AVATAR_SMALL) }
         if k.kind == "state" { let (shape, hue) = state_look(t, k.value); icon(mut v, "s", shape, GLYPH, hue) }
         v.text_box("l", k.label, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, if faint { t.muted } else { t.text })))
         v.text("n", "${k.count}", v.style(words(.Small, t.muted)))
