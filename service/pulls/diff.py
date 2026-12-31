@@ -74,10 +74,10 @@ def parse_patch(raw: str, patch: str, limit: int | None = MAX_FILE_ROWS) -> list
 
 def outside(files: list[dict], threads: list[dict]) -> list[dict]:
     known = {name for f in files for name in (f["path"], f["from"])}
-    lost = [t for t in threads if t["path"] not in known]
+    lost = [t for t in threads if t.path not in known]
     if not lost:
         return []
-    rows = [r for t in lost for r in (row("note", t["path"] or "General comment"), *comment_rows(t))]
+    rows = [r for t in lost for r in (row("note", t.path or "General comment"), *comment_rows(t))]
     return [{"path": "Comments outside this diff", "from": "", "added": 0, "deleted": 0, "rows": rows,
              "digest": hashlib.sha256(repr(rows).encode()).hexdigest()}]
 
@@ -99,19 +99,19 @@ def ago(when: float) -> str:
 
 
 def comment_rows(thread: dict) -> list[dict]:
-    state = "Resolved" if thread["resolved"] else "Outdated" if thread["outdated"] else ""
+    state = "Resolved" if thread.resolved else "Outdated" if thread.outdated else ""
     rows = []
-    for index, comment in enumerate(thread["comments"]):
-        rows.append(row("author", "\t".join((comment["author"], state if index == 0 else "", ago(comment["created"])))))
-        rows += [row("comment", line.expandtabs(4)) for line in plain(comment["body"]).split("\n")]
+    for index, comment in enumerate(thread.comments):
+        rows.append(row("author", "\t".join((comment.author, state if index == 0 else "", ago(comment.created)))))
+        rows += [row("comment", line.expandtabs(4)) for line in plain(comment.body).split("\n")]
     return rows
 
 
 def with_threads(file: dict, threads: list[dict]) -> list[dict]:
     at, top = {}, []
     for thread in threads:
-        side = "o" if thread["side"] == "old" else "n"
-        index = next((i for i, r in enumerate(file["rows"]) if thread["line"] and r[side] == thread["line"]), None)
+        side = "o" if thread.side == "old" else "n"
+        index = next((i for i, r in enumerate(file["rows"]) if thread.line and r[side] == thread.line), None)
         (top if index is None else at.setdefault(index, [])).extend(comment_rows(thread))
     out = list(top)
     for index, item in enumerate(file["rows"]):

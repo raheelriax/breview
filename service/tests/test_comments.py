@@ -8,7 +8,7 @@ from api import chats, drafts
 from api.service import Service
 from pulls import diff
 from notes.store import Store
-from tests.helpers import refused
+from tests.helpers import all_posted, pull, refused
 
 PATCH = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1,3 +1,4 @@\n one\n-two\n+two!\n+three\n four\n"
 RAW = f":100644 100644 {'1' * 40} {'2' * 40} M\0a.py\0"
@@ -35,12 +35,10 @@ real = chats.get, drafts.get, chats.localgit, drafts.localgit, chats.sdk.ask, se
 class PretendHost(hosts.GitHub):
     bare_clone = staticmethod(lambda repo, cache: folder)
     overview = staticmethod(lambda repo, number: {"title": "x"})
-    one_pr = staticmethod(lambda repo, number: {"head": "h1", "author": "bo"})
+    one_pr = staticmethod(lambda repo, number: pull())
     viewer = staticmethod(lambda repo=None: "ana")
     own_comments = staticmethod(lambda repo, number: [])
-    submit = staticmethod(lambda repo, number, review: sent.append(review) or {
-        "url": "url", "comments": {c["draft_id"]: "posted" for c in review["comments"]} | {i: "posted" for i in review.get("folded", [])},
-        "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None})
+    submit = staticmethod(lambda repo, number, review: sent.append(review) or all_posted(review))
 
 
 class PretendGit:

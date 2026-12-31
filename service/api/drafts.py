@@ -69,9 +69,9 @@ class Drafts:
             if verdict != "comment":
                 host.require(verdict, posting.VERDICTS[verdict])
             now = host.one_pr(repo, number)
-            if not head or {now["head"], localgit.tree(clone, number)[0]} != {head}:
+            if not head or {now.head, localgit.tree(clone, number)[0]} != {head}:
                 raise ValueError("New commits were pushed. Open the pull request again, check your draft, then submit")
-            if verdict != "comment" and not host.features.own_verdict and now["author"] == host.viewer():
+            if verdict != "comment" and not host.features.own_verdict and now.author == host.viewer():
                 raise ValueError(f"{host.name} only allows comments on your own pull request")
             files = diff.parse_patch(*localgit.stored_patch(clone, number), limit=None)
             review = posting.build(files, drafts, summary or "", verdict, head)
@@ -81,10 +81,10 @@ class Drafts:
             twice, result = len(review["comments"]) - len(left), posting.NOTHING_SENT
             if left or not twice or verdict != "comment" or review["body"] != posting.BELOW:
                 result = host.submit(repo, number, {**review, "comments": left})
-            posted = posting.arrived(review, left, result["comments"])
+            posted = posting.arrived(review, left, result.comments)
             self.store.close_drafts(name, number, posted, "posted")
             problem = posting.missing(len(drafts), len(posted), result)
-            if summary is not None and result["body"] in ("posted", "skipped"):
+            if summary is not None and result.body in ("posted", "skipped"):
                 self.store.set_summary(name, number, "", verdict if problem else "comment")
             if problem:
                 raise posting.Unfinished(problem)

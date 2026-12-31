@@ -7,8 +7,9 @@ from api import service
 from config import settings
 import localgit
 from pulls import posting
+from hosts.answers import OwnComment
 from notes.store import Store
-from tests.helpers import git, note, origin as host
+from tests.helpers import all_posted, git, note, origin as host, pull
 
 
 sent, events, github, own_comments = [], [], [], host.own_comments
@@ -16,16 +17,15 @@ config = Path(tempfile.mkdtemp()) / "config.json"
 settings.save({"repos": [{"name": "o/r", "after_review": "draft"}]}, config)
 app = service.Service(Store(Path(tempfile.mkdtemp()) / "s.sqlite"), Path(tempfile.mkdtemp()), config)
 host.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
-host.one_pr, host.viewer = lambda *_: {"head": "h1", "author": "bo"}, lambda: "me"
+host.one_pr, host.viewer = lambda *_: pull(), lambda: "me"
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
 app.emit_prs = lambda *_: None
 
 
 def submit(_repo, _number, payload):
     sent.append(payload)
-    github.extend({**{k: c[k] for k in ("path", "side", "body")}, "lines": [c["last"], c["last"]]} for c in payload["comments"])
-    return {"url": "url", "comments": {c["draft_id"]: "posted" for c in payload["comments"]} | {i: "posted" for i in payload.get("folded", [])},
-            "body": "posted" if payload["body"] else "skipped", "verdict": "posted", "error": None}
+    github.extend(OwnComment(**{k: c[k] for k in ("path", "side", "body")}, lines=[c["last"], c["last"]], author="me") for c in payload["comments"])
+    return all_posted(payload)
 
 
 host.submit, host.own_comments = submit, lambda *_: github
@@ -67,7 +67,7 @@ assert post() == "Posted 1 comment to GitHub, 1 already there" and [c["body"] fo
 add(); assert post("A summary") == "Posted your review to GitHub, 1 already there" and sent[-1]["comments"] == [] and sent[-1]["body"] == "A summary"
 
 one = {"path": "a", "side": "new", "last": 3, "body": "x\ny"}
-there = {"path": "a", "side": "new", "lines": [None, 3], "body": "x\r\ny "}
+there = OwnComment(path="a", side="new", lines=[None, 3], body="x\r\ny ", author="me")
 assert posting.unposted([one, one], []) == [one] and posting.unposted([one], [there]) == []
 assert posting.unposted([{**one, "last": 4}], [there]) == [{**one, "last": 4}], "the same words on another line are another comment"
 
@@ -77,4 +77,4 @@ for text in (review.prompt_for("t", "n", [], [], ((), ()), told), whole.prompt_f
 assert prompts.posted_for([]) == []
 
 localgit.run = lambda *_: "\n".join(json.dumps({"path": "a", "side": "RIGHT", "body": "b", "author": who, "lines": [1, 1]}) for who in ("me", "bo"))
-assert [c["author"] for c in own_comments({"name": "o/r"}, 1)] == ["me"], "only the reviewer's own comments count"
+assert [c.author for c in own_comments({"name": "o/r"}, 1)] == ["me"], "only the reviewer's own comments count"

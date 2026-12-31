@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 
 import hosts, localgit
+from hosts.answers import PullRequest, ReviewResult
 from pulls import diff
 
 
@@ -37,6 +38,17 @@ def refused(work, words):
         assert words in str(error), error
         return
     raise AssertionError(words)
+
+
+def pull(**more):
+    return PullRequest(**{"repo": "o/r", "number": 1, "title": "T", "author": "bo", "tickets": [], "head": "h1", "base": "main", "branch": "b", "state": "open", "draft": False,
+                          "review": "", "updated": "2026-01-01T00:00:00Z", "created": "2026-01-01T00:00:00Z", "url": "u", "size": 0, **more})
+
+
+def all_posted(review):
+    return ReviewResult(url="url", comments={i: "posted" for i in [*(c["draft_id"] for c in review["comments"]), *review["folded"]]},
+                        body="posted" if review["body"] else "skipped", verdict="posted")
+
 
 rows = [diff.row("ctx", "one", 1, 1), diff.row("del", "two", 2, 0), diff.row("add", "TWO", 0, 2), diff.row("add", "three", 0, 3)]
 mine = {"a": {"path": "a", "rows": rows}}

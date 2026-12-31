@@ -1,5 +1,6 @@
 """The Home page."""
 import tempfile
+from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,9 +24,9 @@ names = {"acme/orders": repo}
 review = lambda state, day, oid: {"state": state, "submittedAt": f"2026-12-{day}T10:00:00Z", "commit": {"oid": oid}}
 commits = {"nodes": [{"commit": {"oid": f"c{n}", "committedDate": f"2026-12-2{n}T10:00:00Z"}} for n in (1, 2, 3)]}
 mine = github.my_review({**node, "commits": commits, "reviews": {"nodes": [review("CHANGES_REQUESTED", 21, "c1"), review("COMMENTED", 21, "c1")]}}, names)
-assert mine["decision"] == "CHANGES_REQUESTED" and mine["commits"] == 2 and mine["pr"]["author"] == "ghost"
-assert github.my_review({**node, "commits": commits, "reviews": {"nodes": [review("COMMENTED", 22, "gone")]}}, names)["commits"] == 1
-assert github.my_review({**node, "commits": commits, "reviews": {"nodes": [review("APPROVED", 24, "c3")]}}, names)["commits"] == 0
+assert mine.decision == "CHANGES_REQUESTED" and mine.commits == 2 and mine.pr.author == "ghost"
+assert github.my_review({**node, "commits": commits, "reviews": {"nodes": [review("COMMENTED", 22, "gone")]}}, names).commits == 1
+assert github.my_review({**node, "commits": commits, "reviews": {"nodes": [review("APPROVED", 24, "c3")]}}, names).commits == 0
 assert github.my_review({**node, "commits": commits, "reviews": {"nodes": [{"state": "PENDING", "submittedAt": None, "commit": None}]}}, names) is None
 
 folder = Path(tempfile.mkdtemp())
@@ -34,7 +35,7 @@ config.write_text('{"repos": [{"name": "acme/orders"}]}')
 store = Store(folder / "s.sqlite")
 service = Service(store, folder, config)
 pr = github.summary(service.repos["acme/orders"], {**node, "author": {"login": "mira"}, "title": "Known"})
-store.save(pr)
+store.save(asdict(pr))
 draft = {"path": "a", "side": "new", "first": 1, "last": 1, "code": "x", "body": "one", "origin": ""}
 store.add_draft("acme/orders", 7, draft)
 store.add_note("acme/orders", 7, {**draft, "kind": "bug", "text": "Wrong total", "oid": "o"})
@@ -73,7 +74,7 @@ told = pulls.about(known, facts, now)
 assert (told["mine"], told["moved"], told["pending"], told["days"]) == ("approved", True, True, 0), told
 assert pulls.about({**known, "head": "c2", "updated": "2026-12-20T10:00:00Z"}, facts, now) | {"agent": ""} == {"mine": "approved", "moved": False, "pending": True, "agent": "", "days": 9, "size": 0}
 assert pulls.about({**known, "number": 99}, facts, now)["mine"] == "" and facts["agent"][key] == "seen"
-assert github.summary(service.repos["acme/orders"], {**node, "author": {"login": "a"}, "additions": 3, "deletions": 4})["size"] == 7
+assert github.summary(service.repos["acme/orders"], {**node, "author": {"login": "a"}, "additions": 3, "deletions": 4}).size == 7
 
 store.set_pref("hidden", '["acme/other"]')
 assert service.filters() == ["repo:acme/orders"], "hidden repositories become a filter"

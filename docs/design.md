@@ -68,6 +68,8 @@ service it is. `python -m tests origins` fails when something does.
   no button, no empty line, no filter choice. The data of a feature that is off is cleared when it arrives, so views need no condition for it.
 - Texts name the service with `origin_name(s, repo)`, never with a fixed name.
 - Adapters translate and never decide. Drafts, duplicates and wording stay in the shared code.
+- Adapters answer with the frozen classes in `hosts/answers.py`. A missing field or a wrong value fails in the adapter that made it, not later in a view.
+  Shared code turns them into plain data only where they are stored or sent to the app.
 
 To add one: write the adapter, add one line to `CONNECTIONS` in `hosts/__init__.py`, and give `neutral` in `tests/test_origins.py` its stored answers.
 

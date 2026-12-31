@@ -5,6 +5,7 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 
 import localgit
+from hosts.answers import OwnComment, PullRequest, RecentPull, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
 
 
 @dataclass(frozen=True)
@@ -70,7 +71,7 @@ class Origin(ABC):
         """The name of the signed-in person."""
         raise NotImplementedError
 
-    def refs(self, pull: dict) -> tuple[str, str]:
+    def refs(self, number: int, base: str) -> tuple[str, str]:
         """What to fetch for the head and the base."""
         raise NotImplementedError
 
@@ -81,51 +82,51 @@ class Origin(ABC):
     def pull_url(self, repo: dict, number: int) -> str:
         return ""
 
-    def open_prs(self, repo: dict) -> list[dict]:
+    def open_prs(self, repo: dict) -> list[PullRequest]:
         raise NotImplementedError
 
-    def one_pr(self, repo: dict, number: int) -> dict:
+    def one_pr(self, repo: dict, number: int) -> PullRequest:
         raise NotImplementedError
 
     def overview(self, repo: dict, number: int) -> dict:
         """What a pull request says about itself, for the agent."""
         raise NotImplementedError
 
-    def threads(self, repo: dict, number: int) -> tuple[list[dict], int]:
+    def threads(self, repo: dict, number: int) -> tuple[list[Thread], int]:
         """The comment threads, and how many there are in all."""
         raise NotImplementedError
 
-    def own_comments(self, repo: dict, number: int) -> list[dict]:
-        """The signed-in person's comments on lines, without replies: path, side, lines and body."""
+    def own_comments(self, repo: dict, number: int) -> list[OwnComment]:
+        """The signed-in person's comments on lines, without replies."""
         raise NotImplementedError
 
-    def submit(self, repo: dict, number: int, review: dict) -> dict:
-        """Posts a review and tells what became of each part: posted, failed, unknown or skipped. Raises only before anything was sent."""
+    def submit(self, repo: dict, number: int, review: dict) -> ReviewResult:
+        """Posts a review and tells what became of each part. Raises only before anything was sent."""
         raise NotImplementedError
 
-    def recent_prs(self, repo: dict, live: int, merged: int) -> list[dict]:
-        """number, title, author, state, branch, head, base, body, files, merged_as and updated."""
+    def recent_prs(self, repo: dict, live: int, merged: int) -> list[RecentPull]:
+        """The newest open and merged ones, at most so many of each."""
         raise NotImplementedError
 
-    def read_pr(self, repo: dict, number: int) -> tuple[dict, str]:
-        """title, author, state, branch, base and body, and the diff."""
+    def read_pr(self, repo: dict, number: int) -> tuple[RecentPull, str]:
+        """A pull request and its diff. Its number, head, files and times may be left empty."""
         raise NotImplementedError
 
-    def status(self, repo: dict, number: int) -> tuple[dict, dict]:
+    def status(self, repo: dict, number: int) -> tuple[Status, Seen]:
         """Everything for the header, and what the list shows."""
         raise NotImplementedError
 
-    def statuses(self, repo: dict) -> dict[int, dict]:
+    def statuses(self, repo: dict) -> dict[int, Seen]:
         """What the list shows, by number."""
         raise NotImplementedError
 
-    def waiting_for(self, repos: list[dict]) -> list[dict]:
+    def waiting_for(self, repos: list[dict]) -> list[ReviewRequest]:
         raise NotImplementedError
 
-    def reviewed_by(self, repos: list[dict], me: str, since: float, live: bool) -> list[dict]:
+    def reviewed_by(self, repos: list[dict], me: str, since: float, live: bool) -> list[Review]:
         raise NotImplementedError
 
-    def my_reviews(self, repos: list[dict]) -> list[dict]:
+    def my_reviews(self, repos: list[dict]) -> list[Review]:
         raise NotImplementedError
 
     def picture(self, login: str) -> bytes:
@@ -156,11 +157,11 @@ class Origin(ABC):
             partial.rename(path)
         return path
 
-    def patch(self, clone: Path, repo: dict, pr: dict) -> tuple[str, str]:
-        head, base = self.refs(pr)
-        kept = f"refs/review/{pr['number']}"
+    def patch(self, clone: Path, repo: dict, pr: PullRequest) -> tuple[str, str]:
+        head, base = self.refs(pr.number, pr.base)
+        kept = f"refs/review/{pr.number}"
         self.fetch(repo, clone, f"+{head}:{kept}/head", f"+{base}:{kept}/base")
-        return localgit.stored_patch(clone, pr["number"])
+        return localgit.stored_patch(clone, pr.number)
 
 
 def mismatches(origin: Origin) -> list[str]:

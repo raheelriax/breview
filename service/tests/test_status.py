@@ -1,5 +1,6 @@
 """The status of a pull request: which run of a check counts, and how it is told."""
 import copy, tempfile
+from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from api import standing
 from api.service import Service
 from config import settings
 from hosts import github_status as status
+from hosts.answers import Label, Seen
 from pulls import lookups
 from notes.store import Store
 from tests.helpers import refused
@@ -37,19 +39,19 @@ pull = {"state": "OPEN", "isDraft": False, "mergeable": "CONFLICTING", "mergeSta
 answer = {"pullRequest": pull, "pullRequests": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [pull]}}
 real, status.ask = status.ask, lambda *_, **__: copy.deepcopy(answer)
 whole, seen = status.one({"name": "o/r"}, 1)
-assert (whole["merge"], whole["review"], whole["labels"], whole["text"]) == ("conflicts", "", [{"name": "bug", "color": 0xd73a4a}], "1 of 5 checks failed")
-assert status.many({"name": "o/r"}) == {1: seen} and seen == {"checks": "failed", "checks_text": "1 of 5 checks failed", "conflict": True}
+assert (whole.merge, whole.review, whole.labels, whole.text) == ("conflicts", "", [Label(name="bug", color=0xd73a4a)], "1 of 5 checks failed")
+assert status.many({"name": "o/r"}) == {1: seen} and seen == Seen(checks="failed", checks_text="1 of 5 checks failed", conflict=True)
 live = lookups.state({"name": "o/r"}, 1)
 assert list(live["checks not passed"]) == ["Docs / build", "e2e"] and live["checks not passed"]["Docs / build"] == "Failed after 3 min" and live["merge"] == "conflicts"
-pull.update(state="MERGED", reviewDecision="REVIEW_REQUIRED"); assert [status.one({"name": "o/r"}, 1)[0][key] for key in ("merge", "review", "phase")] == ["", "", "merged"]
-pull.update(state="OPEN", commits={"nodes": []}); assert status.one({"name": "o/r"}, 1)[0]["text"] == "No checks"
-pull.update(mergeable="MERGEABLE", mergeStateStatus="BEHIND"); assert status.one({"name": "o/r"}, 1)[0]["merge"] == "behind"
+pull.update(state="MERGED", reviewDecision="REVIEW_REQUIRED"); assert [getattr(status.one({"name": "o/r"}, 1)[0], key) for key in ("merge", "review", "phase")] == ["", "", "merged"]
+pull.update(state="OPEN", commits={"nodes": []}); assert status.one({"name": "o/r"}, 1)[0].text == "No checks"
+pull.update(mergeable="MERGEABLE", mergeStateStatus="BEHIND"); assert status.one({"name": "o/r"}, 1)[0].merge == "behind"
 
 config = Path(tempfile.mkdtemp()) / "config.json"
 settings.save({"repos": [{"name": "o/r"}]}, config)
 app, said, opened = Service(Store(config.with_name("s.sqlite")), config.parent, config), [], []
 app.refresh_standings(); assert app.standing("o/r", 1)["checks_text"] == "" and app.standing("o/r", 9) == standing.NOTHING
-app.standings["o/r", 1] = seen
+app.standings["o/r", 1] = asdict(seen)
 
 
 def offline(*_, **__):
@@ -57,7 +59,7 @@ def offline(*_, **__):
 
 
 status.ask = offline
-app.refresh_standings(); assert app.standing("o/r", 1) == seen, "the last known icons stay"
+app.refresh_standings(); assert app.standing("o/r", 1) == asdict(seen), "the last known icons stay"
 app.status({"action": "load", "repo": "o/r", "number": 1, "url": ""}, said.append); assert said[-1]["type"] == "status_failed" and "no network" in said[-1]["text"]
 status.ask = real
 standing.subprocess.run = lambda command, **_: opened.append(command)

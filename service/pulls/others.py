@@ -2,11 +2,13 @@
 import hashlib, json, subprocess, threading, time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from pathlib import Path
 
 import localgit
 from pulls import diff
 from hosts import get
+from hosts.answers import RecentPull
 
 LIVE = ("open", "draft")
 OPEN, MERGED, KEPT, LONGEST, READ, MOST = 100, 30, 300, 200_000, 30_000, 8
@@ -18,22 +20,22 @@ def file_of(number: int) -> str:
     return f"pull-request-{number}.md"
 
 
-def listed(repo: dict) -> list[dict]:
+def listed(repo: dict) -> list[RecentPull]:
     return get(repo).recent_prs(repo, OPEN, MERGED)
 
 
-def fetch(repo: dict, clone: Path, prs: list[dict]):
-    host, live = get(repo), [p for p in prs if p["state"] in LIVE]
-    bases = {p["base"] for p in live} | {localgit.run("git", "-C", clone, "symbolic-ref", "--short", "HEAD").strip()}
-    heads = [f"+{host.refs(p)[0]}:refs/others/{p['number']}" for p in live]
-    host.fetch(repo, clone, *heads, *(f"+{host.refs({'number': 0, 'base': b})[1]}:refs/others/base/{b}" for b in bases))
+def fetch(repo: dict, clone: Path, prs: list[RecentPull]):
+    host, live = get(repo), [p for p in prs if p.state in LIVE]
+    bases = {p.base for p in live} | {localgit.run("git", "-C", clone, "symbolic-ref", "--short", "HEAD").strip()}
+    heads = [f"+{host.refs(p.number, p.base)[0]}:refs/others/{p.number}" for p in live]
+    host.fetch(repo, clone, *heads, *(f"+{host.refs(0, b)[1]}:refs/others/base/{b}" for b in bases))
 
 
-def diff_of(clone: Path, pr: dict) -> str:
-    if pr["state"] in LIVE:
-        span = (f"refs/others/base/{pr['base']}...{pr['head']}",)
-    elif pr["merged_as"]:
-        span = (f"{pr['merged_as']}^", pr["merged_as"])
+def diff_of(clone: Path, pr: RecentPull) -> str:
+    if pr.state in LIVE:
+        span = (f"refs/others/base/{pr.base}...{pr.head}",)
+    elif pr.merged_as:
+        span = (f"{pr.merged_as}^", pr.merged_as)
     else:
         return "Not available"
     try:
@@ -43,17 +45,17 @@ def diff_of(clone: Path, pr: dict) -> str:
     return text if len(text) <= LONGEST else text[:LONGEST] + "\n[cut here, more not shown]"
 
 
-def write(clone: Path, folder: Path, pr: dict):
-    path, mark = folder / file_of(pr["number"]), hashlib.sha256(json.dumps(pr, sort_keys=True).encode()).hexdigest()
+def write(clone: Path, folder: Path, pr: RecentPull):
+    path, mark = folder / file_of(pr.number), hashlib.sha256(json.dumps(asdict(pr), sort_keys=True).encode()).hexdigest()
     if path.exists() and path.open(encoding="utf-8").readline().strip() == mark:
         return
     part = path.with_suffix(".part")
-    part.write_text(diff.shown(f"{mark}\n# #{pr['number']} {pr['title']}\n{pr['state']}, by {pr['author']}, {pr['branch']} into {pr['base']}, "
-                    f"last change {pr['updated']}\n\n## Description\n{pr['body'][:12000]}\n\n## Diff\n{diff_of(clone, pr)}\n"), encoding="utf-8")
+    part.write_text(diff.shown(f"{mark}\n# #{pr.number} {pr.title}\n{pr.state}, by {pr.author}, {pr.branch} into {pr.base}, "
+                    f"last change {pr.updated}\n\n## Description\n{pr.body[:12000]}\n\n## Diff\n{diff_of(clone, pr)}\n"), encoding="utf-8")
     part.replace(path)
 
 
-def refresh(repo: dict, clone: Path, folder: Path) -> list[dict]:
+def refresh(repo: dict, clone: Path, folder: Path) -> list[RecentPull]:
     with LOCKS[repo["name"]]:
         at, prs = LISTED.get(repo["name"], (0, []))
         if at and time.monotonic() - at < KEPT:
@@ -63,24 +65,24 @@ def refresh(repo: dict, clone: Path, folder: Path) -> list[dict]:
         folder.mkdir(parents=True, exist_ok=True)
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(lambda pr: write(clone, folder, pr), prs))
-        (folder / INDEX).write_text("".join(f"{line(p)} | {', '.join(p['files'])}\n" for p in prs), encoding="utf-8")
-        for old in {p.name for p in folder.glob("*.md")} - {INDEX} - {file_of(p["number"]) for p in prs}:
+        (folder / INDEX).write_text("".join(f"{line(p)} | {', '.join(p.files)}\n" for p in prs), encoding="utf-8")
+        for old in {p.name for p in folder.glob("*.md")} - {INDEX} - {file_of(p.number) for p in prs}:
             (folder / old).unlink()
         LISTED[repo["name"]] = time.monotonic(), prs
         return prs
 
 
-def line(pr: dict) -> str:
-    return f"#{pr['number']} {pr['state']}, by {pr['author']}: {diff.shown(' '.join(pr['title'].split()))}"
+def line(pr: RecentPull) -> str:
+    return f"#{pr.number} {pr.state}, by {pr.author}: {diff.shown(' '.join(pr.title.split()))}"
 
 
-def related(prs: list[dict], number: int, changed: set) -> list[str]:
+def related(prs: list[RecentPull], number: int, changed: set) -> list[str]:
     """The pull requests that change the same files, those with the most in common first."""
     found = []
     for pr in prs:
-        same = sorted(changed & set(pr["files"]))
-        if same and pr["number"] != number:
-            found.append((-len(same), pr["state"] not in LIVE, f"{line(pr)} | {', '.join(same[:3])}{f' and {len(same) - 3} more' if len(same) > 3 else ''}"))
+        same = sorted(changed & set(pr.files))
+        if same and pr.number != number:
+            found.append((-len(same), pr.state not in LIVE, f"{line(pr)} | {', '.join(same[:3])}{f' and {len(same) - 3} more' if len(same) > 3 else ''}"))
     return [text for *_, text in sorted(found, key=lambda f: f[:2])][:MOST]
 
 
@@ -100,5 +102,5 @@ def read_one(repo: dict, number: int) -> str:
     """A pull request of another repository, without downloading that repository."""
     pr, text = get(repo).read_pr(repo, number)
     text = text if len(text) <= READ else text[:READ] + "\n[cut here, more not shown]"
-    return diff.shown(f"{repo['name']}#{number} {pr['title']}\n{pr['state']}, by {pr['author']}, {pr['branch']} into {pr['base']}\n\n"
-            f"Description:\n{pr['body'][:12000]}\n\nDiff:\n{text}")
+    return diff.shown(f"{repo['name']}#{number} {pr.title}\n{pr.state}, by {pr.author}, {pr.branch} into {pr.base}\n\n"
+            f"Description:\n{pr.body[:12000]}\n\nDiff:\n{text}")

@@ -1,10 +1,12 @@
 """Turns a draft into one review."""
 import html, re
 
+from hosts.answers import OwnComment, ReviewResult
+
 VERDICTS = {"comment": "commenting", "approve": "approving", "request_changes": "requesting changes"}
 CODE = ("add", "del", "ctx")
 BELOW = "Comments are on the lines below."
-NOTHING_SENT = {"comments": {}, "body": "posted", "verdict": "posted", "error": None}
+NOTHING_SENT = ReviewResult(url="", comments={}, body="posted", verdict="posted")
 
 
 class Unfinished(RuntimeError):
@@ -58,11 +60,11 @@ def content(comment: dict) -> list[tuple]:
     return sorted((k, v) for k, v in comment.items() if k != "draft_id")
 
 
-def unposted(comments: list[dict], posted: list[dict]) -> list[dict]:
+def unposted(comments: list[dict], posted: list[OwnComment]) -> list[dict]:
     """The comments that are not on the pull request yet, each once."""
-    text, out = lambda c: c["body"].replace("\r\n", "\n").strip(), []
+    text, out = lambda body: body.replace("\r\n", "\n").strip(), []
     for comment in comments:
-        there = any(p["path"] == comment["path"] and p["side"] == comment["side"] and comment["last"] in p["lines"] and text(p) == text(comment) for p in posted)
+        there = any(p.path == comment["path"] and p.side == comment["side"] and comment["last"] in p.lines and text(p.body) == text(comment["body"]) for p in posted)
         if not there and content(comment) not in map(content, out):
             out.append(comment)
     return out
@@ -75,12 +77,12 @@ def arrived(review: dict, sent: list[dict], outcomes: dict) -> list[int]:
     return found + [i for i in review["folded"] if outcomes.get(i) == "posted"]
 
 
-def missing(total: int, posted: int, result: dict) -> str:
+def missing(total: int, posted: int, result: ReviewResult) -> str:
     """Why a review is not finished, or nothing when all of it arrived."""
-    pending, error = total - posted, result["error"] or ""
+    pending, error = total - posted, result.error
     if pending and posted:
         return f"{posted} of {total} comments posted. {pending} {'is' if pending == 1 else 'are'} still pending. {error}".strip()
-    if pending or {result["body"], result["verdict"]} & {"failed", "unknown"}:
+    if pending or {result.body, result.verdict} & {"failed", "unknown"}:
         return error or "The review was not posted"
     return ""
 

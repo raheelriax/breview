@@ -6,15 +6,16 @@ from pathlib import Path
 import hosts, localgit
 from api import home
 from api.service import Service
+from hosts.answers import OwnComment, PullRequest, RecentPull, Seen, Thread
 from hosts.contract import Features, mismatches
 from notes.store import Store
 from pulls import lookups, others
 from tests.helpers import note, origin, refused
-from tests.stand_in import Bare, Full
+from tests.stand_in import PULL, SEEN, Bare, Full
 
 SERVICE = Path(__file__).parents[1]
 RAW = {"command": re.compile(r"""["'](gh|glab)["']"""), "address": re.compile(r"github\.com|gitlab\.com|bitbucket\.org"), "ref": re.compile(r"refs/(pull|merge-requests)/"),
-       "adapter": re.compile(r"from hosts\.|import hosts\.|from hosts import .*\bgit(hub|lab)"), "service": re.compile(r"""(==|!=|\bin)\s*\(?["'](github|gitlab|bitbucket)["']""", re.I)}
+       "adapter": re.compile(r"from hosts\.(?!answers\b)|import hosts\.|from hosts import .*\bgit(hub|lab)"), "service": re.compile(r"""(==|!=|\bin)\s*\(?["'](github|gitlab|bitbucket)["']""", re.I)}
 OWN = {"config/updates.py": {"address"}}
 
 
@@ -57,6 +58,14 @@ def post(app, verdict, last=3):
     return said[-1]["text"]
 
 
+for wrong in ({"state": "OPEN"}, {"title": None}, {"draft": 0}, {"size": True}, {"tickets": ["AB-1", 2]}):
+    refused(lambda: replace(PULL, **wrong), f"PullRequest.{next(iter(wrong))} cannot be")
+refused(lambda: replace(SEEN, checks="skipped"), "Seen.checks cannot be 'skipped'")
+try:
+    Seen(checks="", checks_text="")
+    raise AssertionError("a missing field has to fail")
+except TypeError as error:
+    assert "conflict" in str(error)
 git_head = Bare().head
 bare = Bare()
 bare_app, events = started(bare)
@@ -123,17 +132,15 @@ real, localgit.run = localgit.run, lambda *command, **_: next(answer for words, 
 def neutral(adapter, repo):
     """What every adapter has to answer, with stored answers of its service in place."""
     pr, (threads, total), recent = adapter.one_pr(repo, 7), adapter.threads(repo, 7), adapter.recent_prs(repo, 5, 5)[0]
-    assert pr.keys() >= {"repo", "number", "title", "author", "tickets", "head", "base", "branch", "state", "draft", "review", "updated", "created", "url", "size"} and pr["state"] in ("open", "merged", "closed")
-    assert total >= len(threads) and threads[0].keys() == {"path", "line", "side", "resolved", "outdated", "comments"} and threads[0]["side"] in ("old", "new") and threads[0]["comments"][0]["author"]
-    assert recent.keys() >= {"number", "title", "author", "state", "branch", "head", "base", "body", "files", "merged_as", "updated"} and recent["state"] in ("open", "draft", "merged", "closed")
-    assert recent["body"] is not None and all(isinstance(f, str) for f in recent["files"])
-    assert all(c["side"] in ("old", "new") and c["author"] == adapter.viewer() for c in adapter.own_comments(repo, 7))
+    assert isinstance(pr, PullRequest) and isinstance(recent, RecentPull) and total >= len(threads)
+    assert isinstance(threads[0], Thread) and threads[0].comments[0].author
+    assert all(isinstance(c, OwnComment) and c.author == adapter.viewer() for c in adapter.own_comments(repo, 7))
     about, text = adapter.read_pr(repo, 7)
-    assert about.keys() >= {"title", "author", "state", "branch", "base", "body"} and isinstance(text, str)
-    assert adapter.parse_link(adapter.pull_url(repo, 7)) == (repo["name"], 7) and len(adapter.refs(pr)) == 2
+    assert isinstance(about, RecentPull) and isinstance(text, str)
+    assert adapter.parse_link(adapter.pull_url(repo, 7)) == (repo["name"], 7) and len(adapter.refs(pr.number, pr.base)) == 2
     assert adapter.lookup(repo["name"]) == adapter.identify(Path()) == (repo["name"], False)
 
 
 neutral(origin, {"name": "acme/orders", "ticket": r"AB-\d+"})
-assert origin.recent_prs({"name": "acme/orders"}, 1, 1)[0]["state"] == "draft" and origin.threads({"name": "acme/orders"}, 7)[0][0]["side"] == "old"
+assert origin.recent_prs({"name": "acme/orders"}, 1, 1)[0].state == "draft" and origin.threads({"name": "acme/orders"}, 7)[0][0].side == "old"
 localgit.run = real

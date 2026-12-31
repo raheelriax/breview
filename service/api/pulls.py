@@ -1,6 +1,7 @@
 """The list of pull requests, and opening one."""
 import json, subprocess
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from datetime import datetime
 
 from api import home
@@ -49,13 +50,13 @@ class Pulls:
         if not host.features.pulls:
             return
         current = host.open_prs(repo)
-        self.store.replace_open(repo["name"], current)
-        live = {p["number"] for p in current}
+        self.store.replace_open(repo["name"], [asdict(p) for p in current])
+        live = {p.number for p in current}
         for pr in self.store.prs():
             if pr["repo"] == repo["name"] and pr["state"] == "open" and pr["number"] not in live:
                 now = host.one_pr(repo, pr["number"])
-                self.store.save(now)
-                if now["state"] != "open":
+                self.store.save(asdict(now))
+                if now.state != "open":
                     self.workspaces.remove(host.bare_clone(repo, self.cache), repo["name"], pr["number"])
 
     def filters(self) -> list[str]:
@@ -68,7 +69,7 @@ class Pulls:
             if not host.features.reviewed:
                 continue
             for review in host.my_reviews(group):
-                self.store.keep_review(review["pr"]["repo"], review["pr"]["number"], review["decision"], review["head"])
+                self.store.keep_review(review.pr.repo, review.pr.number, review.decision, review.head)
 
     def emit_prs(self, emit):
         repos, now, facts = self.repos, datetime.now().astimezone(), self.store.facts()
@@ -82,14 +83,14 @@ class Pulls:
         with ThreadPoolExecutor(3) as pool:
             fresh, talk = pool.submit(host.one_pr, repo, number), pool.submit(host.threads, repo, number)
             clone = pool.submit(host.bare_clone, repo, self.cache)
-            pr, (threads, total), clone = fresh.result(), talk.result(), clone.result()
-        files, viewed = diff.parse_patch(*host.patch(clone, repo, pr)), self.store.viewed(repo["name"], number)
+            now, (threads, total), clone = fresh.result(), talk.result(), clone.result()
+        files, viewed, pr = diff.parse_patch(*host.patch(clone, repo, now)), self.store.viewed(repo["name"], number), asdict(now)
         files += diff.outside(files, threads)
         self.store.save(pr)
         self.store.open_session(pr)
         start, rows, listed = 0, [], []
         for file in files:
-            mine = [t for t in threads if t["path"] in (file["path"], file["from"])]
+            mine = [t for t in threads if t.path in (file["path"], file["from"])]
             body = [diff.row("file", file["path"]), *diff.with_threads(file, mine)]
             listed.append({"path": file["path"], "old": file["from"], "state": STATES.get(file.get("status"), "changed"), "added": file["added"], "deleted": file["deleted"],
                            "row": start, "digest": file["digest"], "viewed": viewed.get(file["path"]) == file["digest"],
