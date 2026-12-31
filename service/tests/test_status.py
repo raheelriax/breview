@@ -6,7 +6,8 @@ from pathlib import Path
 from api import standing
 from api.service import Service
 from config import settings
-from github import lookups, status
+from hosts import github_status as status
+from pulls import lookups
 from notes.store import Store
 from tests.helpers import refused
 

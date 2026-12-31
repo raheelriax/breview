@@ -1,28 +1,30 @@
 """The Home page: what waits for the user, and what they reviewed."""
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timedelta
 from functools import cache
 
-from github import diff
+from pulls import diff
 from hosts import grouped
 
 DECIDED = {"APPROVED": ("approved", "you approved"), "CHANGES_REQUESTED": ("changes", "you requested changes"), "COMMENTED": ("commented", "you commented")}
 KEPT = 54
+NONE = Future()
+NONE.set_result([])
 
 
 class Home:
     def home(self, _args, emit):
-        """Sends what is on this Mac at once, and what GitHub knows when it arrives."""
-        emit(self.home_event(self.reviewed_on_github, "ok" if self.reviewed_on_github else "loading"))
+        """Sends what is on this Mac at once, and what the hosts know when it arrives."""
+        emit(self.home_event(self.reviewed_there, "ok" if self.reviewed_there else "loading"))
         try:
-            for found in from_github(list(self.repos.values())):
+            for found in from_hosts(list(self.repos.values())):
                 if found["whole"]:
-                    self.reviewed_on_github = found
-                if found["whole"] or not self.reviewed_on_github:
+                    self.reviewed_there = found
+                if found["whole"] or not self.reviewed_there:
                     emit(self.home_event(found, "ok" if found["whole"] else "loading"))
         except (RuntimeError, OSError, subprocess.SubprocessError, ValueError):
-            emit(self.home_event(self.reviewed_on_github, "offline"))
+            emit(self.home_event(self.reviewed_there, "offline"))
 
     def see(self, args, _emit):
         self.store.see(args["repo"], int(args["number"]))
@@ -117,14 +119,14 @@ def starts(now: datetime, weekday: int | None = None) -> dict:
     return {"today": midnight.timestamp(), "week": (midnight - timedelta(days=back)).timestamp(), "month": midnight.replace(day=1).timestamp()}
 
 
-def from_github(repos: list[dict]):
+def from_hosts(repos: list[dict]):
     """First what is open, which is quick, then everything. With a single host its failure still reaches the
     caller as before (shown as offline); with several, one host's failure no longer blanks the others' results."""
     if not repos:
         yield {"waiting": [], "reviewed": [], "whole": True}
         return
     since = min(starts(datetime.now().astimezone()).values())
-    groups = grouped(repos)
+    groups = [(host, group) for host, group in grouped(repos) if host.features.waiting or host.features.reviewed]
 
     def safe(future) -> list:
         try:
@@ -134,12 +136,12 @@ def from_github(repos: list[dict]):
                 raise
             return []
 
-    with ThreadPoolExecutor(3 * len(groups)) as pool:
+    with ThreadPoolExecutor(3 * len(groups) or 1) as pool:
         jobs = []
         for host, group in groups:
-            me = host.viewer(group[0])
-            asking = pool.submit(host.waiting_for, group)
-            live, closed = (pool.submit(host.reviewed_by, group, me, since, on) for on in (True, False))
+            me = host.viewer()
+            asking = pool.submit(host.waiting_for, group) if host.features.waiting else NONE
+            live, closed = (pool.submit(host.reviewed_by, group, me, since, on) if host.features.reviewed else NONE for on in (True, False))
             jobs.append((asking, live, closed))
         waiting = sorted((w for asking, _, _ in jobs for w in safe(asking)), key=lambda w: w["asked_at"])
         for whole in (False, True):

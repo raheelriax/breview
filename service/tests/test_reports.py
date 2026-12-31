@@ -1,5 +1,6 @@
 """Where the report of a review by the reviewer's own rules goes: into the draft, and never straight to GitHub."""
 import tempfile
+import hosts
 from pathlib import Path
 
 from api import drafts, service
@@ -11,7 +12,7 @@ from tests.helpers import git, note
 sent, config = [], Path(tempfile.mkdtemp()) / "config.json"
 settings.save({"repos": [{"name": "o/r"}]}, config)
 app = service.Service(Store(Path(tempfile.mkdtemp()) / "s.sqlite"), Path(tempfile.mkdtemp()), config)
-class PretendHost:
+class PretendHost(hosts.GitHub):
     bare_clone = staticmethod(lambda *_: None)
     one_pr = staticmethod(lambda *_: {"head": "h1", "author": "me"})
     viewer = staticmethod(lambda _repo=None: "me")

@@ -6,10 +6,9 @@ from agents import prompts, review, whole
 from api import service
 from config import settings
 import localgit
-from hosts import github as host
-from github import posting
+from pulls import posting
 from notes.store import Store
-from tests.helpers import git, note
+from tests.helpers import git, note, origin as host
 
 
 sent, events, github, own_comments = [], [], [], host.own_comments
@@ -17,7 +16,7 @@ config = Path(tempfile.mkdtemp()) / "config.json"
 settings.save({"repos": [{"name": "o/r", "after_review": "draft"}]}, config)
 app = service.Service(Store(Path(tempfile.mkdtemp()) / "s.sqlite"), Path(tempfile.mkdtemp()), config)
 host.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
-host.one_pr, host.viewer = lambda *_: {"head": "h1", "author": "bo"}, lambda _repo=None: "me"
+host.one_pr, host.viewer = lambda *_: {"head": "h1", "author": "bo"}, lambda: "me"
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
 app.emit_prs = lambda *_: None
 

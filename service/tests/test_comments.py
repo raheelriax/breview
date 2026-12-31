@@ -1,11 +1,12 @@
 """Comments that the reviewer asks for in the chat: placed on their lines, and posted only by a click."""
 import tempfile
+import hosts
 from pathlib import Path
 
 from agents import comments, prompts
 from api import chats, drafts
 from api.service import Service
-from github import diff
+from pulls import diff
 from notes.store import Store
 from tests.helpers import refused
 
@@ -31,7 +32,7 @@ service, heard, sent, asked = Service(store, folder, folder / "config.json"), []
 real = chats.get, drafts.get, chats.localgit, drafts.localgit, chats.sdk.ask, service.workspaces.prepare, chats.others.gather
 
 
-class PretendHost:
+class PretendHost(hosts.GitHub):
     bare_clone = staticmethod(lambda repo, cache: folder)
     overview = staticmethod(lambda repo, number: {"title": "x"})
     one_pr = staticmethod(lambda repo, number: {"head": "h1", "author": "bo"})

@@ -5,7 +5,7 @@ from datetime import datetime
 
 from api import home
 from config import settings
-from github import diff
+from pulls import diff
 from hosts import get, grouped
 from notes import share
 
@@ -45,6 +45,8 @@ class Pulls:
 
     def refresh(self, repo: dict):
         host = get(repo)
+        if not host.features.pulls:
+            return
         current = host.open_prs(repo)
         self.store.replace_open(repo["name"], current)
         live = {p["number"] for p in current}
@@ -62,6 +64,8 @@ class Pulls:
 
     def refresh_mine(self):
         for host, group in grouped(list(self.repos.values())):
+            if not host.features.reviewed:
+                continue
             for review in host.my_reviews(group):
                 self.store.keep_review(review["pr"]["repo"], review["pr"]["number"], review["decision"], review["head"])
 
@@ -72,6 +76,7 @@ class Pulls:
 
     def open_pr(self, args, emit):
         repo, number, host = self.repos[args["repo"]], int(args["number"]), get(self.repos[args["repo"]])
+        host.require("pulls", "pull requests")
         emit({"type": "status", "text": "Fetching changes"})
         with ThreadPoolExecutor(3) as pool:
             fresh, talk = pool.submit(host.one_pr, repo, number), pool.submit(host.threads, repo, number)
@@ -94,7 +99,7 @@ class Pulls:
         for at in range(0, len(rows), BATCH):
             emit({"type": "rows", "rows": rows[at:at + BATCH]})
         self.emit_answers(clone, repo["name"], number, emit)
-        if repo["share"] and repo["save_notes"]:
+        if self.shares(repo):
             try:
                 if share.sync(self.store, repo, clone, number):
                     self.emit_answers(clone, repo["name"], number, emit)

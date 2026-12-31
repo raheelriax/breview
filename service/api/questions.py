@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import localgit
 from agents import cli, comments, prompts, sdk
 from config import settings
-from github import others
+from pulls import others
 from hosts import get
 from notes.store import same_place, same_question
 

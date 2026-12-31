@@ -1,6 +1,6 @@
 """Turning a draft into one GitHub review."""
 
-from github import diff, posting
+from pulls import diff, posting
 
 
 rows = [diff.row("hunk", "f"), diff.row("ctx", "one", 1, 1), diff.row("del", "two", 2, 0), diff.row("add", "TWO", 0, 2), diff.row("ctx", "three", 3, 3),

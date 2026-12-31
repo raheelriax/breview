@@ -3,7 +3,7 @@ import json, subprocess
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
-from github import status
+from hosts import get
 
 NOTHING = {"checks": "", "checks_text": "", "conflict": False}
 
@@ -16,7 +16,8 @@ class Standing:
         """Keeps what was known of a repository that cannot be asked now."""
         def load(name, repo):
             try:
-                self.standings.update({(name, number): seen for number, seen in status.many(repo).items()})
+                if get(repo).features.status:
+                    self.standings.update({(name, number): seen for number, seen in get(repo).statuses(repo).items()})
             except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
                 pass
         with ThreadPoolExecutor(4) as pool:
@@ -29,16 +30,19 @@ class Standing:
                 raise ValueError("Only https links can be opened")
             subprocess.run(["open", args["url"]], check=True, timeout=10)
             return
+        host = get(self.repos[name])
+        if not host.features.status:
+            return
         try:
-            found, seen = status.one(self.repos[name], number)
+            found, seen = host.status(self.repos[name], number)
         except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-            emit({"type": "status_failed", "repo": name, "number": number, "text": reason(error)})
+            emit({"type": "status_failed", "repo": name, "number": number, "text": reason(error, host.name)})
             return
         self.standings[name, number] = seen
         emit({"type": "standing", "repo": name, "number": number, **found, "seen": seen})
 
 
-def reason(error: Exception) -> str:
+def reason(error: Exception, name: str) -> str:
     if isinstance(error, (subprocess.TimeoutExpired, KeyError, TypeError, json.JSONDecodeError)):
-        return "GitHub did not answer, so the result is not known."
-    return f"GitHub said: {str(error)[:200]}"
+        return f"{name} did not answer, so the result is not known."
+    return f"{name} said: {str(error)[:200]}"

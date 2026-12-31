@@ -1,0 +1,123 @@
+"""Only an adapter knows its service. The app runs with an origin that can do little, and says no instead of failing."""
+import json, re, tempfile
+from dataclasses import replace
+from pathlib import Path
+
+import hosts, localgit
+from api import home
+from api.service import Service
+from hosts.contract import Features, mismatches
+from notes.store import Store
+from pulls import lookups, others
+from tests.helpers import note, origin, refused
+from tests.stand_in import Bare, Full
+
+SERVICE = Path(__file__).parents[1]
+RAW = {"command": re.compile(r"""["'](gh|glab)["']"""), "address": re.compile(r"github\.com|gitlab\.com|bitbucket\.org"), "ref": re.compile(r"refs/(pull|merge-requests)/"),
+       "adapter": re.compile(r"from hosts\.|import hosts\.|from hosts import .*\bgit(hub|lab)"), "service": re.compile(r"""(==|!=|\bin)\s*\(?["'](github|gitlab|bitbucket)["']""", re.I)}
+OWN = {"config/updates.py": {"address"}}
+
+
+def problems(text):
+    return [name for name, rule in RAW.items() if rule.search(text)]
+
+
+assert problems('run("gh", x)\n"https://github.com/o/r"\n"refs/pull/1/head"\nfrom hosts import github\nif kind == "gitlab":') == list(RAW)
+for path in SERVICE.rglob("*.py"):
+    place = path.relative_to(SERVICE).as_posix()
+    if place.split("/")[0] not in ("hosts", "tests") and not place.startswith("."):
+        assert not set(problems(path.read_text())) - OWN.get(place, set()), f"{place} knows a service. Only hosts/ may"
+
+for one in (*hosts.CONNECTIONS.values(), Bare(), Full()):
+    assert mismatches(one) == []
+claims = type("Claims", (Bare,), {"features": Features(pulls=True, pictures=True)})()
+forgets = type("Forgets", (Full,), {"features": Features(pulls=True)})()
+assert mismatches(claims) == ["Plainhub: pictures is on, but picture is missing"] and "Fullhub: waiting is off, but waiting_for is there" in mismatches(forgets)
+assert mismatches(type("Lost", (Bare,), {"features": Features(approve=True)})())
+
+
+def started(adapter):
+    hosts.CONNECTIONS["test"] = adapter
+    others.LISTED.clear()
+    folder, events = Path(tempfile.mkdtemp()), []
+    (folder / "config.json").write_text(json.dumps({"guided": True, "repos": [{"name": "acme/orders", "connection": "test", "share": True}]}))
+    app = Service(Store(folder / "s.sqlite"), folder, folder / "config.json")
+    app.list_prs({}, events.append)
+    app.open_pr({"repo": "acme/orders", "number": 7}, events.append)
+    app.status({"action": "load", "repo": "acme/orders", "number": 7, "url": ""}, events.append)
+    app.home({}, events.append)
+    assert not [e for e in events if e["type"] in ("error", "status_failed")], events
+    return app, events
+
+
+def post(app, verdict, last=3):
+    app.store.add_draft("acme/orders", 7, {**{k: note[k] for k in ("path", "side", "code")}, "first": 2, "last": last, "code": "same\n++new\u27e8U+202E\u27e9\n", "body": f"for {verdict}", "origin": ""}, own=True)
+    said = []
+    app.submit({"repo": "acme/orders", "number": 7, "summary": "", "verdict": verdict, "head": git_head(), "ids": [f"d{d['id']}" for d in app.store.drafts("acme/orders", 7)]}, said.append)
+    return said[-1]["text"]
+
+
+git_head = Bare().head
+bare = Bare()
+bare_app, events = started(bare)
+of = lambda kind: [e for e in events if e["type"] == kind]
+assert of("prs")[-1]["prs"][0]["checks"] == "" and of("files")[0]["files"] and not of("standing")
+assert of("home")[-1]["reach"] == "ok" and not of("home")[-1]["waiting"]
+for verdict, words in (("approve", "Plainhub does not support approving"), ("request_changes", "Plainhub does not support requesting changes")):
+    refused(lambda: post(bare_app, verdict), words)
+    assert bare.sent == [] and bare_app.store.drafts("acme/orders", 7), "the comment stays pending"
+    bare_app.store.close_drafts("acme/orders", 7, [d["id"] for d in bare_app.store.drafts("acme/orders", 7)], "removed")
+assert post(bare_app, "comment") == "Posted 1 comment to Plainhub" and [(c["first"], c["last"]) for c in bare.sent[0]["comments"]] == [(3, 3)], "without ranges it goes on the last line"
+repo = bare_app.repos["acme/orders"]
+refused(lambda: bare_app.settings({"action": "set", "repo": "acme/orders", "key": "share", "value": "on"}, events.append), "Plainhub does not support team notes")
+assert lookups.state(repo, 7) == {} and not bare_app.shares(repo) and others.read_one(repo, 7).startswith("acme/orders#7 Retry orders\nopen, by bo")
+assert hosts.parse_link("https://code.example/acme/orders/7") == ("acme/orders", 7) and hosts.parse_link("https://elsewhere.example/7") is None
+
+nothing = type("Nothing", (Bare,), {"name": "Codeonly", "features": Features()})()
+hosts.CONNECTIONS["test"], before = nothing, len(bare_app.store.prs())
+bare_app.refresh(repo); bare_app.refresh_mine(); bare_app.refresh_standings()
+refused(lambda: bare_app.open_pr({"repo": "acme/orders", "number": 7}, events.append), "Codeonly does not support pull requests")
+assert len(bare_app.store.prs()) == before
+
+for lacks in ("waiting", "reviewed"):
+    half = Full()
+    half.features, half.waiting_for = replace(Full.features, **{lacks: False}), (lambda _repos: 1 / 0) if lacks == "waiting" else half.waiting_for
+    half.reviewed_by = (lambda *_: 1 / 0) if lacks == "reviewed" else half.reviewed_by
+    hosts.CONNECTIONS["test"] = half
+    assert [len(found["waiting"]) for found in home.from_hosts([repo])] == ([0, 0] if lacks == "waiting" else [1, 1]), "only what it can answer is asked"
+
+full = Full()
+real, Service.shares = Service.shares, lambda *_: False
+full_app, events = started(full)
+Service.shares = real
+assert of("prs")[-1]["prs"][0]["checks"] == "failed" and of("prs")[-1]["prs"][0]["mine"] == "approved" and of("standing")[0]["merge"] == "conflicts"
+assert len(of("home")[-1]["waiting"]) == 1 and full_app.shares(full_app.repos["acme/orders"])
+full.author = "me"
+assert post(full_app, "approve") == "Posted 1 comment to Fullhub" and [(c["first"], c["last"]) for c in full.sent[0]["comments"]] == [(2, 3)]
+assert lookups.state(full_app.repos["acme/orders"], 7) == {"state": "open", "merge": "conflicts", "review": "approved", "labels": ["bug"], "checks": "1 of 1 check failed", "checks not passed": {"build": "Failed"}}
+
+PR = {"number": 7, "title": "AB-1 Retry", "author": {"login": "bo"}, "headRefName": "retry", "headRefOid": "h1", "baseRefName": "main", "state": "OPEN", "isDraft": True, "updatedAt": "2026-01-01T00:00:00Z",
+      "createdAt": "2026-01-01T00:00:00Z", "reviewDecision": None, "body": None, "url": "u", "additions": 1, "deletions": 1, "files": [{"path": "a.ts"}], "mergeCommit": None}
+THREAD = {"isResolved": True, "isOutdated": False, "path": "a.ts", "line": 3, "diffSide": "LEFT", "comments": {"nodes": [{"author": None, "body": "b", "createdAt": "2026-01-01T00:00:00Z"}]}}
+ANSWERS = (("pr list", json.dumps([PR])), ("pr view", json.dumps(PR)), ("pr diff", "+one"), ("reviewThreads", json.dumps({"data": {"repository": {"pullRequest": {"reviewThreads": {"totalCount": 1, "nodes": [THREAD]}}}}})),
+           ("/comments", json.dumps({"path": "a.ts", "side": "LEFT", "body": "b", "author": "me", "lines": [None, 3]})), ("api user ", "me\n"), ("repo view", json.dumps({"nameWithOwner": "acme/orders", "visibility": "PRIVATE"})))
+real, localgit.run = localgit.run, lambda *command, **_: next(answer for words, answer in ANSWERS if words in " ".join(map(str, command)) + " ")
+
+
+def neutral(adapter, repo):
+    """What every adapter has to answer, with stored answers of its service in place."""
+    pr, (threads, total), recent = adapter.one_pr(repo, 7), adapter.threads(repo, 7), adapter.recent_prs(repo, 5, 5)[0]
+    assert pr.keys() >= {"repo", "number", "title", "author", "tickets", "head", "base", "branch", "state", "draft", "review", "updated", "created", "url", "size"} and pr["state"] in ("open", "merged", "closed")
+    assert total >= len(threads) and threads[0].keys() == {"path", "line", "side", "resolved", "outdated", "comments"} and threads[0]["side"] in ("old", "new") and threads[0]["comments"][0]["author"]
+    assert recent.keys() >= {"number", "title", "author", "state", "branch", "head", "base", "body", "files", "merged_as", "updated"} and recent["state"] in ("open", "draft", "merged", "closed")
+    assert recent["body"] is not None and all(isinstance(f, str) for f in recent["files"])
+    assert all(c["side"] in ("old", "new") and c["author"] == adapter.viewer() for c in adapter.own_comments(repo, 7))
+    about, text = adapter.read_pr(repo, 7)
+    assert about.keys() >= {"title", "author", "state", "branch", "base", "body"} and isinstance(text, str)
+    assert adapter.parse_link(adapter.pull_url(repo, 7)) == (repo["name"], 7) and len(adapter.refs(pr)) == 2
+    assert adapter.lookup(repo["name"]) == adapter.identify(Path()) == (repo["name"], False)
+
+
+neutral(origin, {"name": "acme/orders", "ticket": r"AB-\d+"})
+assert origin.recent_prs({"name": "acme/orders"}, 1, 1)[0]["state"] == "draft" and origin.threads({"name": "acme/orders"}, 7)[0][0]["side"] == "old"
+localgit.run = real

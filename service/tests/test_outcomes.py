@@ -5,9 +5,8 @@ from pathlib import Path
 from api import service
 from config import settings
 import localgit
-from hosts import github as host
 from notes.store import Store
-from tests.helpers import git, note
+from tests.helpers import git, note, origin as host
 
 
 real_submit, real_viewer = host.submit, host.viewer
@@ -15,7 +14,7 @@ folder, sent, events, kept, answer = Path(tempfile.mkdtemp()), [], [], [], {}
 settings.save({"repos": [{"name": "o/r"}]}, folder / "config.json")
 app = service.Service(Store(folder / "s.sqlite"), folder, folder / "config.json")
 host.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
-host.one_pr, host.viewer, host.own_comments = lambda *_: {"head": "h1", "author": "bo"}, lambda _repo=None: "me", lambda *_: []
+host.one_pr, host.viewer, host.own_comments = lambda *_: {"head": "h1", "author": "bo"}, lambda: "me", lambda *_: []
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
 app.emit_prs = lambda *_: None
 app.store.keep_review = lambda _repo, _number, decision, _head: kept.append(decision)
@@ -78,4 +77,4 @@ assert lost["verdict"] == "unknown" and "may still have" in lost["error"]
 
 asked = []
 localgit.run = lambda *command, **_: asked.append(command) or "me\n"
-assert [real_viewer({"name": name}) for name in ("o/r", "o/s")] + [real_viewer()] == ["me"] * 3 and len(asked) == 1, "one account is asked for once"
+assert [real_viewer(), real_viewer()] == ["me", "me"] and len(asked) == 1, "one account is asked for once"

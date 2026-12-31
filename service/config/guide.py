@@ -3,6 +3,7 @@ import json, shutil, subprocess, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from agents import sdk
+from hosts import having
 
 
 LINKS = {"claude": "https://code.claude.com/docs/en/setup", "codex": "https://developers.openai.com/codex/cli",
@@ -73,8 +74,7 @@ def steps(name: str, model: str) -> list[dict]:
     }
     index = [step("Install codegraph", "Optional. Helps the agent find what calls a piece of code.", "npm install -g @colbymchenry/codegraph", installed("codegraph"), optional=True)]
     return [
-        step("Install the GitHub CLI", "BReview reads and posts reviews through it.", "brew install gh", installed("gh"), "https://cli.github.com"),
-        step("Sign in to GitHub", "Opens your browser. BReview never sees your password.", "gh auth login", lambda: ran("gh", "auth", "token") is not None),
+        *(step(**given) for origin in having("pulls") for given in origin.setup_steps()),
         *agents[name], *(index if name in ("claude", "ollama") else []),
     ]
 

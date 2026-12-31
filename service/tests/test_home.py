@@ -7,6 +7,7 @@ from api import home
 from hosts import github
 from notes.store import Store
 from api.service import Service
+from tests.helpers import origin
 
 now = datetime(2026, 12, 29, 15, 0, tzinfo=timezone.utc)
 at = lambda *when: datetime(2026, 12, *when, tzinfo=timezone.utc).timestamp()
@@ -38,12 +39,12 @@ draft = {"path": "a", "side": "new", "first": 1, "last": 1, "code": "x", "body":
 store.add_draft("acme/orders", 7, draft)
 store.add_note("acme/orders", 7, {**draft, "kind": "bug", "text": "Wrong total", "oid": "o"})
 store.add_note("acme/orders", 7, {**draft, "kind": "concern", "text": "Check this", "oid": "o"})
-real_viewer, real_waiting, real_reviewed = github.viewer, github.waiting_for, github.reviewed_by
+real_viewer, real_waiting, real_reviewed = origin.viewer, origin.waiting_for, origin.reviewed_by
 try:
-    github.viewer = lambda _repo=None: "me"
-    github.waiting_for = lambda repos: [github.asked({**node, "number": 9, "timelineItems": {"nodes": [{"createdAt": "2026-12-28T10:00:00Z", "actor": {"login": "sam"}, "requestedReviewer": {"login": "me"}}]}}, names, "me")]
+    origin.viewer = lambda: "me"
+    origin.waiting_for = lambda repos: [github.asked({**node, "number": 9, "timelineItems": {"nodes": [{"createdAt": "2026-12-28T10:00:00Z", "actor": {"login": "sam"}, "requestedReviewer": {"login": "me"}}]}}, names, "me")]
     today = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    github.reviewed_by = lambda repos, me, since, live: [] if live else [github.my_review({**node, "number": 8, "state": "MERGED", "commits": commits, "reviews": {"nodes": [{"state": "APPROVED", "submittedAt": today, "commit": {"oid": "c3"}}]}}, names)]
+    origin.reviewed_by = lambda repos, me, since, live: [] if live else [github.my_review({**node, "number": 8, "state": "MERGED", "commits": commits, "reviews": {"nodes": [{"state": "APPROVED", "submittedAt": today, "commit": {"oid": "c3"}}]}}, names)]
     events = []
     service.home({}, events.append)
     assert [e["reach"] for e in events] == ["loading", "loading", "ok"] and not events[0]["waiting"]
@@ -55,12 +56,12 @@ try:
 
     def broken(repos):
         raise RuntimeError("no network")
-    github.waiting_for = broken
+    origin.waiting_for = broken
     events.clear()
     service.home({}, events.append)
     assert [e["reach"] for e in events] == ["ok", "offline"] and not events[1]["feedback"] and events[1]["recent"]
 finally:
-    github.viewer, github.waiting_for, github.reviewed_by = real_viewer, real_waiting, real_reviewed
+    origin.viewer, origin.waiting_for, origin.reviewed_by = real_viewer, real_waiting, real_reviewed
 print("ok: home")
 
 from api import pulls

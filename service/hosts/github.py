@@ -1,17 +1,25 @@
-"""GitHub access through the signed-in `gh` CLI, and the service's own bare clones."""
-import json, re, subprocess
+"""GitHub, through the signed-in `gh` CLI."""
+import json, re, shutil, subprocess, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from functools import cache
 from pathlib import Path
 
 import localgit
-from github import diff
-from github.posting import EVENTS
+from hosts import github_status
+from hosts.contract import Features, Origin
+from pulls import diff
 
+SITE = "https://github.com"
+LINK = re.compile(re.escape(SITE) + r"/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)(?:#|/pull/)(\d{1,9})\b")
+PICTURES = "https://avatars.githubusercontent.com/"
+LARGEST_PICTURE = 10 * 1024 * 1024
+EVENTS = {"comment": "COMMENT", "approve": "APPROVE", "request_changes": "REQUEST_CHANGES"}
 FIELDS = "number,title,author,headRefName,headRefOid,baseRefName,state,isDraft,updatedAt,createdAt,reviewDecision,body,url,additions,deletions"
 THREADS = """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
 pullRequest(number:$number){reviewThreads(first:100){totalCount nodes{isResolved isOutdated path line diffSide
 comments(first:30){nodes{author{login} createdAt body}}}}}}}"""
+RECENT = "number,title,author,state,isDraft,headRefName,headRefOid,baseRefName,body,files,mergeCommit,updatedAt"
+READ = "title,author,state,isDraft,headRefName,baseRefName,body"
 
 
 def tickets(pr: dict, pattern: str) -> list[str]:
@@ -28,15 +36,6 @@ def summary(repo: dict, pr: dict) -> dict:
             "tickets": tickets(pr, repo["ticket"]), "head": pr["headRefOid"], "base": pr["baseRefName"], "branch": pr["headRefName"],
             "state": pr["state"].lower(), "draft": pr["isDraft"], "review": (pr["reviewDecision"] or "").lower(),
             "updated": pr["updatedAt"], "created": pr["createdAt"], "url": pr["url"], "size": pr.get("additions", 0) + pr.get("deletions", 0)}
-
-
-def open_prs(repo: dict) -> list[dict]:
-    out = localgit.run("gh", "pr", "list", "-R", repo["name"], "--state", "open", "--limit", 200, "--json", FIELDS)
-    return [summary(repo, pr) for pr in json.loads(out)]
-
-
-def one_pr(repo: dict, number: int) -> dict:
-    return summary(repo, json.loads(localgit.run("gh", "pr", "view", number, "-R", repo["name"], "--json", FIELDS)))
 
 
 SEARCH = """query($q:String!,$after:String%s){search(query:$q,type:ISSUE,first:50,after:$after){pageInfo{hasNextPage endCursor} nodes{... on PullRequest{
@@ -88,126 +87,162 @@ def my_review(pr: dict, by_name: dict) -> dict | None:
             "commits": len(newer), "pushed": _stamp(newer[-1]["committedDate"]) if newer else 0}
 
 
-def waiting_for(repos: list[dict]) -> list[dict]:
-    by_name = {r["name"].lower(): r for r in repos}
-    return [asked(p, by_name, viewer(repos[0])) for p in search(repos, "is:open draft:false review-requested:@me", ASKED)]
+def recent(pr: dict) -> dict:
+    return {"number": pr.get("number", 0), "title": pr["title"], "author": pr["author"]["login"], "state": "draft" if pr["isDraft"] and pr["state"] == "OPEN" else pr["state"].lower(),
+            "branch": pr["headRefName"], "head": pr.get("headRefOid", ""), "base": pr["baseRefName"], "body": pr["body"] or "",
+            "files": [f["path"] for f in pr.get("files") or []], "merged_as": (pr.get("mergeCommit") or {}).get("oid", ""), "updated": pr.get("updatedAt", "")}
 
 
-def reviewed_by(repos: list[dict], me: str, since: float, live: bool) -> list[dict]:
-    """Only open pull requests come with their commits, because those are slow to get."""
-    by_name = {r["name"].lower(): r for r in repos}
-    found = search(repos, f"is:{'open' if live else 'closed'} reviewed-by:@me -author:@me", MINE + (PUSHED if live else ""), me, since)
-    return [r for p in found if (r := my_review(p, by_name))]
+class GitHub(Origin):
+    name = "GitHub"
+    features = Features(pulls=True, approve=True, request_changes=True, line_ranges=True, draft_state=True, decision=True, checks=True, required_checks=True,
+                        merge_state=True, labels=True, resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, shared_notes=True)
 
+    def __init__(self):
+        self.login = ""
 
-def my_reviews(repos: list[dict]) -> list[dict]:
-    """Every open pull request the user reviewed, without its commits."""
-    if not repos:
-        return []
-    by_name = {r["name"].lower(): r for r in repos}
-    found = search(repos, "is:open reviewed-by:@me -author:@me", MINE, viewer(repos[0]))
-    return [r for p in found if (r := my_review(p, by_name))]
+    def lookup(self, path: str) -> tuple[str, bool]:
+        found = json.loads(localgit.run("gh", "repo", "view", path, "--json", "nameWithOwner,visibility"))
+        return found["nameWithOwner"], found["visibility"] == "PUBLIC"
 
+    def identify(self, folder: Path) -> tuple[str, bool]:
+        found = json.loads(localgit.run("gh", "repo", "view", "--json", "nameWithOwner,visibility", cwd=folder))
+        return found["nameWithOwner"], found["visibility"] == "PUBLIC"
 
-def overview(repo: dict, number: int) -> dict:
-    """What a pull request says about itself, for the agent: description, commits and what people wrote."""
-    pr = json.loads(localgit.run("gh", "pr", "view", number, "-R", repo["name"], "--json", "title,body,author,state,isDraft,baseRefName,headRefName,commits,comments,reviews"))
-    who = lambda item: (item.get("author") or {}).get("login", "ghost")
-    lines = [{"path": t["path"], "line": t["line"], "resolved": t["resolved"], "comments": [f"{c['author']}: {c['body'][:1000]}" for c in t["comments"]]}
-             for t in threads(repo, number)[0]]
-    return {"title": pr["title"], "author": who(pr), "state": "draft" if pr["isDraft"] else pr["state"].lower(), "branch": pr["headRefName"], "base": pr["baseRefName"], "description": (pr["body"] or "")[:12000],
-            "commits": [c["messageHeadline"] for c in pr["commits"]][-60:],
-            "comments": [f"{who(c)}: {c['body'][:1000]}" for c in [*pr["comments"], *pr["reviews"]] if c["body"]][-30:], "comments on lines": lines[-40:]}
+    def clone_url(self, repo: dict) -> str:
+        return f"{SITE}/{repo['name']}.git"
 
+    def git_auth(self, repo: dict) -> list[tuple[str, str]]:
+        """The empty one first switches off the helpers of the reviewer's own git."""
+        return [("credential.helper", ""), ("credential.helper", "!gh auth git-credential")]
 
-def threads(repo: dict, number: int) -> tuple[list[dict], int]:
-    owner, name = repo["name"].split("/")
-    out = localgit.run("gh", "api", "graphql", "-f", f"query={THREADS}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}")
-    found = json.loads(out)["data"]["repository"]["pullRequest"]["reviewThreads"]
-    return [{"path": t["path"], "line": t["line"], "side": "old" if t["diffSide"] == "LEFT" else "new", "resolved": t["isResolved"], "outdated": t["isOutdated"],
-             "comments": [{"author": (c["author"] or {}).get("login", "ghost"), "body": c["body"],
-                           "created": datetime.fromisoformat(c["createdAt"].replace("Z", "+00:00")).timestamp()} for c in t["comments"]["nodes"]]}
-            for t in found["nodes"]], found["totalCount"]
+    def signed_in(self) -> bool:
+        try:
+            localgit.run("gh", "auth", "token", timeout=15)
+        except (RuntimeError, OSError, subprocess.SubprocessError):
+            return False
+        return True
 
+    def setup_steps(self) -> list[dict]:
+        return [
+            {"title": "Install the GitHub CLI", "about": "BReview reads and posts reviews through it.", "command": "brew install gh", "check": lambda: bool(shutil.which("gh")), "link": "https://cli.github.com"},
+            {"title": "Sign in to GitHub", "about": "Opens your browser. BReview never sees your password.", "command": "gh auth login", "check": self.signed_in, "link": ""},
+        ]
 
-def bare_clone(repo: dict, cache: Path) -> Path:
-    path = cache / "repos" / f"{repo['name']}.git"
-    if path.exists():
-        return path
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".partial")
-    url, local = f"https://github.com/{repo['name']}.git", repo.get("path")
-    localgit.run("git", "clone", "-q", "--bare", "--", Path(local).expanduser() if local else url, partial, timeout=900)
-    localgit.run("git", "-C", partial, "remote", "set-url", "origin", url)
-    partial.rename(path)
-    return path
+    def viewer(self) -> str:
+        self.login = self.login or localgit.run("gh", "api", "user", "--jq", ".login").strip()
+        return self.login
 
+    def refs(self, pull: dict) -> tuple[str, str]:
+        return f"refs/pull/{pull['number']}/head", f"refs/heads/{pull['base']}"
 
-def fetch(clone: Path, *refs: str):
-    localgit.run("git", "-C", clone, "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential", "fetch", "-q", "--no-tags", "origin", *refs, timeout=300)
+    def parse_link(self, link: str) -> tuple[str, int] | None:
+        found = LINK.match(link)
+        return (found[1], int(found[2])) if found else None
 
+    def pull_url(self, repo: dict, number: int) -> str:
+        return f"{SITE}/{repo['name']}/pull/{number}"
 
-def git_auth(repo: dict) -> list[tuple[str, str]]:
-    """Ordered `-c key=value` pairs: reset any configured credential helper, then set gh's own."""
-    return [("credential.helper", ""), ("credential.helper", "!gh auth git-credential")]
+    def open_prs(self, repo: dict) -> list[dict]:
+        out = localgit.run("gh", "pr", "list", "-R", repo["name"], "--state", "open", "--limit", 200, "--json", FIELDS)
+        return [summary(repo, pr) for pr in json.loads(out)]
 
+    def one_pr(self, repo: dict, number: int) -> dict:
+        return summary(repo, json.loads(localgit.run("gh", "pr", "view", number, "-R", repo["name"], "--json", FIELDS)))
 
-def patch(clone: Path, repo: dict, pr: dict) -> tuple[str, str]:
-    head, base = f"refs/review/{pr['number']}/head", f"refs/review/{pr['number']}/base"
-    config = [a for k, v in git_auth(repo) for a in ("-c", f"{k}={v}")]
-    localgit.run("git", "-C", clone, *config, "fetch", "-q", "--no-tags",
-                 "origin", f"+refs/pull/{pr['number']}/head:{head}", f"+refs/heads/{pr['base']}:{base}", timeout=300)
-    return localgit.stored_patch(clone, pr["number"])
+    def overview(self, repo: dict, number: int) -> dict:
+        pr = json.loads(localgit.run("gh", "pr", "view", number, "-R", repo["name"], "--json", "title,body,author,state,isDraft,baseRefName,headRefName,commits,comments,reviews"))
+        who = lambda item: (item.get("author") or {}).get("login", "ghost")
+        lines = [{"path": t["path"], "line": t["line"], "resolved": t["resolved"], "comments": [f"{c['author']}: {c['body'][:1000]}" for c in t["comments"]]}
+                 for t in self.threads(repo, number)[0]]
+        return {"title": pr["title"], "author": who(pr), "state": "draft" if pr["isDraft"] else pr["state"].lower(), "branch": pr["headRefName"], "base": pr["baseRefName"], "description": (pr["body"] or "")[:12000],
+                "commits": [c["messageHeadline"] for c in pr["commits"]][-60:],
+                "comments": [f"{who(c)}: {c['body'][:1000]}" for c in [*pr["comments"], *pr["reviews"]] if c["body"]][-30:], "comments on lines": lines[-40:]}
 
+    def threads(self, repo: dict, number: int) -> tuple[list[dict], int]:
+        owner, name = repo["name"].split("/")
+        out = localgit.run("gh", "api", "graphql", "-f", f"query={THREADS}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}")
+        found = json.loads(out)["data"]["repository"]["pullRequest"]["reviewThreads"]
+        return [{"path": t["path"], "line": t["line"], "side": "old" if t["diffSide"] == "LEFT" else "new", "resolved": t["isResolved"], "outdated": t["isOutdated"],
+                 "comments": [{"author": (c["author"] or {}).get("login", "ghost"), "body": c["body"],
+                               "created": datetime.fromisoformat(c["createdAt"].replace("Z", "+00:00")).timestamp()} for c in t["comments"]["nodes"]]}
+                for t in found["nodes"]], found["totalCount"]
 
-@cache
-def account() -> str:
-    return localgit.run("gh", "api", "user", "--jq", ".login").strip()
+    def own_comments(self, repo: dict, number: int) -> list[dict]:
+        out = localgit.run("gh", "api", f"repos/{repo['name']}/pulls/{number}/comments?per_page=100", "--paginate", "--jq",
+                            ".[] | select(.in_reply_to_id == null) | {path, side, body, author: .user.login, lines: [.line, .original_line]} | @json")
+        me = self.viewer()
+        return [{**c, "side": "old" if c["side"] == "LEFT" else "new"} for c in map(json.loads, out.splitlines()) if c["author"] == me]
 
+    def submit(self, repo: dict, number: int, review: dict) -> dict:
+        """Posts one review in a single call - comments, body and verdict all succeed or fail together on GitHub.
+        `ids` is every draft_id the caller passed in (anchored or folded into the body text); each gets the same outcome."""
+        ids = [c["draft_id"] for c in review["comments"]] + list(review.get("folded", []))
+        payload = {"commit_id": review["head"], "event": EVENTS[review["verdict"]], "body": review["body"] or "",
+                   "comments": [{"path": c["path"], "body": c["body"], "side": "LEFT" if c["side"] == "old" else "RIGHT",
+                                 **({"start_line": c["first"], "start_side": "LEFT" if c["side"] == "old" else "RIGHT"} if c["first"] < c["last"] else {}),
+                                 "line": c["last"]} for c in review["comments"]]}
+        try:
+            done = subprocess.run(["gh", "api", f"repos/{repo['name']}/pulls/{number}/reviews", "--method", "POST", "--input", "-"],
+                                  input=json.dumps(payload).encode(), capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            return {"url": None, "comments": {i: "unknown" for i in ids}, "body": "unknown", "verdict": "unknown",
+                    "error": "Timed out waiting for GitHub; it may still have received the review"}
+        try:
+            reply = json.loads(done.stdout or b"{}")
+        except json.JSONDecodeError:
+            reply = {}
+        if done.returncode:
+            reasons = [e if isinstance(e, str) else e.get("message", "") for e in reply.get("errors", [])]
+            error = "GitHub refused the review: " + ("; ".join(filter(None, reasons)) or reply.get("message") or done.stderr.decode()[-200:].strip())
+            return {"url": None, "comments": {i: "failed" for i in ids}, "body": "failed", "verdict": "failed", "error": error}
+        return {"url": reply.get("html_url", ""), "comments": {i: "posted" for i in ids},
+                "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None}
 
-def viewer(repo: dict | None = None) -> str:
-    return account()
+    def recent_prs(self, repo: dict, live: int, merged: int) -> list[dict]:
+        def ask(state, most):
+            return json.loads(localgit.run("gh", "pr", "list", "-R", repo["name"], "--state", state, "--limit", most, "--json", RECENT))
+        with ThreadPoolExecutor(2) as pool:
+            now, before = pool.submit(ask, "open", live), pool.submit(ask, "merged", merged)
+            return [recent(pr) for pr in now.result() + before.result()]
 
+    def read_pr(self, repo: dict, number: int) -> tuple[dict, str]:
+        with ThreadPoolExecutor(2) as pool:
+            view = pool.submit(localgit.run, "gh", "pr", "view", number, "-R", repo["name"], "--json", READ)
+            patch = pool.submit(localgit.run, "gh", "pr", "diff", number, "-R", repo["name"], "--color", "never")
+            pr = recent(json.loads(view.result()))
+            try:
+                return pr, patch.result()
+            except RuntimeError as error:
+                return pr, f"Not available: {error}"
 
-def lookup(name: str) -> tuple[str, str]:
-    found = json.loads(localgit.run("gh", "repo", "view", name, "--json", "nameWithOwner,visibility"))
-    return found["nameWithOwner"], found["visibility"]
+    def status(self, repo: dict, number: int) -> tuple[dict, dict]:
+        return github_status.one(repo, number)
 
+    def statuses(self, repo: dict) -> dict[int, dict]:
+        return github_status.many(repo)
 
-def identify(folder: Path) -> tuple[str, str]:
-    found = json.loads(localgit.run("gh", "repo", "view", "--json", "nameWithOwner,visibility", cwd=folder))
-    return found["nameWithOwner"], found["visibility"]
+    def waiting_for(self, repos: list[dict]) -> list[dict]:
+        by_name = {r["name"].lower(): r for r in repos}
+        return [asked(p, by_name, self.viewer()) for p in search(repos, "is:open draft:false review-requested:@me", ASKED)]
 
+    def reviewed_by(self, repos: list[dict], me: str, since: float, live: bool) -> list[dict]:
+        """Only open pull requests come with their commits, because those are slow to get."""
+        by_name = {r["name"].lower(): r for r in repos}
+        found = search(repos, f"is:{'open' if live else 'closed'} reviewed-by:@me -author:@me", MINE + (PUSHED if live else ""), me, since)
+        return [r for p in found if (r := my_review(p, by_name))]
 
-def own_comments(repo: dict, number: int) -> list[dict]:
-    """The reviewer's own comments on lines of a pull request, without replies. Side is the host-neutral old/new."""
-    out = localgit.run("gh", "api", f"repos/{repo['name']}/pulls/{number}/comments?per_page=100", "--paginate", "--jq",
-                        ".[] | select(.in_reply_to_id == null) | {path, side, body, author: .user.login, lines: [.line, .original_line]} | @json")
-    me = viewer(repo)
-    return [{**c, "side": "old" if c["side"] == "LEFT" else "new"} for c in map(json.loads, out.splitlines()) if c["author"] == me]
+    def my_reviews(self, repos: list[dict]) -> list[dict]:
+        """Every open pull request the user reviewed, without its commits."""
+        if not repos:
+            return []
+        by_name = {r["name"].lower(): r for r in repos}
+        found = search(repos, "is:open reviewed-by:@me -author:@me", MINE, self.viewer())
+        return [r for p in found if (r := my_review(p, by_name))]
 
-
-def submit(repo: dict, number: int, review: dict) -> dict:
-    """Posts one review in a single call - comments, body and verdict all succeed or fail together on GitHub.
-    `ids` is every draft_id the caller passed in (anchored or folded into the body text); each gets the same outcome."""
-    ids = [c["draft_id"] for c in review["comments"]] + list(review.get("folded", []))
-    payload = {"commit_id": review["head"], "event": EVENTS[review["verdict"]], "body": review["body"] or "",
-               "comments": [{"path": c["path"], "body": c["body"], "side": "LEFT" if c["side"] == "old" else "RIGHT",
-                             **({"start_line": c["first"], "start_side": "LEFT" if c["side"] == "old" else "RIGHT"} if c["first"] < c["last"] else {}),
-                             "line": c["last"]} for c in review["comments"]]}
-    try:
-        done = subprocess.run(["gh", "api", f"repos/{repo['name']}/pulls/{number}/reviews", "--method", "POST", "--input", "-"],
-                              input=json.dumps(payload).encode(), capture_output=True, timeout=60)
-    except subprocess.TimeoutExpired:
-        return {"url": None, "comments": {i: "unknown" for i in ids}, "body": "unknown", "verdict": "unknown",
-                "error": "Timed out waiting for GitHub; it may still have received the review"}
-    try:
-        reply = json.loads(done.stdout or b"{}")
-    except json.JSONDecodeError:
-        reply = {}
-    if done.returncode:
-        reasons = [e if isinstance(e, str) else e.get("message", "") for e in reply.get("errors", [])]
-        error = "GitHub refused the review: " + ("; ".join(filter(None, reasons)) or reply.get("message") or done.stderr.decode()[-200:].strip())
-        return {"url": None, "comments": {i: "failed" for i in ids}, "body": "failed", "verdict": "failed", "error": error}
-    return {"url": reply.get("html_url", ""), "comments": {i: "posted" for i in ids},
-            "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None}
+    def picture(self, login: str) -> bytes:
+        address = json.loads(localgit.run("gh", "api", f"users/{login}"))["avatar_url"]
+        if not address.startswith(PICTURES):
+            raise ValueError("Unexpected picture address")
+        with urllib.request.urlopen(f"{address}{'&' if '?' in address else '?'}s=64", timeout=10) as reply:
+            return reply.read(LARGEST_PICTURE + 1)

@@ -1,5 +1,4 @@
-"""Plain git against a local bare clone. The same for every host: what differs per host is how the clone was made
-and authenticated, and how a pull request's refs got fetched into it (see hosts/)."""
+"""Plain git against a local bare clone, the same for every origin. How the clone gets its commits is in hosts/."""
 import subprocess
 from pathlib import Path
 

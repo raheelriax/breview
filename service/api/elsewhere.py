@@ -3,9 +3,10 @@ import asyncio, re
 
 from agents import cli, prompts
 from config import settings
-from github import others
+import hosts
+from pulls import others
 
-NAMED = re.compile(r"(?<![\w./-])(?:https://github\.com/)?((?:[A-Za-z0-9-]+/)?[A-Za-z0-9._-]+)(?:#|/pull/)(\d{1,9})\b")
+NAMED = re.compile(r"(https://[^\s<>()\"']+)|(?<![\w./-])((?:[A-Za-z0-9-]+/)?[A-Za-z0-9._-]+)(?:#|/pull/)(\d{1,9})\b")
 TOOLS, MOST = ("mcp__elsewhere__list_pull_requests", "mcp__elsewhere__read_pull_request"), 3
 
 
@@ -13,8 +14,12 @@ class Elsewhere:
     def named(self, repo: dict, question: str) -> tuple[list[tuple], list[str]]:
         """The pull requests a question names as OWNER/NAME#1, NAME#1 or a link, and the names that are not in the app."""
         found, unknown = [], []
-        for name, number in NAMED.findall(question):
-            full = [n for n in self.repos if name.lower() in (n.lower(), n.lower().split("/")[1])]
+        for link, name, number in NAMED.findall(question):
+            if link:
+                name, number = hosts.parse_link(link) or ("", 0)
+                if not name:
+                    continue
+            full = [n for n in self.repos if name.lower() in (n.lower(), n.lower().split("/")[-1])]
             if len(full) != 1:
                 unknown.append(f"{name}#{number}")
             elif full[0] != repo["name"] and (full[0], int(number)) not in found:

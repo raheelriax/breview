@@ -2,15 +2,15 @@
 import tempfile
 from pathlib import Path
 
-import localgit
-from github import diff
+import hosts, localgit
+from pulls import diff
 
 
 def git(*args):
     return localgit.run("git", "-C", work, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args)
 
 
-work = Path(tempfile.mkdtemp())
+work, origin = Path(tempfile.mkdtemp()), hosts.get({})
 git("init", "-q")
 (work / "a.ts").write_text("one\nsame\n--gone\ntail\n")
 (work / "old.ts").write_text("moved\n" * 5)

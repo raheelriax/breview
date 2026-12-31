@@ -1,7 +1,7 @@
 """Patches, comment threads and ticket numbers."""
 import time
 
-from github import diff
+from pulls import diff
 from hosts import github
 from tests.helpers import git, parsed, work
 

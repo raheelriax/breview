@@ -4,7 +4,7 @@ from pathlib import Path
 
 import localgit
 from config import guide, settings
-from hosts import get, github
+from hosts import get, identify
 from notes import share
 
 
@@ -21,7 +21,7 @@ class Options:
         folder, self.folder = self.folder, ""
         try:
             root = folder and localgit.run("git", "-C", folder, "rev-parse", "--show-toplevel").strip()
-            name = root and github.identify(Path(root))[0]
+            name = root and identify(Path(root))[0]
         except (RuntimeError, OSError, subprocess.SubprocessError):
             return
         if name and name.lower() not in (r.lower() for r in self.repos):
@@ -118,16 +118,17 @@ class Options:
     def add_repo(self, config, name) -> str:
         if not settings.REPO.fullmatch(name):
             raise ValueError("Type it as OWNER/NAME")
-        found, _ = github.lookup(name)
+        found, _ = get({"name": name}).lookup(name)
         if not settings.entry(config, found):
             config.setdefault("repos", []).append({"name": found})
             self.keep_path(config, found)
         return found
 
     def start_sharing(self, config, name):
-        if github.lookup(name)[1] == "PUBLIC":
-            raise ValueError(f"{name} is public, so anyone could read the notes. To share them anyway, run: breview init --public")
         repo = settings.resolve(config, settings.entry(config, name))
+        get(repo).require("shared_notes", "team notes")
+        if get(repo).lookup(name)[1]:
+            raise ValueError(f"{name} is public, so anyone could read the notes. To share them anyway, run: breview init --public")
         if not repo["save_notes"]:
             raise ValueError("Turn on Save notes and answers first")
         share.start(repo, get(repo).bare_clone(repo, self.cache))

@@ -4,7 +4,7 @@ import hashlib, json, os, re, subprocess, tempfile, threading, time
 from pathlib import Path
 
 import localgit
-from github import diff
+from pulls import diff
 from hosts import get
 from localgit import run as _run
 from notes.store import Store
@@ -134,7 +134,7 @@ def start(repo: dict, clone: Path) -> bool:
 def sync(store: Store, repo: dict, clone: Path, number: int) -> bool:
     """Brings in other people's notes and shares this person's for one pull request. True when new notes arrived."""
     with LOCK:
-        name, me = repo["name"], get(repo).viewer(repo)
+        name, me = repo["name"], get(repo).viewer()
         seen, latest = store.pref(f"shared:{name}", ""), fetch(repo, clone)
         there, arrived = files(clone, latest), latest != seen
         if arrived:
