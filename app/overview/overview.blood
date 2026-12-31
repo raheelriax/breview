@@ -138,8 +138,8 @@ fn overview_height(s: State, row: OverviewRow) -> f32 {
             let (rows, cut) = about_rows(s, e.body)
             EDGE * 2.0 + SPACE_40 + SPACE_12 + rows_tall(rows) + SPACE_14 + (if cut { SPACE_8 + CONTROL_SMALL } else { 0.0 })
         },
-        OverviewRow.AboutBars => SPACE_40 + SPACE_24 * 3.0,
-        OverviewRow.TalkBars => SPACE_24 * 5.0,
+        OverviewRow.AboutBars => ABOUT_BARS,
+        OverviewRow.TalkBars => TALK_BARS,
         OverviewRow.AboutFailed => NOTE_LINE,
         OverviewRow.TalkFailed => SPACE_24 + NOTE_LINE,
         OverviewRow.ThreadsTitle => SECTION_TITLE,
