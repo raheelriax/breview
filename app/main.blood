@@ -24,6 +24,8 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         defer { if move chat_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
         let picture_conn: Option<std.os.Fd> = .None
         defer { if move picture_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+        let add_conn: Option<std.os.Fd> = .None
+        defer { if move add_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
         let tick_conn: Option<std.os.Fd> = .None
         defer { if move tick_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
         let runs = Vec.new_linear<(u64, std.os.Fd)>()
@@ -55,13 +57,17 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             if s.version.state == "installing" { sh.every("spend", std.time.seconds(1), Msg.Spend) }
             sh.every("update", std.time.seconds(UPDATE_EVERY), Msg.UpdateDue)
             if s.filter_due { sh.every("filter", std.time.millis(FILTER_AFTER), Msg.FilterDiff) }
+            if s.address_due { sh.every("address", std.time.millis(CHECK_AFTER), Msg.CheckAddress) }
+            if (s.adding || s.guiding) && is_waiting(s) { sh.every("adding", std.time.seconds(1), Msg.AddSecond) }
+            if s.settings && s.place.action == "again" { sh.every("place", std.time.seconds(PLACE_AGAIN), Msg.AskPlace) }
+            if !s.cloning.is_empty() { sh.every("clone", std.time.seconds(1), Msg.CloneSecond) }
             if s.prompt_dirty { sh.every("check", std.time.millis(CHECK_AFTER), Msg.CheckPrompt) }
             if !s.unseen.is_empty() && s.number > 0 { sh.every("look", std.time.seconds(1), Msg.Look) }
             if !(s.typing is .None) && !s.still { sh.every("blink", std.time.millis(BLINK_EVERY), Msg.Blink) }
             if s.confirm { sh.every("calm", std.time.millis(CALM_AFTER), Msg.Calm) }
             sh.on_close(Msg.Quit)
             sh.on_quit(Msg.Quit)
-            sh.on_change { info => Msg.Resized { w: info.w, h: info.h } }
+            sh.on_change { info => Msg.WindowIs { w: info.w, h: info.h, focused: info.focused } }
         }, { _w, st, mut v => draw(st, mut v) }, update) {
             if s.zoom != zoomed {
                 zoomed = s.zoom
@@ -162,6 +168,23 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => .None }
                 if std.mem.replace(mut picture_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
             }
+            if !s.want_folder.is_empty() {
+                let why = std.mem.replace(mut s.want_folder, "")
+                let options = ui.desktop.OpenFileOptions { prompt: .Some("Choose"), can_choose_files: false, can_choose_directories: true, allows_multiple: why == "add" }
+                let chosen = try { ui.desktop.open_files(options)? } catch { _ => .None }
+                if move chosen is .Some(folders) { take_folders(mut s, why, folders) }
+                r.invalidate(Win.Main)
+            }
+            if !s.want_reveal.is_empty() {
+                let path = std.mem.replace(mut s.want_reveal, "")
+                try { ui.desktop.reveal_file(path)? } catch { _ => { s.notice = "The folder is not there any more"; r.invalidate(Win.Main) } }
+            }
+            if add_conn is .None && !s.add_posts.is_empty() {
+                let post = s.add_posts.remove(0)?
+                s.add_in.clear()
+                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { adding_failed(mut s, OFFLINE); .None } }
+                if std.mem.replace(mut add_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+            }
             if tick_conn is .None && !s.marks_out.is_empty() {
                 let post = s.marks_out.remove(0)?
                 s.ticking.clear()
@@ -225,6 +248,11 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 for l in move take_lines(mut s.picture_in) { changed = true; picture_event(mut s, l) catch { std.json.Bad { .. } => {} } }
                 if !alive { changed = true; if std.mem.take(mut picture_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
             }
+            if add_conn is .Some(fd) {
+                let alive = receive(fd, mut s.add_in)
+                for l in move take_lines(mut s.add_in) { changed = true; add_event(mut s, l) catch { std.json.Bad { .. } => { adding_failed(mut s, "Unreadable reply from the service") } } }
+                if !alive { changed = true; if std.mem.take(mut add_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+            }
             for p in mut s.pictures {
                 if !p.due { continue }
                 p.due = false
@@ -264,7 +292,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             }
             if s.leaving { break }
             if changed { r.invalidate(Win.Main) }
-            r.set_idle_wait_ms(if list_conn is .None && home_conn is .None && status_conn is .None && overview_conn is .None && s.want_overview.is_empty() && update_conn is .None && s.want_update.is_empty() && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && tick_conn is .None && s.marks_out.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
+            r.set_idle_wait_ms(if list_conn is .None && home_conn is .None && status_conn is .None && overview_conn is .None && s.want_overview.is_empty() && update_conn is .None && s.want_update.is_empty() && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && add_conn is .None && s.add_posts.is_empty() && tick_conn is .None && s.marks_out.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
         }
         if s.leaving { RESTART } else { 0 }
     }

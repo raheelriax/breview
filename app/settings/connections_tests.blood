@@ -1,0 +1,92 @@
+namespace breview
+
+priv fn linked_line(id: str, state: str, repos: str, more: str = "") -> str {
+    "{\"type\": \"connection\", \"id\": \"$id\", \"name\": \"GitHub\", \"service\": \"github\", \"server\": \"github.com\", \"account\": \"rr-acme\", \"supported\": true, \"state\": \"$state\", \"text\": \"T\", \"repos\": [$repos]$more}"
+}
+
+priv fn asked_link(s: State, at: u64) -> LinkRequest fails { std.json.Bad } { std.json.decode<LinkRequest>(s.add_posts[at].body)? }
+
+priv const ORDERS: str = "{\"name\": \"acme/orders\", \"path\": \"~/Code/orders\"}"
+
+test "the list keeps its order, drops what is gone and shows a failed check" {
+    let s = new_state()
+    press(mut s, Msg.Links)
+    assert s.settings && s.linking && asked_link(s, 0)?.action == "show" && asked_link(s, 0)?.id == ""
+    add_event(mut s, linked_line("github.com", "checking", ORDERS))?
+    add_event(mut s, linked_line("rr-home@github.com", "checking", ""))?
+    add_event(mut s, linked_line("github.com", "done", ORDERS))?
+    assert s.links.len() == 2 && s.links[0].state == "done" && linked(s) == 1 && used_links(s).len() == 1
+    adding_failed(mut s, "gone")
+    assert s.links[1].state == "failed" && s.links[0].state == "done"
+    add_event(mut s, "{\"type\": \"connections\", \"ids\": [\"github.com\"], \"services\": [], \"ssh_home\": \"/x\"}")?
+    assert s.links.len() == 1 && s.ssh_home == "/x"
+}
+
+test "a connection opened from another page leads back to it" {
+    let s = new_state()
+    press(mut s, Msg.NameRepo { on: true })
+    take_folders(mut s, "add", ["/c/orders"])
+    press(mut s, Msg.OpenConnection { id: "ghe.acme.example", service: "github" })
+    assert s.linking && !s.adding && link_origin(s) == "Add repository" && asked_link(s, 1)?.service == "github"
+    press(mut s, Msg.LinkBack)
+    assert s.adding && !s.linking && s.folders.len() == 1 && s.add_posts.len() == 3
+    press(mut s, Msg.Links)
+    press(mut s, Msg.OpenConnection { id: "github.com", service: "" })
+    assert link_origin(s) == "Connections"
+    press(mut s, Msg.LinkBack)
+    assert s.linking && s.link_id.is_empty()
+    press(mut s, Msg.Scope { repo: "acme/orders" })
+    assert !s.linking
+    s.scope = "acme/orders"
+    press(mut s, Msg.NewLink { id: "github.com", service: "" })
+    assert s.link_more && link_origin(s) == "acme/orders"
+    press(mut s, Msg.LinkBack)
+    assert s.settings && !s.linking && !s.guiding && s.scope == "acme/orders"
+}
+
+test "removing asks first, and an account is only used when it is chosen" {
+    let s = new_state()
+    press(mut s, Msg.Links)
+    add_event(mut s, linked_line("rr-home@github.com", "done", ""))?
+    press(mut s, Msg.DropLink { id: "rr-home@github.com" })
+    assert s.add_posts.len() == 1 && wording(s).title == "Remove rr-acme from BReview?"
+    press(mut s, Msg.Sure)
+    assert asked_link(s, 1)?.action == "remove" && asked_link(s, 1)?.id == "rr-home@github.com"
+    add_event(mut s, linked_line("github.com", "done", ORDERS))?
+    press(mut s, Msg.UseAccount { id: "github.com", account: "rr-home" })
+    assert s.linking && asked_link(s, 2)?.action == "use" && asked_link(s, 2)?.account == "rr-home" && asked_link(s, 2)?.server == "github.com"
+}
+
+test "the guide opens the first part that is left, and starts with one connection and an agent" {
+    let s = new_state()
+    s.guiding = true
+    s.agents = [Choice { value: "claude", label: "Claude" }]
+    s.agent = "claude"
+    s.ready = false
+    add_event(mut s, linked_line("github.com", "done", ""))?
+    assert open_part(s) == 1 && !can_start(s)
+    add_event(mut s, linked_line("github.com", "checking", ORDERS))?
+    assert open_part(s) == LATER
+    add_event(mut s, linked_line("github.com", "todo", ORDERS))?
+    assert open_part(s) == 2
+    add_event(mut s, linked_line("github.com", "done", ORDERS))?
+    assert open_part(s) == 3 && !can_start(s)
+    s.ready = true
+    add_event(mut s, linked_line("rr-home@github.com", "todo", "{\"name\": \"rr-home/notes\", \"path\": \"\"}"))?
+    assert open_part(s) == 2 && can_start(s) && about_links(s) == "1 of 2 connected" && about_repos(s) == "2 repositories on 2 servers"
+    press(mut s, Msg.OpenPart { part: 1 })
+    assert open_part(s) == 1
+}
+
+test "coming back to the window checks again, but not while a check is running" {
+    let s = new_state()
+    press(mut s, Msg.Links)
+    s.add_posts = []
+    add_event(mut s, linked_line("github.com", "todo", ORDERS))?
+    press(mut s, Msg.WindowIs { w: 1100.0, h: 760.0, focused: false })
+    press(mut s, Msg.WindowIs { w: 1100.0, h: 760.0, focused: true })
+    assert s.width == 1100.0 && s.add_posts.len() == 1
+    press(mut s, Msg.WindowIs { w: 1100.0, h: 760.0, focused: false })
+    press(mut s, Msg.WindowIs { w: 1100.0, h: 760.0, focused: true })
+    assert s.add_posts.len() == 1
+}

@@ -1,6 +1,6 @@
 namespace breview
 
-@derive(Eq) pub enum Question { None, CloseTab { repo: str, number: u64 }, Quit, Restart, RemoveRepo { repo: str }, DropPrompt { item: u64 }, Discard, ClearChat }
+@derive(Eq) pub enum Question { None, CloseTab { repo: str, number: u64 }, Quit, Restart, RemoveRepo { repo: str }, DropLink { id: str }, DropPrompt { item: u64 }, Discard, ClearChat }
 
 pub struct Wording { title: str, about: str, yes: str, no: str }
 
@@ -90,6 +90,10 @@ fn wording(s: State) -> Wording {
             Wording { title: "Restart and stop the review of #${one.number}?", about: "The agent is still working${if one.far.is_empty() { "" } else { ": ${one.far}" }}. The notes already written and your unposted comments are kept.${if lost { " An unfinished answer is lost." } else { "" }}", yes: "Restart and stop", no: "Not now" }
         },
         Question.RemoveRepo { repo } => Wording { title: "Remove $repo?", about: "Its pull requests and settings leave BReview. Nothing changes on ${origin_name(s, repo)}.", yes: "Remove", no: "Keep it" },
+        Question.DropLink { id } => {
+            let (name, who) = if link_at(s, id) is .Some(i) { (s.links[i].name.clone(), s.links[i].account.clone()) } else { ("", "") }
+            Wording { title: "Remove $who from BReview?", about: "Its repositories, notes and pending comments stay, but their pull requests no longer load. You stay signed in to $name in Terminal.", yes: "Remove connection", no: "Keep it" }
+        },
         Question.DropPrompt { .. } => Wording { title: "Delete this repository’s prompt?", about: "${s.scope} goes back to the default prompt. The text cannot be brought back.", yes: "Use default", no: "Keep my prompt" },
         Question.Discard => Wording { title: "Discard this comment?", about: "The text has not been saved.", yes: "Discard", no: "Keep writing" },
         Question.ClearChat => Wording { title: "Clear this chat?", about: "Its questions and answers are deleted from this Mac. Notes and comments stay.", yes: "Clear chat", no: "Keep it" },
@@ -127,6 +131,7 @@ fn agree(mut s: State, mut cmds: ui.Cmds<Msg>) {
         Question.Quit => cmds.quit(),
         Question.Restart => leave(mut s),
         Question.RemoveRepo { repo } => setting(mut s, "remove", repo, "", ""),
+        Question.DropLink { id } => { s.links = []; s.link_id = ""; s.link_from = ""; ask_links(mut s, "remove", id) },
         Question.DropPrompt { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "reset", at, key, "") },
         Question.Discard => { s.box = Composer {}; close_dock(mut s); cmds.focus(ui.Id.none()) },
         Question.ClearChat => { if chatting(s, s.repo, s.number) { s.chat_typing = Typing {}; s.chat_busy = false; s.stop_chat = true }; s.talks = []; lay_agent(mut s); chats(mut s, "clear", 0) },
@@ -136,7 +141,7 @@ fn agree(mut s: State, mut cmds: ui.Cmds<Msg>) {
 
 // What may still happen while a question waits. Everything else is held back, as the window behind is covered.
 fn passes(msg: Msg) -> bool {
-    match msg { Msg.Sure => true, Msg.Keep => true, Msg.Quit => true, Msg.OverList { .. } => true, Msg.Resized { .. } => true, Msg.Beat => true, Msg.Dots => true, Msg.Type => true, Msg.Age => true, Msg.Slow => true, Msg.Calm => true, Msg.LoadHome => true, Msg.UpdateDue => true, Msg.StopHolding => true, Msg.Spend => true, Msg.FilterDiff => true, Msg.CheckPrompt => true, Msg.Zoom { .. } => true, _ => false }
+    match msg { Msg.Sure => true, Msg.Keep => true, Msg.Quit => true, Msg.OverList { .. } => true, Msg.Resized { .. } => true, Msg.WindowIs { .. } => true, Msg.Beat => true, Msg.Dots => true, Msg.Type => true, Msg.Age => true, Msg.Slow => true, Msg.Calm => true, Msg.LoadHome => true, Msg.UpdateDue => true, Msg.StopHolding => true, Msg.Spend => true, Msg.FilterDiff => true, Msg.CheckPrompt => true, Msg.Zoom { .. } => true, _ => false }
 }
 
 fn draw_ask_first(s: State, mut v: ui.View<Msg>) {

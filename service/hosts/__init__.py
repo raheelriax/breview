@@ -1,14 +1,21 @@
 """The origins BReview is connected to. A new service is an adapter in this folder and one line in SERVICES."""
+import threading, time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from hosts import remotes
-from hosts.contract import Connection, Origin, mismatches
+from hosts.contract import Connection, Origin, Silent, mismatches
 from hosts.github import GitHub
 
 FIRST = "github.com"
 SERVICES: dict[str, type[Origin]] = {"github": GitHub}
+KNOWN = {FIRST: "github", "gitlab.com": "gitlab", "bitbucket.org": "bitbucket"}
+TITLES = {"github": "GitHub Enterprise", "gitlab": "GitLab", "bitbucket": "Bitbucket Data Center", "other": "Something else"}
 CONNECTIONS: dict[str, Origin] = {FIRST: GitHub()}
+REMEMBERED = 20
+SIGNED_IN: dict[tuple[type[Origin], str], tuple[float, list[str]]] = {}
+ASKING = threading.Lock()
 
 for _origin in CONNECTIONS.values():
     if _wrong := mismatches(_origin):
@@ -63,14 +70,54 @@ def server_of(name: str) -> str:
     return first if remotes.SERVER.fullmatch(first) else FIRST
 
 
+def full_name(server: str, path: str) -> str:
+    return path if server == FIRST else f"{server}/{path}"
+
+
+def short_name(name: str) -> str:
+    """A repository's path on its own server."""
+    return name.removeprefix(f"{server_of(name)}/")
+
+
+def accounts(adapter: type[Origin], server: str) -> list[str]:
+    """Remembered for a short time, because one action asks often and every answer takes a second."""
+    with ASKING:
+        when, names = SIGNED_IN.get((adapter, server), (0, []))
+        if not when or time.monotonic() - when > REMEMBERED:
+            names = adapter.accounts(server)
+            SIGNED_IN[adapter, server] = time.monotonic(), names
+        return names
+
+
+def ask_accounts_again():
+    SIGNED_IN.clear()
+
+
+def service_of(server: str) -> str:
+    """What runs on a server, as far as BReview can tell without asking it. Empty when it cannot."""
+    if server in KNOWN:
+        return KNOWN[server]
+    mine = next((o.connection.service for o in CONNECTIONS.values() if server in (o.connection.server, o.connection.ssh)), "")
+    return mine or next((service for service, adapter in SERVICES.items() if accounts(adapter, server)), "")
+
+
+def title(service: str, server: str) -> str:
+    return {"github": "GitHub", "bitbucket": "Bitbucket"}.get(service, TITLES[service]) if server in KNOWN else TITLES[service]
+
+
+def offered() -> list[dict]:
+    """The services that a reviewer can connect without a repository. The others are found through a remote."""
+    return [{"value": server, "label": title(service, server), "service": service} for server, service in KNOWN.items() if service in SERVICES]
+
+
 def candidates(server: str):
     """The connections to a server, then the accounts that are signed in there without one. The later ones are only asked for when needed."""
     known = [o for o in CONNECTIONS.values() if server in (o.connection.server, o.connection.ssh)]
     yield from known
     for service, adapter in SERVICES.items():
-        accounts = adapter.accounts(server)
-        taken = {o.connection.account or accounts[0] for o in known if accounts}
-        yield from (adapter(Connection(service, server, account)) for account in accounts if account not in taken)
+        names = accounts(adapter, server)
+        taken = {o.connection.account or names[0] for o in known if names}
+        yield from (adapter(Connection(service, server, account)) for account in names if account not in taken)
 
 
 def find(server: str, path: str) -> Found:
@@ -83,9 +130,48 @@ def find(server: str, path: str) -> Found:
             failed = failed or error
             continue
         CONNECTIONS.setdefault(origin.connection.id, origin)
-        home = origin.connection.server
-        return Found(real if home == FIRST else f"{home}/{real}", public, origin)
+        return Found(full_name(origin.connection.server, real), public, origin)
     raise failed or RuntimeError(f"BReview has no connection to {server}")
+
+
+@dataclass(frozen=True)
+class Reach:
+    """What every account on a server said about one repository."""
+    found: list[Found]
+    asked: list[str]
+    silent: bool
+
+
+def signed_in(server: str) -> bool:
+    return any(accounts(adapter, server) for adapter in SERVICES.values())
+
+
+def account_of(origin: Origin) -> str:
+    """An origin without an account of its own uses the active one, which comes first."""
+    return origin.connection.account or next(iter(accounts(type(origin), origin.connection.server)), "")
+
+
+def signed_accounts(server: str) -> list[tuple[Origin, str]]:
+    signed = {account for adapter in SERVICES.values() for account in accounts(adapter, server)}
+    return [(o, account) for o in candidates(server) if (account := account_of(o)) in signed]
+
+
+def reach(server: str, path: str, connection: str = "") -> Reach:
+    """Asks all accounts that are signed in on a server, or only the given connection. Nothing is saved."""
+    origins = [(o, account) for o, account in signed_accounts(server) if connection in ("", o.connection.id)]
+
+    def ask(origin):
+        try:
+            real, public = origin.lookup(path)
+        except Silent:
+            return Silent
+        except RuntimeError:
+            return None
+        return Found(full_name(origin.connection.server, real), public, origin)
+
+    with ThreadPoolExecutor(8) as pool:
+        said = list(pool.map(lambda one: ask(one[0]), origins))
+    return Reach([one for one in said if isinstance(one, Found)], [account for _, account in origins], Silent in said)
 
 
 def identify(folder: Path) -> Found:
@@ -105,8 +191,12 @@ def keep(config: dict, entry: dict, origin: Origin):
     if connection.id == FIRST or "connection" in entry:
         return
     entry["connection"] = connection.id
+    save_connection(config, connection)
+
+
+def save_connection(config: dict, connection: Connection):
     saved = config.setdefault("connections", [])
-    if connection.id not in [Connection(**one).id for one in saved]:
+    if connection.id != FIRST and connection.id not in [Connection(**one).id for one in saved]:
         saved.append({key: value for key, value in asdict(connection).items() if value})
 
 

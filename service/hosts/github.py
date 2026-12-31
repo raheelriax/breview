@@ -8,12 +8,13 @@ from pathlib import Path
 import localgit
 from hosts import github_status
 from hosts.answers import Comment, Description, OwnComment, PullRequest, RecentPull, Remark, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
-from hosts.contract import Connection, Features, Origin
+from hosts.contract import Connection, Features, Origin, Silent
 from pulls import diff
 
 HOME = "github.com"
 LINK = re.compile(r"/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)(?:#|/pull/)(\d{1,9})\b")
 PICTURES = "https://avatars.githubusercontent.com/"
+UNREACHED = re.compile(r"error connecting to|dial tcp|timeout|timed out|TLS handshake|connection re(set|fused)|no such host|HTTP 5\d\d", re.I)
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*/[A-Za-z0-9._-]+")
 LARGEST_PICTURE = 10 * 1024 * 1024
 EVENTS = {"comment": "COMMENT", "approve": "APPROVE", "request_changes": "REQUEST_CHANGES"}
@@ -114,6 +115,9 @@ class GitHub(Origin):
     features = Features(pulls=True, approve=True, request_changes=True, line_ranges=True, draft_state=True, decision=True, checks=True, required_checks=True,
                         merge_state=True, labels=True, resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, viewed=True, resolve=True, conversation=True, shared_notes=True)
 
+    posting = "All comments together"
+    kept = "Signed in with the GitHub CLI. BReview does not keep your password or token."
+
     def __init__(self, connection: Connection = Connection("github", HOME)):
         self.connection, self.login = connection, ""
         if connection.server != HOME:
@@ -154,7 +158,12 @@ class GitHub(Origin):
         return self.checked(super().path(repo))
 
     def lookup(self, path: str) -> tuple[str, bool]:
-        found = json.loads(self.gh("repo", "view", self.checked(path), "--json", "nameWithOwner,visibility"))
+        try:
+            found = json.loads(self.gh("repo", "view", self.checked(path), "--json", "nameWithOwner,visibility", timeout=20))
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            if isinstance(error, subprocess.TimeoutExpired) or UNREACHED.search(str(error)):
+                raise Silent(f"{self.connection.server} did not answer") from None
+            raise
         return self.checked(found["nameWithOwner"]), found["visibility"] == "PUBLIC"
 
     def clone_url(self, repo: dict) -> str:
@@ -172,10 +181,9 @@ class GitHub(Origin):
         return True
 
     def setup_steps(self) -> list[dict]:
-        where = "" if self.connection.server == HOME else f" --hostname {self.connection.server} --git-protocol ssh --skip-ssh-key --web"
         return [
-            {"title": "Install the GitHub CLI", "about": "BReview reads and posts reviews through it.", "command": "brew install gh", "check": lambda: bool(shutil.which("gh")), "link": "https://cli.github.com"},
-            {"title": f"Sign in to {self.name}", "about": "Opens your browser. BReview never sees your password.", "command": f"gh auth login{where}", "check": self.signed_in, "link": ""},
+            {"title": "Install the GitHub CLI", "about": "Run this in Terminal.", "command": "brew install gh", "check": lambda: bool(shutil.which("gh")), "link": "https://cli.github.com"},
+            {"title": f"Sign in to {self.name}", "about": "It opens your browser. Your SSH keys stay as they are.", "command": f"gh auth login --hostname {self.connection.server} --git-protocol ssh --skip-ssh-key --web", "check": self.signed_in, "link": ""},
         ]
 
     def viewer(self) -> str:

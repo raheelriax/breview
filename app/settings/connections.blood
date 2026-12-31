@@ -1,0 +1,105 @@
+namespace breview
+
+@derive(std.Json) pub struct LinkStep { title: str = "", state: str = "", text: str = "", command: str = "", link: str = "", key: str = "" }
+@derive(std.Json) pub struct LinkRepo { name: str = "", path: str = "" }
+@derive(std.Json) pub struct Able { label: str = "", value: str = "" }
+@derive(std.Json) pub struct Link {
+    r#type: str = "", id: str = "", name: str = "", service: str = "", server: str = "", account: str = "", ssh: str = "", supported: bool = false, removable: bool = false
+    state: str = "", text: str = "", aliases: str = "", kept: str = "", repos: Vec<LinkRepo> = [], steps: Vec<LinkStep> = [], works: Vec<Able> = [], spare: Vec<str> = []
+}
+@derive(std.Json) struct LinksEvent { r#type: str, ids: Vec<str>, services: Vec<Service>, ssh_home: str }
+@derive(std.Json) pub struct Service { value: str, label: str, service: str }
+@derive(std.Json) struct LinkRequest { action: str, id: str, service: str, server: str, account: str, step: u64 }
+
+const LATER: u64 = 9
+
+fn leave_pages(mut s: State) {
+    s.guiding = false; s.dressing = false; s.about = false; s.adding = false; s.linking = false
+    s.picking = ""; s.notice = ""; s.copied_step = ""
+}
+
+fn ask_links(mut s: State, action: str, id: str, service: str = "", account: str = "", step: u64 = 0) {
+    let server = if link_at(s, id) is .Some(i) { s.links[i].server.clone() } else { id.clone() }
+    s.add_posts.push(Post { path: "/connections", body: std.json.encode(LinkRequest { action: action.clone(), id: id.clone(), service: service.clone(), server: server, account: account.clone(), step: step }) })
+}
+
+fn link_at(s: State, id: str) -> Option<u64> {
+    for i in 0..s.links.len() { if s.links[i].id == id { return .Some(i) } }
+    .None
+}
+
+// Opens the list, or one connection, and remembers the page to go back to.
+fn open_links(mut s: State, id: str, service: str) {
+    let from = if s.adding { "adding" } else if s.linking { s.link_from.clone() } else if s.guiding { "guide" } else if s.settings && !s.scope.is_empty() && !s.dressing && !s.about && !id.is_empty() { s.scope.clone() } else { "" }
+    leave_pages(mut s)
+    s.settings = true
+    s.linking = true
+    s.link_id = id.clone()
+    s.link_service = service.clone()
+    s.link_from = if id.is_empty() { "" } else { from }
+    s.link_more = false
+    ask_links(mut s, "show", id, service)
+}
+
+fn link_back(mut s: State) {
+    let from = std.mem.replace(mut s.link_from, "")
+    if from.is_empty() { open_links(mut s, "", ""); return }
+    leave_pages(mut s)
+    if from == "guide" { s.guiding = true; ask_links(mut s, "show", ""); return }
+    if from == "adding" { s.adding = true; for i in 0..s.folders.len() { if s.folders[i].result.is_empty() { look_at(mut s, i) } }; return }
+    ask_place(mut s)
+}
+
+fn link_origin(s: State) -> str { if s.link_from.is_empty() { "Connections" } else if s.link_from == "adding" { "Add repository" } else if s.link_from == "guide" { "Setup guide" } else { s.link_from.clone() } }
+
+fn check_links(mut s: State) { let id = if s.linking { s.link_id.clone() } else { "" }; let service = if s.linking { s.link_service.clone() } else { "" }; ask_links(mut s, "show", id, service) }
+
+fn window_back(mut s: State) {
+    if !(s.guiding || s.linking) || s.keeping || !s.add_posts.is_empty() || s.links.any({ l => l.state == CHECKING }) { return }
+    check_links(mut s)
+    if s.guiding { let name = s.agent.clone(); guide(mut s, "show", name, 0) }
+}
+
+fn link_event(mut s: State, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"connections\"") {
+        let e = std.json.decode<LinksEvent>(line)?
+        s.link_services = move e.services
+        s.ssh_home = move e.ssh_home
+        s.links = s.links.filter({ l => e.ids.contains(l.id) })
+        return
+    }
+    let e = std.json.decode<Link>(line)?
+    if link_at(s, e.id) is .Some(i) {
+        if e.state == CHECKING { s.links[i].state = CHECKING; s.links[i].text = move e.text; s.links[i].repos = move e.repos } else { s.links[i] = move e }
+        return
+    }
+    s.links.push(move e)
+}
+
+fn links_failed(mut s: State) {
+    for i in 0..s.links.len() { if s.links[i].state == CHECKING { s.links[i].state = "failed"; s.links[i].text = "BReview could not check this. Test it again." } }
+}
+
+fn used_links(s: State) -> Vec<Link> { s.links.filter({ l => !l.repos.is_empty() }) }
+
+fn linked(s: State) -> u64 { let n: u64 = 0; for l in used_links(s) { if l.state == "done" { n += 1 } }; n }
+
+fn link_repos(s: State) -> u64 { let n: u64 = 0; for l in s.links { n += l.repos.len() }; n }
+
+fn steps_left(steps: Vec<LinkStep>) -> u64 { let n: u64 = 0; for x in steps { if x.state != "done" && x.state != "optional" { n += 1 } }; n }
+
+fn part_done(s: State, part: u64) -> bool {
+    if part == 1 { return link_repos(s) > 0 }
+    if part == 2 { let used = used_links(s); return used.any({ l => l.supported }) && !used.any({ l => l.supported && l.state != "done" }) }
+    s.ready
+}
+
+// The part that the reviewer opened, or else the first one that is not done.
+fn open_part(s: State) -> u64 {
+    if s.part != 0 { return s.part }
+    if s.links.is_empty() || s.agents.is_empty() || s.links.any({ l => l.state == CHECKING }) { return LATER }
+    for part in 1..4 { if !part_done(s, part) { return part } }
+    LATER
+}
+
+fn can_start(s: State) -> bool { s.ready && linked(s) > 0 }

@@ -70,6 +70,23 @@ namespace breview
 @derive(std.Json) pub struct Item { key: str, section: str, label: str, about: str, value: str, own: bool, options: Vec<Choice> }
 
 @derive(std.Json) struct SettingsEvent { r#type: str, repo: str, repos: Vec<str>, items: Vec<Item> }
+// A chosen folder. "ask" is what only the user knows: nothing, "remote" or "service".
+@derive(std.Json) pub struct FolderLine { state: str = "", text: str = "", menu: str = "" }
+@derive(std.Json) pub struct Folder {
+    r#type: str = "", key: str = "", path: str = "", name: str = "", copy: bool = false, server: str = "", remote: str = "", address: str = "", remotes: Vec<Choice> = []
+    service: str = "", services: Vec<Choice> = [], connection: str = "", accounts: Vec<Choice> = [], lines: Vec<FolderLine> = [], action: str = "", counted: bool = false
+    result: str = "", note: str = "", waited: u64 = 0
+}
+@derive(std.Json) struct FolderAsk { key: str, path: str, remote: str, service: str, connection: str }
+@derive(std.Json) struct FoundEvent { r#type: str, value: str, rows: Vec<Folder>, state: str, text: str, action: str, server: str = "" }
+@derive(std.Json) struct AddingEvent { r#type: str, key: str, state: str, text: str }
+@derive(std.Json) struct AddRequest { action: str, folders: Vec<FolderAsk>, address: str, into: str, repo: str, value: str, open_repo: str, open_number: u64 }
+@derive(std.Json) struct AddressEvent { r#type: str, address: str, state: str, text: str }
+@derive(std.Json) struct ClonedEvent { r#type: str, path: str, text: str }
+@derive(std.Json) pub struct PlaceEvent {
+    r#type: str = "", repo: str = "", folder: str = "", path: str = "", problem: str = "", remote: str = "", address: str = "", alias: str = "", last: bool = false, server: str = ""
+    remotes: Vec<Choice> = [], connection: str = "", connections: Vec<Choice> = [], services: Vec<Choice> = [], state: str = "", text: str = "", action: str = "", service: str = "", more: bool = false
+}
 @derive(std.Json) struct SettingsRequest { action: str, repo: str, key: str, value: str, open_repo: str, open_number: u64 }
 @derive(std.Json) pub struct Step { title: str, about: str, command: str, link: str, state: str }
 @derive(std.Json) struct GuideEvent { r#type: str, agent: str, agents: Vec<Choice>, steps: Vec<Step> }

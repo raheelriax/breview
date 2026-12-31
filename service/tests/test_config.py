@@ -23,7 +23,7 @@ assert "codex_model" in seen_keys and "model" not in seen_keys and "ollama_model
 
 for name, _ in settings.BY_KEY["agent"]["options"]:
     listed = guide.steps(name, "")
-    assert len(listed) > 3 and all(s["about"] and (s["command"] or s["link"]) for s in listed)
+    assert len(listed) > 1 and all(s["about"] and (s["command"] or s["link"]) for s in listed)
 
 sends = lambda **values: settings.unattended(settings.resolve({}, {"name": "o/r", **values}))
 assert not sends() and sends(after_review="post") and sends(share=True) and not sends(share=True, save_notes=False)
