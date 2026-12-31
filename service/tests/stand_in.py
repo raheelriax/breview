@@ -2,7 +2,7 @@
 from dataclasses import fields, replace
 
 from hosts.answers import Check, Description, Label, PullRequest, RecentPull, Review, ReviewRequest, Seen, Status
-from hosts.contract import Features, Origin
+from hosts.contract import Connection, Features, Origin
 from tests.helpers import all_posted, git, work
 
 LINK = "https://code.example/acme/orders/7"
@@ -13,7 +13,7 @@ SEEN = Seen(checks="failed", checks_text="1 of 1 check failed", conflict=True)
 
 
 class Bare(Origin):
-    name = "Plainhub"
+    name, connection = "Plainhub", Connection("test", "code.example")
     features = Features(pulls=True)
     talk, said = (), ()
 
@@ -25,9 +25,6 @@ class Bare(Origin):
 
     def lookup(self, path):
         return path, False
-
-    def identify(self, folder):
-        return "acme/orders", False
 
     def clone_url(self, repo):
         return str(work)

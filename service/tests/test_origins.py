@@ -189,7 +189,7 @@ def neutral(adapter, repo):
     assert not adapter.features.conversation or all(isinstance(r, Remark) for r in adapter.conversation(repo, 7))
     assert not adapter.features.viewed or all(isinstance(path, str) for path in adapter.viewed(repo, 7)[1])
     assert adapter.parse_link(adapter.pull_url(repo, 7)) == (repo["name"], 7) and len(adapter.refs(pr.number, pr.base)) == 2
-    assert adapter.lookup(repo["name"]) == adapter.identify(Path()) == (repo["name"], False)
+    assert adapter.lookup(repo["name"]) == (repo["name"], False)
 
 
 neutral(origin, {"name": "acme/orders", "ticket": r"AB-\d+"})
@@ -203,10 +203,16 @@ assert (moved.line, moved.lines, moved.may_resolve) == (None, [7, 9], False)
 assert github.thread({**THREAD, "subjectType": "FILE", "line": None, "originalLine": None}).lines == []
 assert origin.viewed({"name": "acme/orders"}, 7) == ("h1", {"a.ts", "né b/x\u2028.ts"})
 sent = []
-localgit.run = lambda *command, **_: sent.append(command) or "PR_node h1\n"
+localgit.run = lambda *command, env, **_: sent.append(command) or "PR_node h1\n"
 for on, change in ((True, "{markFileAsViewed("), (False, "{unmarkFileAsViewed(")):
     origin.set_viewed({"name": "acme/orders"}, 7, "h1", "@a.ts", on)
     assert change in sent[-1][4] and sent[-1][5:] == ("-f", "id=PR_node", "-f", "path=@a.ts")
+origin.set_resolved({"name": "acme/orders"}, 7, "T1", True)
+assert "{resolveReviewThread(" in sent[-1][4] and sent[-1][-1] == "id=T1"
+origin.set_resolved({"name": "acme/orders"}, 7, "T1", False)
+assert "{unresolveReviewThread(" in sent[-1][4]
+origin.comment({"name": "acme/orders"}, 7, "Good")
+assert "repos/acme/orders/issues/7/comments" in sent[-1] and "POST" in sent[-1]
 try:
     origin.set_viewed({"name": "acme/orders"}, 7, "older", "a.ts", True)
     raise AssertionError("a file of an older commit must not be marked")

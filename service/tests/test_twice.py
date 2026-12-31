@@ -76,5 +76,5 @@ for text in (review.prompt_for("t", "n", [], [], ((), ()), told), whole.prompt_f
     assert "In my own words" in text and "Never report the same problem again" in text
 assert prompts.posted_for([]) == []
 
-localgit.run = lambda *_: "\n".join(json.dumps({"path": "a", "side": "RIGHT", "body": "b", "author": who, "lines": [1, 1]}) for who in ("me", "bo"))
+localgit.run = lambda *_, **__: "\n".join(json.dumps({"path": "a", "side": "RIGHT", "body": "b", "author": who, "lines": [1, 1]}) for who in ("me", "bo"))
 assert [c.author for c in own_comments({"name": "o/r"}, 1)] == ["me"], "only the reviewer's own comments count"

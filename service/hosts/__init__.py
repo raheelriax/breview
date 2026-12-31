@@ -1,11 +1,13 @@
-"""The origins BReview is connected to. A new one is an adapter in this folder and one line in CONNECTIONS."""
-from dataclasses import asdict
+"""The origins BReview is connected to. A new service is an adapter in this folder and one line in SERVICES."""
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from hosts.contract import Origin, mismatches
+from hosts import remotes
+from hosts.contract import Connection, Origin, mismatches
 from hosts.github import GitHub
 
 FIRST = "github.com"
+SERVICES: dict[str, type[Origin]] = {"github": GitHub}
 CONNECTIONS: dict[str, Origin] = {FIRST: GitHub()}
 
 for _origin in CONNECTIONS.values():
@@ -13,8 +15,99 @@ for _origin in CONNECTIONS.values():
         raise TypeError("; ".join(_wrong))
 
 
+class Missing(Origin):
+    """Stands in for a connection that is not there, so that only its own repositories stop working."""
+
+    def __init__(self, server: str):
+        self.name, self.connection = server, Connection("", server)
+
+    def lookup(self, path: str) -> tuple[str, bool]:
+        raise RuntimeError(f"BReview has no connection to {self.name}")
+
+    def clone_url(self, repo: dict) -> str:
+        raise RuntimeError(f"BReview has no connection to {self.name}")
+
+
+@dataclass(frozen=True)
+class Found:
+    """A repository that a connection could read."""
+    name: str
+    public: bool
+    origin: Origin
+
+
+def connect(config: dict):
+    """Adds the connections of the config file to the first one, which is there without any setup."""
+    for given in config.get("connections", []):
+        try:
+            connection = Connection(**given)
+        except TypeError:
+            raise ValueError("A connection in the config file needs a service and a server, and may have an account and ssh") from None
+        if connection.service not in SERVICES or not remotes.SERVER.fullmatch(connection.server):
+            raise ValueError(f"The connection to {connection.server or 'a server'} in the config file is not one that BReview knows")
+        if connection.id not in CONNECTIONS or CONNECTIONS[connection.id].connection != connection:
+            CONNECTIONS[connection.id] = SERVICES[connection.service](connection)
+
+
 def get(repo: dict) -> Origin:
-    return CONNECTIONS[repo.get("connection", FIRST)]
+    """A repository without a connection uses the first one of its server."""
+    if key := repo.get("connection"):
+        return CONNECTIONS.get(key) or Missing(key)
+    server = server_of(repo.get("name", ""))
+    return next((o for o in CONNECTIONS.values() if o.connection.server == server), None) or Missing(server)
+
+
+def server_of(name: str) -> str:
+    """Only a server has a dot or a port in the first part of a repository's name."""
+    first = name.split("/")[0]
+    return first if remotes.SERVER.fullmatch(first) else FIRST
+
+
+def candidates(server: str):
+    """The connections to a server, then the accounts that are signed in there without one. The later ones are only asked for when needed."""
+    known = [o for o in CONNECTIONS.values() if server in (o.connection.server, o.connection.ssh)]
+    yield from known
+    for service, adapter in SERVICES.items():
+        accounts = adapter.accounts(server)
+        taken = {o.connection.account or accounts[0] for o in known if accounts}
+        yield from (adapter(Connection(service, server, account)) for account in accounts if account not in taken)
+
+
+def find(server: str, path: str) -> Found:
+    """The repository through the first connection that can read it. A new account becomes a connection, but nothing is saved here."""
+    failed = None
+    for origin in candidates(server):
+        try:
+            real, public = origin.lookup(path)
+        except RuntimeError as error:
+            failed = failed or error
+            continue
+        CONNECTIONS.setdefault(origin.connection.id, origin)
+        home = origin.connection.server
+        return Found(real if home == FIRST else f"{home}/{real}", public, origin)
+    raise failed or RuntimeError(f"BReview has no connection to {server}")
+
+
+def identify(folder: Path) -> Found:
+    """The repository in a folder, from the first of its remotes that can be read."""
+    failed = RuntimeError("This folder has no remote on a server")
+    for number, remote in enumerate(remotes.of(folder)):
+        try:
+            return find(remote.server, remote.path)
+        except RuntimeError as error:
+            failed = failed if number else error
+    raise failed
+
+
+def keep(config: dict, entry: dict, origin: Origin):
+    """Saves which connection a repository uses. The first one is never written, so older config files stay as they are."""
+    connection = origin.connection
+    if connection.id == FIRST or "connection" in entry:
+        return
+    entry["connection"] = connection.id
+    saved = config.setdefault("connections", [])
+    if connection.id not in [Connection(**one).id for one in saved]:
+        saved.append({key: value for key, value in asdict(connection).items() if value})
 
 
 def having(feature: str) -> list[Origin]:
@@ -23,27 +116,13 @@ def having(feature: str) -> list[Origin]:
 
 def grouped(repos: list[dict]) -> list[tuple[Origin, list[dict]]]:
     """The repositories of each connection, because one call can only ask one of them."""
-    groups: dict[str, list[dict]] = {}
-    for repo in repos:
-        groups.setdefault(repo.get("connection", FIRST), []).append(repo)
-    return [(CONNECTIONS[key], group) for key, group in groups.items()]
+    return [(origin, group) for origin in CONNECTIONS.values() if (group := [r for r in repos if get(r) is origin])]
 
 
 def described(repos: list[dict]) -> dict:
     """What the app needs to show only what each repository's origin supports."""
     return {"type": "origins", "origins": [{"id": key, "name": origin.name, "features": asdict(origin.features),
-                                            "repos": [r["name"] for r in repos if r.get("connection", FIRST) == key]} for key, origin in CONNECTIONS.items()]}
-
-
-def identify(folder: Path) -> tuple[str, bool]:
-    """The repository in a folder, from the first connection that knows it."""
-    failed = RuntimeError("No connection knows this repository")
-    for origin in CONNECTIONS.values():
-        try:
-            return origin.identify(folder)
-        except RuntimeError as error:
-            failed = error
-    raise failed
+                                            "repos": [r["name"] for r in repos if get(r) is origin]} for key, origin in CONNECTIONS.items()]}
 
 
 def parse_link(link: str) -> tuple[str, int] | None:

@@ -22,17 +22,17 @@ def git(clone: Path, *args, send: bytes | None = None, env: dict | None = None) 
     return _run("git", "-C", clone, *args, send=send, env=env)
 
 
-def auth(repo: dict) -> tuple:
-    return tuple(a for k, v in get(repo).git_auth(repo) for a in ("-c", f"{k}={v}"))
+def auth(repo: dict) -> list[str]:
+    return get(repo).git_options(repo)
 
 
 def fetch(repo: dict, clone: Path) -> str:
     """The latest shared commit, or an empty string when nobody has shared yet."""
-    found = git(clone, *auth(repo), "ls-remote", "origin", REF).split()
+    found = git(clone, *auth(repo), "ls-remote", "origin", REF, env=get(repo).env()).split()
     if not found:
         return ""
     if subprocess.run(["git", "-C", str(clone), "cat-file", "-e", found[0]], capture_output=True).returncode:
-        git(clone, *auth(repo), "fetch", "-q", "--no-tags", "origin", f"+{REF}:{REF}")
+        git(clone, *auth(repo), "fetch", "-q", "--no-tags", "origin", f"+{REF}:{REF}", env=get(repo).env())
     return found[0]
 
 
@@ -102,7 +102,7 @@ def commit(clone: Path, who: dict, parent: str, path: str, content: bytes, messa
 
 def push(repo: dict, clone: Path, new: str) -> bool:
     """Never forced. False when someone else shared first."""
-    done = subprocess.run(["git", "-C", str(clone), *auth(repo), "push", "-q", "origin", f"{new}:{REF}"], capture_output=True, timeout=120)
+    done = subprocess.run(["git", "-C", str(clone), *auth(repo), "push", "-q", "origin", f"{new}:{REF}"], capture_output=True, timeout=120, env=get(repo).env())
     if done.returncode == 0:
         return True
     reason = done.stderr.decode(errors="replace")
