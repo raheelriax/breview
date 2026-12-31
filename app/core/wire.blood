@@ -70,6 +70,19 @@ namespace breview
 @derive(std.Json) pub struct Item { key: str, section: str, label: str, about: str, value: str, own: bool, options: Vec<Choice> }
 
 @derive(std.Json) struct SettingsEvent { r#type: str, repo: str, repos: Vec<str>, items: Vec<Item> }
+// A chosen folder. "ask" is what only the user knows: nothing, "remote" or "service".
+@derive(std.Json) pub struct Folder {
+    r#type: str = "", path: str = "", name: str = "", remote: str = "", address: str = "", remotes: Vec<str> = [], service: str = "", services: Vec<Choice> = []
+    state: str = "", text: str = "", ask: str = "", counted: bool = false, connect: bool = false
+}
+@derive(std.Json) struct FolderAsk { path: str, remote: str, service: str }
+@derive(std.Json) struct AddRequest { action: str, folders: Vec<FolderAsk>, address: str, into: str, repo: str, value: str, open_repo: str, open_number: u64 }
+@derive(std.Json) struct AddressEvent { r#type: str, address: str, state: str, text: str }
+@derive(std.Json) struct ClonedEvent { r#type: str, path: str, text: str }
+@derive(std.Json) pub struct PlaceEvent {
+    r#type: str = "", repo: str = "", folder: str = "", path: str = "", missing: bool = false, remote: str = "", address: str = "", alias: str = "", server: str = ""
+    remotes: Vec<str> = [], connection: str = "", connections: Vec<Choice> = [], state: str = "", text: str = "", connect: bool = false
+}
 @derive(std.Json) struct SettingsRequest { action: str, repo: str, key: str, value: str, open_repo: str, open_number: u64 }
 @derive(std.Json) pub struct Step { title: str, about: str, command: str, link: str, state: str }
 @derive(std.Json) struct GuideEvent { r#type: str, agent: str, agents: Vec<Choice>, steps: Vec<Step> }

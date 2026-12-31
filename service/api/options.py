@@ -95,6 +95,10 @@ class Options:
                     settings.resolve(config, repo)
                 settings.save(config, self.config)
                 self.load()
+        self.show_settings(name, [name] if action == "add" else [], args, emit, action != "show")
+
+    def show_settings(self, name, added, args, emit, changed=True):
+        """The settings of one repository, and after a change everything else that may look different now."""
         config = settings.read(self.config)
         repo = settings.entry(config, name) or {"name": name} if name else None
         items = settings.listing(config, repo)
@@ -102,11 +106,14 @@ class Options:
             items = [item for item in items if item["key"] != "share"]
         emit(described(list(self.repos.values())))
         emit({"type": "settings", "repo": name, "repos": list(self.repos), "items": items})
-        if action == "show":
+        if not changed:
             return
         self.emit_prs(emit)
-        if action == "add":
-            self.refresh(self.repos[name])
+        for one in added:
+            try:
+                self.refresh(self.repos[one])
+            except (RuntimeError, OSError, subprocess.SubprocessError):
+                continue
             self.emit_prs(emit)
         if args["open_repo"] in self.repos and args["open_number"]:
             repo = self.repos[args["open_repo"]]

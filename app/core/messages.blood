@@ -143,6 +143,20 @@ pub enum Msg {
     AddRepo
     RemoveRepo { repo: str }
     NameRepo { on: bool }
+    AddWith { by: AddBy }
+    PickFolder { why: str }
+    DropFolder { at: u64 }
+    FolderRemote { at: u64, value: str }
+    FolderService { at: u64, value: str }
+    Address(ui.FieldChange)
+    Into(ui.FieldChange)
+    CheckAddress
+    Clone
+    CloneSecond
+    KeepFolders
+    Reveal { path: str }
+    Move { what: str, value: str }
+    OpenPick { key: str }
     Guide
     CloseGuide
     CheckSteps

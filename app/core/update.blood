@@ -16,6 +16,8 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
         s.typed = []
         for i in s.items { let f = ui.TextField {}; f.set(i.value); s.typed.push(move f) }
         s.notice = ""
+        if s.keeping { s.keeping = false; s.adding = false; s.folders = []; s.new_repo.set("") }
+        if s.settings && !s.scope.is_empty() { ask_place(mut s) }
         update_if_allowed(mut s)
         if s.settings && s.items.any({ i => i.key == "prompt" }) { clear_prompt(mut s, PROMPT_WIDE); ask_prompt(mut s, .None) }
         return
@@ -26,7 +28,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
         s.agents = move e.agents
         s.steps = move e.steps
         s.guiding = true
-        s.dressing = false; s.about = false
+        s.dressing = false; s.about = false; s.adding = false
         s.ready = !s.steps.any({ x => x.state == "todo" })
         s.notice = ""
         return
@@ -37,6 +39,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"kept\"") { s.kept = std.json.decode<Session>(std.json.decode<TextEvent>(line)?.text)?; reopen(mut s); return }
     let e = std.json.decode<TextEvent>(line)?
     if e.r#type == "posted" { s.panel = false; ask_status(mut s) }
+    s.keeping = false
     s.notice = move e.text
 }
 
@@ -159,7 +162,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Restart => { s.menu = .Closed; if at_work(s).is_empty() { leave(mut s) } else { pose(mut s, .Restart, mut cmds) } },
         Msg.Sure => agree(mut s, mut cmds),
         Msg.Keep => { let back = s.question == Question.Discard; s.question = .None; if back { focus_box(s, mut cmds) } else { cmds.focus(ui.Id.none()) } },
-        Msg.GoHome => { if s.number > 0 { park(mut s); show_home(mut s); rebuild_nav(mut s) }; s.settings = false; s.guiding = false; s.dressing = false; s.about = false },
+        Msg.GoHome => { if s.number > 0 { park(mut s); show_home(mut s); rebuild_nav(mut s) }; s.settings = false; s.guiding = false; s.dressing = false; s.about = false; s.adding = false },
         Msg.ShowSplit { on } => {
             s.menu = .Closed
             if s.split == on { return }
@@ -307,12 +310,12 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Settings => {
             s.settings = !s.settings
             s.guiding = false
-            s.dressing = false; s.about = false
+            s.dressing = false; s.about = false; s.adding = false
             s.picking = ""
             s.notice = ""
             if s.settings { let at = s.repo.clone(); setting(mut s, "show", at, "", "") }
         },
-        Msg.Scope { repo } => { s.guiding = false; s.dressing = false; s.about = false; s.picking = ""; s.notice = ""; setting(mut s, "show", repo, "", "") },
+        Msg.Scope { repo } => { s.guiding = false; s.dressing = false; s.about = false; s.adding = false; s.picking = ""; s.notice = ""; setting(mut s, "show", repo, "", "") },
         Msg.Set { item, value } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "set", at, key, value) },
         Msg.Default { item } => {
             if s.items[item].key == "prompt" { pose(mut s, .DropPrompt { item: item }, mut cmds); return }
@@ -321,9 +324,23 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.Typing { item, change } => { let _ = s.typed[item].apply_change(change) },
         Msg.SaveText { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); let text = s.typed[item].value.clone(); setting(mut s, "set", at, key, text) },
         Msg.RepoName(change) => { let _ = s.new_repo.apply_change(change) },
-        Msg.AddRepo => { let name = s.new_repo.value.trim().clone(); if !name.is_empty() { s.adding = false; s.new_repo.set(""); setting(mut s, "add", "", "", name) } },
+        Msg.AddRepo => { let name = s.new_repo.value.trim().clone(); if !name.is_empty() && !s.keeping { s.keeping = true; setting(mut s, "add", "", "", name) } },
         Msg.RemoveRepo { repo } => pose(mut s, .RemoveRepo { repo: repo }, mut cmds),
-        Msg.NameRepo { on } => { s.adding = on; s.new_repo.set("") },
+        Msg.NameRepo { on } => { if on { open_adding(mut s) } else { s.adding = false; s.notice = "" } },
+        Msg.AddWith { by } => { s.adding_by = by; s.picking = ""; s.notice = "" },
+        Msg.PickFolder { why } => { s.picking = ""; s.want_folder = why },
+        Msg.DropFolder { at } => { s.picking = ""; let gone = s.folders[at].path.clone(); s.folders = s.folders.filter({ f => f.path != gone }) },
+        Msg.FolderRemote { at, value } => { s.picking = ""; s.folders[at].remote = value; s.folders[at].service = ""; look_at(mut s, at) },
+        Msg.FolderService { at, value } => { s.picking = ""; s.folders[at].service = value; look_at(mut s, at) },
+        Msg.Address(change) => { let _ = s.address.apply_change(change); s.address_due = true; s.address_state = ""; s.address_text = ""; s.clone_wrong = "" },
+        Msg.Into(change) => { let _ = s.into.apply_change(change); s.clone_wrong = "" },
+        Msg.CheckAddress => check_address(mut s),
+        Msg.Clone => clone_address(mut s),
+        Msg.CloneSecond => s.clone_seconds += 1,
+        Msg.KeepFolders => keep_folders(mut s),
+        Msg.Reveal { path } => s.want_reveal = path,
+        Msg.Move { what, value } => { s.picking = ""; move_place(mut s, what, value) },
+        Msg.OpenPick { key } => s.picking = if s.picking == key { "" } else { key },
         Msg.Guide => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "show", "", 0) },
         Msg.CheckSteps => { s.notice = "Checking your setup"; s.copied = 0; let name = s.agent.clone(); guide(mut s, "show", name, 0) },
         Msg.ChooseAgent { name } => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "choose", name, 0) },
@@ -349,8 +366,8 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         },
         Msg.Stay => {},
         Msg.ToggleAgent => toggle_agent(mut s),
-        Msg.Appearance => { s.guiding = false; s.dressing = true; s.about = false; s.picking = ""; s.notice = ""; setting(mut s, "show", "", "", "") },
-        Msg.About => { s.guiding = false; s.dressing = false; s.about = true; s.picking = ""; s.notice = ""; setting(mut s, "show", "", "", "") },
+        Msg.Appearance => { s.guiding = false; s.dressing = true; s.about = false; s.adding = false; s.picking = ""; s.notice = ""; setting(mut s, "show", "", "", "") },
+        Msg.About => { s.guiding = false; s.dressing = false; s.about = true; s.adding = false; s.picking = ""; s.notice = ""; setting(mut s, "show", "", "", "") },
         Msg.PickLook { who } => {
             s.picking = if s.picking == who { "" } else { who.clone() }
             s.mark_at = 0

@@ -8,6 +8,8 @@ from hosts.github import GitHub
 
 FIRST = "github.com"
 SERVICES: dict[str, type[Origin]] = {"github": GitHub}
+KNOWN = {FIRST: "github", "gitlab.com": "gitlab", "bitbucket.org": "bitbucket"}
+TITLES = {"github": "GitHub Enterprise", "gitlab": "GitLab", "bitbucket": "Bitbucket Data Center", "other": "Something else"}
 CONNECTIONS: dict[str, Origin] = {FIRST: GitHub()}
 
 for _origin in CONNECTIONS.values():
@@ -63,6 +65,27 @@ def server_of(name: str) -> str:
     return first if remotes.SERVER.fullmatch(first) else FIRST
 
 
+def full_name(server: str, path: str) -> str:
+    return path if server == FIRST else f"{server}/{path}"
+
+
+def short_name(name: str) -> str:
+    """A repository's path on its own server."""
+    return name.removeprefix(f"{server_of(name)}/")
+
+
+def service_of(server: str) -> str:
+    """What runs on a server, as far as BReview can tell without asking it. Empty when it cannot."""
+    if server in KNOWN:
+        return KNOWN[server]
+    mine = next((o.connection.service for o in CONNECTIONS.values() if server in (o.connection.server, o.connection.ssh)), "")
+    return mine or next((service for service, adapter in SERVICES.items() if adapter.accounts(server)), "")
+
+
+def title(service: str, server: str) -> str:
+    return {"github": "GitHub", "bitbucket": "Bitbucket"}.get(service, TITLES[service]) if server in KNOWN else TITLES[service]
+
+
 def candidates(server: str):
     """The connections to a server, then the accounts that are signed in there without one. The later ones are only asked for when needed."""
     known = [o for o in CONNECTIONS.values() if server in (o.connection.server, o.connection.ssh)]
@@ -83,8 +106,7 @@ def find(server: str, path: str) -> Found:
             failed = failed or error
             continue
         CONNECTIONS.setdefault(origin.connection.id, origin)
-        home = origin.connection.server
-        return Found(real if home == FIRST else f"{home}/{real}", public, origin)
+        return Found(full_name(origin.connection.server, real), public, origin)
     raise failed or RuntimeError(f"BReview has no connection to {server}")
 
 

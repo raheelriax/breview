@@ -1,0 +1,77 @@
+namespace breview
+
+priv fn sent(s: State, at: u64) -> AddRequest fails { std.json.Bad } { std.json.decode<AddRequest>(s.add_posts[at].body)? }
+
+priv fn folder_line(path: str, more: str) -> str { "{\"type\": \"folder\", \"path\": \"$path\", \"name\": \"x\"$more}" }
+
+test "chosen folders are looked at once, answered by path and only the good ones are added" {
+    let s = new_state()
+    s.settings = true
+    press(mut s, Msg.NameRepo { on: true })
+    assert s.adding && s.into.value == "~/Code"
+    press(mut s, Msg.PickFolder { why: "add" })
+    assert s.want_folder == "add"
+    take_folders(mut s, "add", ["/c/orders", "/c/notes"])
+    take_folders(mut s, "add", ["/c/orders"])
+    assert s.folders.len() == 2 && s.folders[1].name == "notes" && s.add_posts.len() == 1 && sent(s, 0)?.folders.len() == 2
+    add_event(mut s, folder_line("/c/notes", ", \"state\": \"failed\", \"text\": \"no\""))?
+    add_event(mut s, folder_line("/c/orders", ", \"state\": \"attention\", \"remote\": \"upstream\", \"remotes\": [\"upstream\", \"origin\"], \"counted\": true"))?
+    add_event(mut s, folder_line("/c/gone", ", \"counted\": true"))?
+    assert to_add(s) == 1 && s.folders[1].state == "failed"
+    press(mut s, Msg.FolderRemote { at: 0, value: "origin" })
+    assert s.folders[0].state == CHECKING && to_add(s) == 0 && sent(s, 1)?.folders[0].remote == "origin"
+    add_event(mut s, folder_line("/c/orders", ", \"state\": \"done\", \"remote\": \"origin\", \"counted\": true"))?
+    press(mut s, Msg.KeepFolders)
+    press(mut s, Msg.KeepFolders)
+    assert s.changes.len() == 1 && s.changes[0].path == "/add" && std.json.decode<AddRequest>(s.changes[0].body)?.folders[0].remote == "origin"
+    change_event(mut s, "{\"type\": \"error\", \"text\": \"no\"}")?
+    assert s.adding && !s.keeping && s.notice == "no" && s.folders.len() == 2
+    press(mut s, Msg.DropFolder { at: 1 })
+    press(mut s, Msg.KeepFolders)
+    change_event(mut s, "{\"type\": \"settings\", \"repo\": \"acme/orders\", \"repos\": [\"acme/orders\"], \"items\": []}")?
+    assert !s.adding && s.folders.is_empty() && s.scope == "acme/orders" && s.place.state == CHECKING && sent(s, 2)?.action == "place"
+}
+
+test "a clone becomes a folder to add, and a failure stays beside the address" {
+    let s = new_state()
+    press(mut s, Msg.NameRepo { on: true })
+    press(mut s, Msg.AddWith { by: .Clone })
+    s.address.set("git@git.acme.example:acme/catalog.git")
+    add_event(mut s, "{\"type\": \"address\", \"address\": \"git@other\", \"state\": \"done\", \"text\": \"old\"}")?
+    assert s.address_text.is_empty()
+    press(mut s, Msg.Clone)
+    press(mut s, Msg.Clone)
+    press(mut s, Msg.CloneSecond)
+    assert s.cloning == "acme/catalog" && s.clone_seconds == 1 && s.add_posts.len() == 1
+    add_event(mut s, "{\"type\": \"cloned\", \"path\": \"\", \"text\": \"Could not clone. No.\"}")?
+    assert s.cloning.is_empty() && s.clone_wrong == "Could not clone. No." && s.address.value.len() > 0
+    press(mut s, Msg.Clone)
+    add_event(mut s, "{\"type\": \"cloned\", \"path\": \"/c/catalog\", \"text\": \"\"}")?
+    assert s.adding_by == AddBy.Folder && s.folders[0].path == "/c/catalog" && sent(s, 2)?.action == "look"
+    assert short_address("ssh://git@h.example:7999/a/b.git") == "a/b" && short_address("git@h.example:billing.git") == "billing"
+}
+
+test "a repository shows its folder, remote and connection, and a menu changes them" {
+    let s = new_state()
+    s.settings = true
+    s.scope = "acme/orders"
+    s.scopes = ["acme/orders"]
+    hosted(mut s, "GitHub", everything(), ["acme/orders"])
+    ask_place(mut s)
+    add_event(mut s, "{\"type\": \"place\", \"repo\": \"acme/web\", \"state\": \"done\"}")?
+    assert s.place.state == CHECKING
+    add_event(mut s, "{\"type\": \"place\", \"repo\": \"acme/orders\", \"folder\": \"~/Code/orders\", \"path\": \"/c/orders\", \"remote\": \"origin\", \"remotes\": [\"origin\"], \"address\": \"git@work:acme/orders.git\", \"alias\": \"work\", \"server\": \"github.com\", \"connection\": \"github.com\", \"connections\": [{\"value\": \"github.com\", \"label\": \"GitHub · rr-acme\"}, {\"value\": \"rr-home@github.com\", \"label\": \"GitHub · rr-home\"}], \"state\": \"done\", \"text\": \"ok\"}")?
+    press(mut s, Msg.OpenPick { key: "connection" })
+    let w = ui.Scene.open<Msg>(1024, 1100.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let at = w.rect_of(frame("options").child("rows").child("drop").child("menu").child("rr-home@github.com")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert at.w > 100.0
+    w.input_with(mut s, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 }, draw, routed)
+    let asked = std.json.decode<AddRequest>(s.changes[0].body)?
+    assert asked.action == "connection" && asked.repo == "acme/orders" && asked.value == "rr-home@github.com" && s.picking.is_empty()
+    take_folders(mut s, "acme/other", ["/c/x"])
+    assert s.changes.len() == 1
+}

@@ -34,23 +34,30 @@ def told(remote: Remote, worked: bool, said: str) -> dict:
     return step(title, "attention", f"Your key works for {host}, but it cannot read {remote.path}.")
 
 
-def short(path: str) -> str:
+def home_as_tilde(path: str) -> str:
     home = f"{Path.home()}/"
-    path = f"~/{path.removeprefix(home)}" if path.startswith(home) else path
-    return re.sub(r"([^A-Za-z0-9._/~+-])", r"\\\1", path)
+    return f"~/{path.removeprefix(home)}" if path.startswith(home) else path
 
 
-def ssh(remote: Remote | None, folder: Path | None) -> dict:
-    """Asks the repository itself, with the ssh and the keys that git uses there. It never trusts a server and never waits for an answer."""
-    if not remote or not remote.ssh:
-        return step("SSH access", "done", "Not needed. The code is read over HTTPS.")
+def short(path: str) -> str:
+    return re.sub(r"([^A-Za-z0-9._/~+-])", r"\\\1", home_as_tilde(path))
+
+
+def careful(folder: Path | None) -> dict:
+    """The environment for git with the ssh and the keys it uses there. It never trusts a server and never waits for an answer."""
     try:
         own = localgit.run("git", *(("-C", folder) if folder else ()), "config", "core.sshCommand").strip()
     except RuntimeError:
         own = ""
-    env = {**os.environ, "GIT_SSH_COMMAND": f"{own or os.environ.get('GIT_SSH_COMMAND') or 'ssh'} {CAREFUL}", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+    return {**os.environ, "GIT_SSH_COMMAND": f"{own or os.environ.get('GIT_SSH_COMMAND') or 'ssh'} {CAREFUL}", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+
+
+def ssh(remote: Remote | None, folder: Path | None) -> dict:
+    """Asks the repository itself."""
+    if not remote or not remote.ssh:
+        return step("SSH access", "done", "Not needed. The code is read over HTTPS.")
     try:
-        done = subprocess.run(["git", "ls-remote", "--", remote.url, "HEAD"], capture_output=True, timeout=30, env=env, stdin=subprocess.DEVNULL)
+        done = subprocess.run(["git", "ls-remote", "--", remote.url, "HEAD"], capture_output=True, timeout=30, env=careful(folder), stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return told(remote, False, SILENT[1])
     return told(remote, done.returncode == 0, done.stderr.decode(errors="replace"))

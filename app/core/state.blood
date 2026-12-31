@@ -134,6 +134,22 @@ pub struct State {
     slow: bool = false
     fresh: Option<(u64, u64)> = .None
     adding: bool = false
+    adding_by: AddBy = .Folder
+    keeping: bool = false
+    folders: Vec<Folder> = []
+    address: ui.TextField = ui.TextField {}
+    into: ui.TextField = ui.TextField {}
+    address_due: bool = false
+    address_state: str = ""
+    address_text: str = ""
+    cloning: str = ""
+    clone_seconds: u64 = 0
+    clone_wrong: str = ""
+    place: PlaceEvent = PlaceEvent {}
+    add_posts: Vec<Post> = []
+    add_in: std.bytes.Bytes
+    want_folder: str = ""
+    want_reveal: str = ""
     question: Question = .None
     ready: bool = true
     start_open: bool = false
@@ -200,6 +216,6 @@ fn empty_list(row: f32) -> ui.VList { ui.VList.from(MAX_ROWS, 0, [], [], LIST_ST
 fn new_state() -> State {
     State {
         theme: theme_named(""), nav_list: empty_list(PR_ROW), files_list: empty_list(FILE_ROW), diff_list: empty_list(DIFF_ROW), agent_list: empty_list(FILE_ROW), repo_list: empty_list(FILTER_ROW), author_list: empty_list(FILTER_ROW),
-        listing: std.bytes.Bytes.new(), home_in: std.bytes.Bytes.new(), opening: std.bytes.Bytes.new(), asking: std.bytes.Bytes.new(), chat_in: std.bytes.Bytes.new(), picture_in: std.bytes.Bytes.new(), changing: std.bytes.Bytes.new(), status_in: std.bytes.Bytes.new(), version_in: std.bytes.Bytes.new(),
+        listing: std.bytes.Bytes.new(), home_in: std.bytes.Bytes.new(), opening: std.bytes.Bytes.new(), asking: std.bytes.Bytes.new(), chat_in: std.bytes.Bytes.new(), picture_in: std.bytes.Bytes.new(), add_in: std.bytes.Bytes.new(), changing: std.bytes.Bytes.new(), status_in: std.bytes.Bytes.new(), version_in: std.bytes.Bytes.new(),
     }
 }
