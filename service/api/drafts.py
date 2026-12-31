@@ -1,6 +1,8 @@
 """The reviewer's draft, and posting it to GitHub."""
 
-from github import client, diff, posting
+import localgit
+from github import diff, posting
+from hosts import get
 from notes.store import taken
 
 
@@ -27,7 +29,7 @@ class Drafts:
                 raise ValueError("This comment was already posted or removed")
             emit({"type": "posted", "text": self.post(repo, number, None, "comment", chosen, args["head"])})
             self.store.keep_review(name, number, DECISIONS["comment"], args["head"])
-        clone = client.bare_clone(repo, self.cache)
+        clone = get(repo).bare_clone(repo, self.cache)
         self.emit_answers(clone, name, number, emit)
         if self.store.chat_drafts(name, number):
             self.emit_chat(clone, name, number, emit)
@@ -42,33 +44,43 @@ class Drafts:
             raise ValueError("Your draft changed. Check it, then submit again")
         text = self.post(repo, number, args["summary"], args["verdict"], drafts, args["head"])
         self.store.keep_review(name, number, DECISIONS[args["verdict"]], args["head"])
-        self.emit_answers(client.bare_clone(repo, self.cache), name, number, emit)
+        clone = get(repo).bare_clone(repo, self.cache)
+        self.emit_answers(clone, name, number, emit)
         if self.store.chat_drafts(name, number):
-            self.emit_chat(client.bare_clone(repo, self.cache), name, number, emit)
+            self.emit_chat(clone, name, number, emit)
         self.emit_prs(emit)
         emit({"type": "posted", "text": text})
 
     def post(self, repo, number, summary, verdict, drafts, head) -> str:
         """Without a summary, the one in the draft is left alone."""
         with self.posting:
-            name, clone = repo["name"], client.bare_clone(repo, self.cache)
+            host = get(repo)
+            name, clone = repo["name"], host.bare_clone(repo, self.cache)
             waiting = {d["id"] for d in self.store.drafts(name, number)}
             if not all(d["id"] in waiting for d in drafts):
                 raise ValueError("These comments were already posted")
-            now = client.one_pr(repo, number)
-            if not head or {now["head"], client.tree(clone, number)[0]} != {head}:
+            now = host.one_pr(repo, number)
+            if not head or {now["head"], localgit.tree(clone, number)[0]} != {head}:
                 raise ValueError("New commits were pushed. Open the pull request again, check your draft, then submit")
-            if verdict != "comment" and now["author"] == client.viewer():
+            if verdict != "comment" and now["author"] == host.viewer(repo):
                 raise ValueError("GitHub only allows comments on your own pull request")
-            files = diff.parse_patch(*client.stored_patch(clone, number), limit=None)
+            files = diff.parse_patch(*localgit.stored_patch(clone, number), limit=None)
             review = posting.build(files, drafts, summary or "", verdict, head)
-            left = posting.unposted(review["comments"], client.own_comments(repo, number)) if review["comments"] else []
-            twice, review["comments"] = len(review["comments"]) - len(left), left
+            left = posting.unposted(review["comments"], host.own_comments(repo, number)) if review["comments"] else []
+            twice, duplicate_ids = len(review["comments"]) - len(left), {c["draft_id"] for c in review["comments"]} - {c["draft_id"] for c in left}
+            review["comments"] = left
             if left or not twice or verdict != "comment" or review["body"] != posting.BELOW:
-                client.submit(repo, number, review)
-            self.store.close_drafts(name, number, [d["id"] for d in drafts], "posted")
-            if summary is not None:
-                self.store.set_summary(name, number, "", "comment")
+                result = host.submit(repo, number, review)
+                posted = duplicate_ids | {d["id"] for d in drafts if result["comments"].get(d["id"]) == "posted"}
+                self.store.close_drafts(name, number, list(posted), "posted")
+                if result["verdict"] == "failed":
+                    raise RuntimeError(result["error"] or "The host refused the review")
+                if summary is not None and result["body"] in ("posted", "skipped"):
+                    self.store.set_summary(name, number, "", "comment")
+            else:
+                self.store.close_drafts(name, number, [d["id"] for d in drafts], "posted")
+                if summary is not None:
+                    self.store.set_summary(name, number, "", "comment")
         count = len(drafts) - twice
         told = f"Posted {count} comment{'' if count == 1 else 's'} to GitHub" if count else "Posted your review to GitHub" if not twice or review["body"] != posting.BELOW else "Nothing new to post"
         return f"{told}, {twice} already there" if twice else told

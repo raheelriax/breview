@@ -2,9 +2,8 @@
 import tempfile
 from pathlib import Path
 
-from api import service
+from api import drafts, service
 from config import settings
-from github import client
 from notes.store import Store
 from tests.helpers import git, note
 
@@ -12,11 +11,23 @@ from tests.helpers import git, note
 sent, config = [], Path(tempfile.mkdtemp()) / "config.json"
 settings.save({"repos": [{"name": "o/r"}]}, config)
 app = service.Service(Store(Path(tempfile.mkdtemp()) / "s.sqlite"), Path(tempfile.mkdtemp()), config)
-client.bare_clone, client.tree, client.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
-client.one_pr, client.viewer = lambda *_: {"head": "h1", "author": "me"}, lambda: "me"
-client.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
-client.own_comments = lambda *_: []
-client.submit = lambda _repo, _number, body: sent.append(body)
+class PretendHost:
+    bare_clone = staticmethod(lambda *_: None)
+    one_pr = staticmethod(lambda *_: {"head": "h1", "author": "me"})
+    viewer = staticmethod(lambda _repo=None: "me")
+    own_comments = staticmethod(lambda *_: [])
+    submit = staticmethod(lambda _repo, _number, review: sent.append(review) or {
+        "url": "url", "comments": {c["draft_id"]: "posted" for c in review["comments"]} | {i: "posted" for i in review.get("folded", [])},
+        "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None})
+
+
+class PretendGit:
+    tree = staticmethod(lambda *_: ("h1", {"a.ts": "1"}))
+    changed = staticmethod(lambda *_: set())
+    stored_patch = staticmethod(lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD")))
+
+
+drafts.get, drafts.localgit = lambda repo: PretendHost, PretendGit
 summary = lambda number: app.store.summary("o/r", number)[0]
 
 

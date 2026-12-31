@@ -3,7 +3,8 @@ import re, subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from github import client, status
+import localgit
+from github import diff, status
 
 MOST, COMMIT = 30_000, re.compile(r"[0-9a-f]{7,40}")
 
@@ -19,11 +20,11 @@ class Lookups:
     """git answers about one pull request: its own commits and those it started from, nothing else in the clone."""
 
     def __init__(self, clone: Path, number: int):
-        self.clone, self.head = clone, client.run("git", "-C", clone, "rev-parse", f"refs/review/{number}/head").strip()
-        self.start = client.run("git", "-C", clone, "merge-base", f"refs/review/{number}/base", self.head).strip()
+        self.clone, self.head = clone, localgit.run("git", "-C", clone, "rev-parse", f"refs/review/{number}/head").strip()
+        self.start = localgit.run("git", "-C", clone, "merge-base", f"refs/review/{number}/base", self.head).strip()
 
     def git(self, *args) -> str:
-        text = client.shown(client.run("git", "-C", self.clone, "--literal-pathspecs", *args, timeout=60)).strip()
+        text = diff.shown(localgit.run("git", "-C", self.clone, "--literal-pathspecs", *args, timeout=60)).strip()
         return text if len(text) <= MOST else text[:MOST] + "\n[cut here, more not shown]"
 
     def side(self, side: str) -> str:
@@ -32,7 +33,7 @@ class Lookups:
         return self.head if side == "new" else self.start
 
     def path(self, path: str, at: str) -> str:
-        if not path or path not in client.run("git", "-C", self.clone, "--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", at, "--", path).split("\0"):
+        if not path or path not in localgit.run("git", "-C", self.clone, "--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", at, "--", path).split("\0"):
             raise ValueError(f"There is no file {path!r} on that side of the pull request")
         return path
 
@@ -55,7 +56,7 @@ class Lookups:
     def commit(self, commit: str, path: str = "") -> str:
         if not COMMIT.fullmatch(commit):
             raise ValueError("commit must be a commit ID, 7 to 40 characters from 0-9 and a-f")
-        full = client.run("git", "-C", self.clone, "rev-parse", "-q", "--verify", f"{commit}^{{commit}}").strip()
+        full = localgit.run("git", "-C", self.clone, "rev-parse", "-q", "--verify", f"{commit}^{{commit}}").strip()
         if subprocess.run(["git", "-C", str(self.clone), "merge-base", "--is-ancestor", full, self.head], capture_output=True, timeout=60).returncode:
             raise ValueError("That commit is not in the history of this pull request")
         return self.git("show", "--no-color", "--no-ext-diff", "--no-textconv", "--stat", "--patch", "--date=short", full, "--", *([path] if path else []))

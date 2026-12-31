@@ -45,7 +45,9 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 | `app/ui` | The window, its layout and menus, the header and shared widgets |
 | `service/api` | The HTTP server, and one file per group of requests |
 | `service/agents` | Running each agent, what it may read, prompts, checkouts and reviews |
-| `service/github` | `gh` and git, parsing patches, building a review |
+| `service/hosts` | One module per provider (`github.py`, more to come), behind `hosts.get(repo)`. The only place that calls `gh` |
+| `service/localgit.py` | Plain, host-agnostic git on an already-cloned local repo: diff, patch, tree, commits. No provider ever touches it |
+| `service/github` | GitHub-specific pieces that are not the provider contract itself: parsing patches, building a review payload, the other-pull-requests index, checks/status, blame lookups |
 | `service/notes` | The local store, and sharing notes through git |
 | `service/config` | Settings, the setup guide and `breview init` |
 

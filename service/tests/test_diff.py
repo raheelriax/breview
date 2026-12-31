@@ -1,7 +1,8 @@
 """Patches, comment threads and ticket numbers."""
 import time
 
-from github import client, diff
+from github import diff
+from hosts import github
 from tests.helpers import git, parsed, work
 
 
@@ -17,17 +18,18 @@ assert texts["pic.png"] == ["Binary file changed, contents not shown"]
 again = parsed()
 assert again["pic.png"]["digest"] != files["pic.png"]["digest"] and again["a.ts"]["digest"] == a["digest"]
 
-talk = lambda **k: {"side": "RIGHT", "line": 3, "path": "gone.ts", "resolved": False, "outdated": False, "comments": [{"author": "x", "body": "<b>hi</b><!-- no -->", "created": time.time() - 7300}], **k}
+talk = lambda **k: {"side": "new", "line": 3, "path": "gone.ts", "resolved": False, "outdated": False, "comments": [{"author": "x", "body": "<b>hi</b><!-- no -->", "created": time.time() - 7300}], **k}
 placed = [r["k"] for r in diff.with_threads(a, [talk(), talk(line=None, outdated=True)])]
 assert placed == ["author", "comment", "hunk", "ctx", "ctx", "del", "add", "author", "comment", "ctx"], placed
 assert next(r["t"] for r in diff.outside([a], [talk(resolved=True)])[0]["rows"] if r["k"] == "author") == "x\tResolved\t2h ago"
 assert [r["k"] for r in diff.outside([a], [talk()])[0]["rows"]] == ["note", "author", "comment"] and not diff.outside([a], [talk(path="a.ts")])
+assert diff.outside([a], [talk(path=None)])[0]["rows"][0]["t"] == "General comment"
 assert diff.plain("one\r\n\r\n\r\ntwo".replace("\r", "")) == "one\n\ntwo"
 assert diff.plain("<b>hi</b><!-- no -->") == "hi" and diff.plain("a < b") == "a < b"
 
-find = lambda **k: client.tickets({"title": "", "headRefName": "", "body": "", **k}, r"AB-\d+")
+find = lambda **k: github.tickets({"title": "", "headRefName": "", "body": "", **k}, r"AB-\d+")
 assert find(title="[AB-1] [ab-2] [AB-1]", body="AB-9") == ["AB-1", "AB-2"]
 assert find(title="[AB-0000] x", headRefName="fix/AB-7") == ["AB-7"] and find(title="AB-0000") == []
 
 hidden = "\x00\x08\x1b\r\x7f\x9b\xad\u061c\u200b\u200c\u2028\u202e\u2066\ufeff\U000e0041"
-assert client.shown(hidden) == "".join(f"⟨U+{ord(c):04X}⟩" for c in hidden) and client.shown("a\tb\né 👩\u200d💻") == "a\tb\né 👩\u200d💻"
+assert diff.shown(hidden) == "".join(f"⟨U+{ord(c):04X}⟩" for c in hidden) and diff.shown("a\tb\né 👩\u200d💻") == "a\tb\né 👩\u200d💻"

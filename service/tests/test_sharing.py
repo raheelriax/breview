@@ -3,7 +3,8 @@ import json, subprocess, tempfile, time
 from pathlib import Path
 
 from config import init
-from github import client, diff
+from github import diff
+from hosts import github
 from notes import share
 from notes.store import Store
 from tests.helpers import note, refused
@@ -24,7 +25,7 @@ for who in ("ana", "bo"):
 
 
 def sync(who, number=1):
-    client.viewer = lambda: who
+    github.viewer = lambda _repo=None: who
     repo, clone, store = people[who]
     return share.sync(store, repo, clone, number)
 
@@ -42,19 +43,19 @@ people["ana"][2].save_answer({"repo": "o/r", "number": 1, "path": "a.ts", "side"
 sync("ana"); real_push, raced = share.push, []
 
 
-def lose_first(clone, new):
+def lose_first(repo, clone, new):
     if not raced:
         raced.append(1)
-        sync_file = share.commit(people["ana"][1], share.identity(*people["ana"][:2]), share.fetch(people["ana"][1]), "notes/7/ana.json", share.pack([]), "Meanwhile")
-        assert real_push(people["ana"][1], sync_file)
-    return real_push(clone, new)
+        sync_file = share.commit(people["ana"][1], share.identity(*people["ana"][:2]), share.fetch(people["ana"][0], people["ana"][1]), "notes/7/ana.json", share.pack([]), "Meanwhile")
+        assert real_push(people["ana"][0], people["ana"][1], sync_file)
+    return real_push(repo, clone, new)
 
 
 share.push = lose_first; assert sync("bo"); share.push = real_push
-assert raced and set(share.files(people["bo"][1], share.fetch(people["bo"][1]))) == {(1, "ana"), (1, "bo"), (7, "ana")}, "a lost race must keep both"
+assert raced and set(share.files(people["bo"][1], share.fetch(people["bo"][0], people["bo"][1]))) == {(1, "ana"), (1, "bo"), (7, "ana")}, "a lost race must keep both"
 assert seen_by("bo") == [("ana", "from ana", 0), ("", "from bo", 0)] and seen_by("bo", 2)[0] == ("ana", "from ana", 1)
 assert sync("ana") and ("bo", "from bo", 0) in seen_by("ana") and not sync("ana")
-assert b"private" not in b"".join(share.files(*(lambda c: (c, share.fetch(c)))(people["bo"][1])).values()), "answers stay private"
+assert b"private" not in b"".join(share.files(*(lambda r, c: (c, share.fetch(r, c)))(*people["bo"][:2])).values()), "answers stay private"
 before = log(); sync("ana"); sync("bo"); assert log() == before, "nothing new must not make a commit"
 people["ana"][2].start_review("o/r", 1, ["a.ts"]); sync("ana"); sync("bo"); assert [a[0] for a in seen_by("bo")] == [""]
 ok = {"path": "a", "side": "new", "first": 1, "last": 1, "code": "", "kind": "bug", "text": "x\u202e", "oid": "1", "created": 9e10}
@@ -66,10 +67,10 @@ assert not share.NAME.fullmatch("notes/1/../x.json") and not share.NAME.fullmatc
 assert not any(share.valid({**note, "created": when}) for when in (float("nan"), float("inf"), -1, 1e300)) and diff.ago(float("nan")) == ""
 
 target = base / "config" / "config.json"
-client.identify, client.bare_clone = lambda _folder: ("o/r", "PRIVATE"), lambda *_: people["ana"][1]
+github.identify, github.bare_clone = lambda _folder: ("o/r", "PRIVATE"), lambda *_: people["ana"][1]
 assert "Joined" in init.init(base / "ana", False, target, base)
 made = json.loads(target.read_text())["repos"]; assert len(made) == 1 and made[0]["share"] and made[0]["name"] == "o/r"
 target.write_text(json.dumps({"repos": [{"name": "O/r", "ticket": "Z", "skills": ["k"]}]})); init.init(base / "ana", False, target, base)
 assert json.loads(target.read_text())["repos"] == [{"name": "O/r", "ticket": "Z", "skills": ["k"], "share": True}]
-client.identify = lambda _folder: ("o/p", "PUBLIC"); refused(lambda: init.init(base / "ana", False, target, base), "is public")
+github.identify = lambda _folder: ("o/p", "PUBLIC"); refused(lambda: init.init(base / "ana", False, target, base), "is public")
 refused(lambda: init.init(base, False, target, base), "inside a git repository")

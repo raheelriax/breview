@@ -4,7 +4,9 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from github import client
+import localgit
+from github import diff
+from hosts import github
 
 FIELDS = "number,title,author,state,isDraft,headRefName,headRefOid,baseRefName,body,files,mergeCommit,updatedAt"
 OPEN, MERGED, KEPT, LONGEST, READ, MOST = 100, 30, 300, 200_000, 30_000, 8
@@ -18,7 +20,7 @@ def file_of(number: int) -> str:
 
 def listed(repo: dict) -> list[dict]:
     def ask(state, most):
-        return json.loads(client.run("gh", "pr", "list", "-R", repo["name"], "--state", state, "--limit", most, "--json", FIELDS))
+        return json.loads(localgit.run("gh", "pr", "list", "-R", repo["name"], "--state", state, "--limit", most, "--json", FIELDS))
     with ThreadPoolExecutor(2) as pool:
         live, merged = pool.submit(ask, "open", OPEN), pool.submit(ask, "merged", MERGED)
         return live.result() + merged.result()
@@ -26,8 +28,8 @@ def listed(repo: dict) -> list[dict]:
 
 def fetch(clone: Path, prs: list[dict]):
     live = [p for p in prs if p["state"] == "OPEN"]
-    bases = {p["baseRefName"] for p in live} | {client.run("git", "-C", clone, "symbolic-ref", "--short", "HEAD").strip()}
-    client.fetch(clone, *(f"+refs/pull/{p['number']}/head:refs/others/{p['number']}" for p in live), *(f"+refs/heads/{b}:refs/others/base/{b}" for b in bases))
+    bases = {p["baseRefName"] for p in live} | {localgit.run("git", "-C", clone, "symbolic-ref", "--short", "HEAD").strip()}
+    github.fetch(clone, *(f"+refs/pull/{p['number']}/head:refs/others/{p['number']}" for p in live), *(f"+refs/heads/{b}:refs/others/base/{b}" for b in bases))
 
 
 def diff_of(clone: Path, pr: dict) -> str:
@@ -38,7 +40,7 @@ def diff_of(clone: Path, pr: dict) -> str:
     else:
         return "Not available"
     try:
-        text = client.run("git", "-C", clone, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--submodule=short", "-M", *span, "--")
+        text = localgit.run("git", "-C", clone, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--submodule=short", "-M", *span, "--")
     except RuntimeError:
         return "Not available"
     return text if len(text) <= LONGEST else text[:LONGEST] + "\n[cut here, more not shown]"
@@ -53,7 +55,7 @@ def write(clone: Path, folder: Path, pr: dict):
     if path.exists() and path.open(encoding="utf-8").readline().strip() == mark:
         return
     part = path.with_suffix(".part")
-    part.write_text(client.shown(f"{mark}\n# #{pr['number']} {pr['title']}\n{state_of(pr)}, by {pr['author']['login']}, {pr['headRefName']} into {pr['baseRefName']}, "
+    part.write_text(diff.shown(f"{mark}\n# #{pr['number']} {pr['title']}\n{state_of(pr)}, by {pr['author']['login']}, {pr['headRefName']} into {pr['baseRefName']}, "
                     f"last change {pr['updatedAt']}\n\n## Description\n{(pr['body'] or '')[:12000]}\n\n## Diff\n{diff_of(clone, pr)}\n"), encoding="utf-8")
     part.replace(path)
 
@@ -76,7 +78,7 @@ def refresh(repo: dict, clone: Path, folder: Path) -> list[dict]:
 
 
 def line(pr: dict) -> str:
-    return f"#{pr['number']} {state_of(pr)}, by {pr['author']['login']}: {client.shown(' '.join(pr['title'].split()))}"
+    return f"#{pr['number']} {state_of(pr)}, by {pr['author']['login']}: {diff.shown(' '.join(pr['title'].split()))}"
 
 
 def related(prs: list[dict], number: int, changed: set) -> list[str]:
@@ -98,19 +100,19 @@ def gather(repo: dict, clone: Path, number: int, cache: Path) -> tuple[list[str]
         if repo["name"] not in LISTED:
             return [], ()
         prs = LISTED[repo["name"]][1]
-    return related(prs, number, client.changed(clone, number)), (folder,)
+    return related(prs, number, localgit.changed(clone, number)), (folder,)
 
 
 def read_one(repo: dict, number: int) -> str:
     """A pull request of another repository, without downloading that repository."""
     with ThreadPoolExecutor(2) as pool:
-        view = pool.submit(client.run, "gh", "pr", "view", number, "-R", repo["name"], "--json", "title,author,state,isDraft,headRefName,baseRefName,body")
-        patch = pool.submit(client.run, "gh", "pr", "diff", number, "-R", repo["name"], "--color", "never")
+        view = pool.submit(localgit.run, "gh", "pr", "view", number, "-R", repo["name"], "--json", "title,author,state,isDraft,headRefName,baseRefName,body")
+        patch = pool.submit(localgit.run, "gh", "pr", "diff", number, "-R", repo["name"], "--color", "never")
         pr = json.loads(view.result())
         try:
             text = patch.result()
         except RuntimeError as error:
             text = f"Not available: {error}"
     text = text if len(text) <= READ else text[:READ] + "\n[cut here, more not shown]"
-    return client.shown(f"{repo['name']}#{number} {pr['title']}\n{state_of(pr)}, by {pr['author']['login']}, {pr['headRefName']} into {pr['baseRefName']}\n\n"
+    return diff.shown(f"{repo['name']}#{number} {pr['title']}\n{state_of(pr)}, by {pr['author']['login']}, {pr['headRefName']} into {pr['baseRefName']}\n\n"
             f"Description:\n{(pr['body'] or '')[:12000]}\n\nDiff:\n{text}")

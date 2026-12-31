@@ -2,7 +2,8 @@
 import json, os, re, struct, subprocess, tempfile, time, urllib.request
 from pathlib import Path
 
-from github import client
+import localgit
+from hosts import github
 
 SIDE = 64
 LOGO = Path(__file__).resolve().parents[2] / "assets/logo.rgba"
@@ -65,7 +66,7 @@ def write(path, data):
 
 
 def from_github(login):
-    address = json.loads(client.run("gh", "api", f"users/{login}"))["avatar_url"]
+    address = json.loads(localgit.run("gh", "api", f"users/{login}"))["avatar_url"]
     if not address.startswith("https://avatars.githubusercontent.com/"):
         raise ValueError("Unexpected picture address")
     with urllib.request.urlopen(f"{address}{'&' if '?' in address else '?'}s={SIDE}", timeout=10) as reply:
@@ -120,7 +121,7 @@ class Pictures:
             emit({"type": "picture", "name": "app:logo", "path": str(LOGO)})
         if action == "start" and not self.store.pref("login", ""):
             try:
-                self.store.set_pref("login", client.viewer())
+                self.store.set_pref("login", github.viewer())
             except Exception:
                 pass
         self.emit_looks(emit)

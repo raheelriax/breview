@@ -2,19 +2,20 @@
 import tempfile
 from pathlib import Path
 
+import localgit
 from agents import access, prompts, review
-from github import client, others
+from github import others
 from tests.helpers import git, sized, work
 
 git("switch", "-qc", "same", "base"); (work / "a.ts").write_text("one\nretry\n"); git("commit", "-qam", "same")
 git("switch", "-qc", "merged", "base"); (work / "old.ts").write_text("gone\n"); git("commit", "-qam", "merged")
-client.run("git", "clone", "-q", "--bare", work, work / "bare")
+localgit.run("git", "clone", "-q", "--bare", work, work / "bare")
 bare, cache = work / "bare", Path(tempfile.mkdtemp())
 oid = lambda name: git("rev-parse", name).strip()
 for number, name in ((1, "same~1"), (2, "same"), (3, "base")):
     git("update-ref", f"refs/pull/{number}/head", oid(name))
-client.run("git", "-C", bare, "update-ref", "refs/review/1/base", oid("base"))
-client.run("git", "-C", bare, "update-ref", "refs/review/1/head", oid("same"))
+localgit.run("git", "-C", bare, "update-ref", "refs/review/1/base", oid("base"))
+localgit.run("git", "-C", bare, "update-ref", "refs/review/1/head", oid("same"))
 
 
 def pull(number, title, files, state="OPEN", **more):
@@ -45,7 +46,7 @@ prompt = review.prompt_for("{}", "", [sized("a.ts", 3)], [], (found, folders))
 assert "#2 open" in prompt and "Add a concern when another" in prompt and "another" not in review.prompt_for("{}", "", [sized("a.ts", 3)], [])
 assert "other-pull-requests" not in prompts.others_for([], folders)[0] and "could not be loaded" in prompts.others_for([], ())[0]
 
-others.listed = lambda _repo: client.run("false")
+others.listed = lambda _repo: localgit.run("false")
 others.LISTED["o/r"] = 1, others.LISTED["o/r"][1]
 assert len(others.gather({"name": "o/r"}, bare, 1, cache)[0]) == 1, "without a connection the last list is used"
 others.LISTED.clear()

@@ -28,32 +28,32 @@ def anchor(rows: list[dict], draft: dict) -> tuple[int, int] | None:
 
 
 def build(files: list[dict], drafts: list[dict], summary: str, verdict: str, head: str) -> dict:
-    by_path, comments, loose = {f["path"]: f for f in files}, [], []
+    """A host-neutral review: anchored comments carry their draft_id and a plain old/new side; a draft whose
+    code moved out of the diff is folded into the body text instead, its draft_id listed separately so it is
+    still accounted for once the host reports whether the body posted."""
+    by_path, comments, loose, folded = {f["path"]: f for f in files}, [], [], []
     for draft in drafts:
         file = by_path.get(draft["path"])
         lines = anchor(file["rows"], draft) if file and draft["side"] != "file" else None
         if lines is None:
             name = re.sub(r"[`\s]+", " ", draft["path"])
             loose.append(f"- `{name}`: {draft['body']}")
+            folded.append(draft["id"])
             continue
-        side = "LEFT" if draft["side"] == "old" else "RIGHT"
-        comment = {"path": draft["path"], "body": draft["body"], "side": side, "line": lines[1]}
-        if lines[0] < lines[1]:
-            comment.update(start_line=lines[0], start_side=side)
-        comments.append(comment)
+        comments.append({"draft_id": draft["id"], "path": draft["path"], "side": draft["side"], "first": lines[0], "last": lines[1], "body": draft["body"]})
     body = "\n\n".join(part for part in (summary.strip(), "\n".join(loose)) if part)
     if not body and not comments and verdict != "approve":
         raise ValueError("Add a comment or a summary first")
     if not body and verdict != "approve":
         body = BELOW
-    return {"commit_id": head, "event": EVENTS[verdict], "body": body, "comments": comments}
+    return {"head": head, "verdict": verdict, "body": body, "comments": comments, "folded": folded}
 
 
 def unposted(comments: list[dict], posted: list[dict]) -> list[dict]:
     """The comments that are not on GitHub yet, each once."""
     text, out = lambda c: c["body"].replace("\r\n", "\n").strip(), []
     for comment in comments:
-        on_github = any(p["path"] == comment["path"] and p["side"] == comment["side"] and comment["line"] in p["lines"] and text(p) == text(comment) for p in posted)
+        on_github = any(p["path"] == comment["path"] and p["side"] == comment["side"] and comment["last"] in p["lines"] and text(p) == text(comment) for p in posted)
         if not on_github and comment not in out:
             out.append(comment)
     return out

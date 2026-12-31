@@ -28,20 +28,25 @@ folder = Path(tempfile.mkdtemp())
 (folder / "config.json").write_text('{"repos": [{"name": "acme/orders"}]}')
 store = Store(folder / "s.sqlite")
 service, heard, sent, asked = Service(store, folder, folder / "config.json"), [], [], []
-real = chats.client, drafts.client, chats.sdk.ask, service.workspaces.prepare, chats.others.gather
+real = chats.get, drafts.get, chats.localgit, drafts.localgit, chats.sdk.ask, service.workspaces.prepare, chats.others.gather
 
 
-class Pretend:
+class PretendHost:
     bare_clone = staticmethod(lambda repo, cache: folder)
+    overview = staticmethod(lambda repo, number: {"title": "x"})
+    one_pr = staticmethod(lambda repo, number: {"head": "h1", "author": "bo"})
+    viewer = staticmethod(lambda repo=None: "ana")
+    own_comments = staticmethod(lambda repo, number: [])
+    submit = staticmethod(lambda repo, number, review: sent.append(review) or {
+        "url": "url", "comments": {c["draft_id"]: "posted" for c in review["comments"]} | {i: "posted" for i in review.get("folded", [])},
+        "body": "posted" if review["body"] else "skipped", "verdict": "posted", "error": None})
+
+
+class PretendGit:
     tree = staticmethod(lambda clone, number: ("h1", {}))
     changes = staticmethod(lambda clone, number, paths: ("M\ta.py", ""))
     commits_between = staticmethod(lambda clone, old, new: 0)
-    overview = staticmethod(lambda repo, number: {"title": "x"})
     stored_patch = staticmethod(lambda clone, number: (RAW, PATCH))
-    one_pr = staticmethod(lambda repo, number: {"head": "h1", "author": "bo"})
-    viewer = staticmethod(lambda: "ana")
-    own_comments = staticmethod(lambda repo, number: [])
-    submit = staticmethod(lambda repo, number, review: sent.append(review))
 
 
 async def answer(_root, _indexed, prompt, *_rest):
@@ -51,7 +56,8 @@ async def answer(_root, _indexed, prompt, *_rest):
 
 hear = lambda event: heard.append(event)
 hear.closed = lambda: False
-chats.client = drafts.client = Pretend
+chats.get = drafts.get = lambda repo: PretendHost
+chats.localgit = drafts.localgit = PretendGit
 chats.sdk.ask, service.workspaces.prepare, chats.others.gather = answer, lambda *_: (folder, False), lambda *_: ([], (folder,))
 service.emit_answers = lambda *_: heard.append({"type": "answers"})
 ask = lambda: service.chat({"repo": "acme/orders", "number": 7, "question": "Post it", "again": 0}, hear)
@@ -68,18 +74,20 @@ act("edit", "d1", "Better words.")
 assert cards()[1] == [("d1", "open", "Better words.")]
 refused(lambda: act("post", "d1", head="old"), "New commits")
 act("post", "d1")
-assert len(sent) == 1 and sent[0]["event"] == "COMMENT" and [c["body"] for c in sent[0]["comments"]] == ["Better words."]
+assert len(sent) == 1 and sent[0]["verdict"] == "comment" and [c["body"] for c in sent[0]["comments"]] == ["Better words."]
 assert cards()[1] == [("d1", "posted", "Better words.")] and tuple(store.summary("acme/orders", 7)) == ("My own summary", "approve"), "the draft summary is kept"
 refused(lambda: act("post", "d1"), "already posted")
 ask()
 act("remove", "d2")
 assert cards()[2] == [("d2", "removed", "Please rename this.")]
-chats.client, drafts.client, chats.sdk.ask, service.workspaces.prepare, chats.others.gather = real
+chats.get, drafts.get, chats.localgit, drafts.localgit, chats.sdk.ask, service.workspaces.prepare, chats.others.gather = real
 
 from api import questions
 
-real = questions.client, questions.sdk.ask, service.workspaces.prepare, questions.others.gather, chats.client, drafts.client
-questions.client = chats.client = drafts.client = Pretend
+real = (questions.get, questions.localgit, questions.sdk.ask, service.workspaces.prepare, questions.others.gather,
+        chats.get, drafts.get, chats.localgit, drafts.localgit)
+questions.get = chats.get = drafts.get = lambda repo: PretendHost
+questions.localgit = chats.localgit = drafts.localgit = PretendGit
 questions.sdk.ask, service.workspaces.prepare, questions.others.gather = answer, lambda *_: (folder, False), lambda *_: ([], (folder,))
 line = {"repo": "acme/orders", "number": 7, "path": "a.py", "side": "new", "first": 2, "last": 2, "code": "two!\n", "excerpt": "two!", "question": "Post it here", "fresh": False, "thread": []}
 before = len(asked)
@@ -89,4 +97,5 @@ for turn in (1, 2):
     assert [d["body"] for d in waiting] == ["Please rename this."] and len(asked) == before + turn, "asked again, because a saved answer would not place the comment"
 act("post", f"d{waiting[0]['id']}")
 assert len(sent) == 2 and store.drafts("acme/orders", 7) == []
-questions.client, questions.sdk.ask, service.workspaces.prepare, questions.others.gather, chats.client, drafts.client = real
+(questions.get, questions.localgit, questions.sdk.ask, service.workspaces.prepare, questions.others.gather,
+ chats.get, drafts.get, chats.localgit, drafts.localgit) = real

@@ -2,9 +2,11 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 
+import localgit
 from agents import cli, comments, prompts, sdk
 from config import settings
-from github import client, others
+from github import others
+from hosts import get
 from notes.store import same_place, same_question
 
 
@@ -14,8 +16,8 @@ class Questions:
         question = same_question(args["question"])
         if not question:
             raise ValueError("Type a question first")
-        clone = client.bare_clone(repo, self.cache)
-        head, tree = client.tree(clone, number)
+        clone = get(repo).bare_clone(repo, self.cache)
+        head, tree = localgit.tree(clone, number)
         here = [a for a in self.store.answers(repo["name"], number, tree, head) if same_place(a, args)]
         thread = [a for a in self.notes(repo, number, tree, head, {args["path"]}) if a["id"] in args["thread"]]
         label = ":".join(settings.brain(repo)).removeprefix("claude:")
@@ -32,7 +34,7 @@ class Questions:
             emit({"type": "status", "text": "Thinking" if indexed else "Thinking, without the code index"})
             earlier = [a for a in thread if same_question(a["question"]) != question]
             more, *tools = self.elsewhere(repo, question, emit)
-            names, patch = client.changes(clone, number, [args["path"]])
+            names, patch = localgit.changes(clone, number, [args["path"]])
             prompt = prompts.prompt_for(args, earlier, saved["answer"] if saved and saved["outdated"] else None, names, patch, prompts.others_for(*rest) + more)
             answer, files, searched = asyncio.run(sdk.until_stopped(sdk.ask(root, indexed, prompt, emit, settings.brain(repo), f"{sdk.SYSTEM} {prompts.POSTING}", 16, rest[1], *tools), emit.closed))
             if comments.BLOCK.search(answer):

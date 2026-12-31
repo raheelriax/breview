@@ -2,7 +2,8 @@
 import json
 from datetime import datetime, timezone
 
-from github import client
+import localgit
+from github import diff
 
 CHECK = """__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl %s checkSuite{workflowRun{workflow{name}}}}
 ...on StatusContext{context state createdAt targetUrl %s}"""
@@ -20,7 +21,7 @@ MERGE = {"CONFLICTING": "conflicts", "MERGEABLE": "clean"}
 def ask(query: str, repo: dict, **values) -> dict:
     owner, name = repo["name"].split("/")
     given = [part for key, value in values.items() if value is not None for part in ("-F" if isinstance(value, int) else "-f", f"{key}={value}")]
-    return json.loads(client.run("gh", "api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}", "-f", f"name={name}", *given))["data"]["repository"]
+    return json.loads(localgit.run("gh", "api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}", "-f", f"name={name}", *given))["data"]["repository"]
 
 
 def seconds(start: str | None, end: datetime | None) -> int:
@@ -34,7 +35,7 @@ def spent(count: int) -> str:
 def check(node: dict, now: datetime) -> dict:
     """One check as the app shows it. kind is failed, running, passed or skipped."""
     flow = (((node.get("checkSuite") or {}).get("workflowRun") or {}).get("workflow") or {}).get("name") or ""
-    out = {"name": client.shown(node.get("name") or node.get("context") or "Check"), "flow": client.shown(flow), "required": bool(node.get("isRequired")),
+    out = {"name": diff.shown(node.get("name") or node.get("context") or "Check"), "flow": diff.shown(flow), "required": bool(node.get("isRequired")),
            "url": node.get("detailsUrl") or node.get("targetUrl") or "", "began": node.get("startedAt") or node.get("createdAt") or ""}
     if node["__typename"] == "StatusContext":
         kind = "failed" if node["state"] in FAILED else "passed" if node["state"] == "SUCCESS" else "running"
@@ -103,7 +104,7 @@ def one(repo: dict, number: int) -> tuple[dict, dict]:
     state, text = told(found)
     return {"phase": "draft" if live and pr["isDraft"] else pr["state"].lower(), "state": state, "text": text or "No checks", "merge": merge, "base": pr["baseRefName"], "url": pr["url"],
             "review": (pr["reviewDecision"] or "").lower() if live or pr["reviewDecision"] == "APPROVED" else "",
-            "labels": [{"name": client.shown(label["name"]), "color": int(label["color"], 16)} for label in pr["labels"]["nodes"]],
+            "labels": [{"name": diff.shown(label["name"]), "color": int(label["color"], 16)} for label in pr["labels"]["nodes"]],
             "checks": [{key: c[key] for key in ("title", "kind", "note", "required", "url")} for c in found]}, brief(pr, found)
 
 
