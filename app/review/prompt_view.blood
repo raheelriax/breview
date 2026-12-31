@@ -107,7 +107,7 @@ fn draw_start(s: State, mut v: ui.View<Msg>) {
             }
             draw_prompt(s, mut v, true)
             draw_check(s, mut v)
-            if s.mode == "post" { told(mut v, "posts", ICON_WARNING, "Findings are posted to GitHub without a check.", t.pending) }
+            if s.mode == "post" { told(mut v, "posts", ICON_WARNING, "Findings are posted to ${origin_name(s, s.repo)} without a check.", t.pending) }
             if edited && !value_of(s.prompt_box).trim().is_empty() {
                 v.row("keep", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_8, align: .Center }) { mut v =>
                     v.on_click(Msg.KeepPrompt)

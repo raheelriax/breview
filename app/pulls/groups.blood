@@ -57,6 +57,7 @@ fn group_rows(prs: Vec<Pr>, members: Vec<u64>, group: Group, then: Group, shut: 
 fn list_event(mut s: State, line: str) fails { std.json.Bad } {
     let tag = std.json.decode<TextEvent>(line) catch { _ => TextEvent { r#type: "", text: "" } }
     if tag.r#type == "error" { s.list_status = tag.text; return }
+    if line.starts_with("{\"type\": \"origins\"") { return take_origins(mut s, line)? }
     if line.starts_with("{\"type\": \"prefs\"") {
         let e = std.json.decode<PrefsEvent>(line)?
         s.group = group_named(e.group)
@@ -76,7 +77,9 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"prs\"") {
         if s.over && !s.prs.is_empty() && s.start.is_empty() { s.late = line.clone(); s.list_status = "${s.prs.len()} pull requests"; return }
         let e = std.json.decode<PrsEvent>(line)?
-        s.prs = move e.prs
+        let prs = move e.prs
+        only_supported_in_list(s, mut prs)
+        s.prs = move prs
         s.list_age = .Some(0)
         s.list_status = "${s.prs.len()} pull requests"
         rebuild_nav(mut s)

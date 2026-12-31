@@ -69,6 +69,18 @@ for verdict, words in (("approve", "Plainhub does not support approving"), ("req
     bare_app.store.close_drafts("acme/orders", 7, [d["id"] for d in bare_app.store.drafts("acme/orders", 7)], "removed")
 assert post(bare_app, "comment") == "Posted 1 comment to Plainhub" and [(c["first"], c["last"]) for c in bare.sent[0]["comments"]] == [(3, 3)], "without ranges it goes on the last line"
 repo = bare_app.repos["acme/orders"]
+told = [o for o in of("origins")[0]["origins"] if o["id"] == "test"][0]
+assert told["name"] == "Plainhub" and told["repos"] == ["acme/orders"] and [f for f, on in told["features"].items() if on] == ["pulls"]
+assert [e["type"] for e in events].index("origins") < [e["type"] for e in events].index("prs"), "the app knows what to hide before it draws the list"
+
+
+def keys(app):
+    said = []
+    app.settings({"action": "show", "repo": "acme/orders", "key": "", "value": ""}, said.append)
+    return {item["key"] for item in said[-1]["items"]}
+
+
+assert "share" not in keys(bare_app) and "save_notes" in keys(bare_app)
 refused(lambda: bare_app.settings({"action": "set", "repo": "acme/orders", "key": "share", "value": "on"}, events.append), "Plainhub does not support team notes")
 assert lookups.state(repo, 7) == {} and not bare_app.shares(repo) and others.read_one(repo, 7).startswith("acme/orders#7 Retry orders\nopen, by bo")
 assert hosts.parse_link("https://code.example/acme/orders/7") == ("acme/orders", 7) and hosts.parse_link("https://elsewhere.example/7") is None
@@ -78,6 +90,9 @@ hosts.CONNECTIONS["test"], before = nothing, len(bare_app.store.prs())
 bare_app.refresh(repo); bare_app.refresh_mine(); bare_app.refresh_standings()
 refused(lambda: bare_app.open_pr({"repo": "acme/orders", "number": 7}, events.append), "Codeonly does not support pull requests")
 assert len(bare_app.store.prs()) == before
+listed = []
+bare_app.emit_prs(listed.append)
+assert before and listed[0]["prs"] == [], "without pull requests nothing is listed"
 
 for lacks in ("waiting", "reviewed"):
     half = Full()
@@ -92,6 +107,7 @@ full_app, events = started(full)
 Service.shares = real
 assert of("prs")[-1]["prs"][0]["checks"] == "failed" and of("prs")[-1]["prs"][0]["mine"] == "approved" and of("standing")[0]["merge"] == "conflicts"
 assert len(of("home")[-1]["waiting"]) == 1 and full_app.shares(full_app.repos["acme/orders"])
+assert "share" in keys(full_app)
 full.author = "me"
 assert post(full_app, "approve") == "Posted 1 comment to Fullhub" and [(c["first"], c["last"]) for c in full.sent[0]["comments"]] == [(2, 3)]
 assert lookups.state(full_app.repos["acme/orders"], 7) == {"state": "open", "merge": "conflicts", "review": "approved", "labels": ["bug"], "checks": "1 of 1 check failed", "checks not passed": {"build": "Failed"}}

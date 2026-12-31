@@ -6,7 +6,7 @@ from datetime import datetime
 from api import home
 from config import settings
 from pulls import diff
-from hosts import get, grouped
+from hosts import described, get, grouped
 from notes import share
 
 BATCH = 400
@@ -27,6 +27,7 @@ def about(pr: dict, facts: dict, now: datetime) -> dict:
 class Pulls:
     def list_prs(self, _args, emit):
         sort = self.store.pref("sort", "updated")
+        emit(described(list(self.repos.values())))
         emit({"type": "prefs", "group": self.store.pref("group", "repo"), "then": self.store.pref("then", "none"),
               "hide_list": bool(self.store.pref("hide_list", "")), "hide_tree": bool(self.store.pref("hide_tree", "")),
               "zoom": int(self.store.pref("zoom", "100")), "sort": OLD_SORTS.get(sort, sort),
@@ -72,7 +73,7 @@ class Pulls:
     def emit_prs(self, emit):
         repos, now, facts = self.repos, datetime.now().astimezone(), self.store.facts()
         emit({"type": "prs", "prs": [{**p, **about(p, facts, now), **self.standing(p["repo"], p["number"]), "mode": r["after_review"], "notes": r["show_notes"], "confirm": r["confirm_submit"], "fold": r["fold_viewed"], "split": r["diff_view"] == "split"}
-                                     for p in self.store.prs() if (r := repos.get(p["repo"]))]})
+                                     for p in self.store.prs() if (r := repos.get(p["repo"])) and get(r).features.pulls]})
 
     def open_pr(self, args, emit):
         repo, number, host = self.repos[args["repo"]], int(args["number"]), get(self.repos[args["repo"]])

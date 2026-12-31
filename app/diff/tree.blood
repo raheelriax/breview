@@ -2,7 +2,7 @@ namespace breview
 
 pub enum Leaf { Folder { name: str, path: str, depth: u64 }, Item { file: u64, depth: u64 } }
 
-// The changed files as folders, with chains of single folders joined like GitHub does.
+// The changed files as folders, with chains of single folders joined into one.
 fn build_tree(files: Vec<File>, from: u64, to: u64, skip: u64, depth: u64, mut out: Vec<Leaf>) {
     let i = from
     while i < to {

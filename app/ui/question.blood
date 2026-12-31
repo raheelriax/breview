@@ -89,7 +89,7 @@ fn wording(s: State) -> Wording {
             if !one.reviews { return Wording { title: "Restart and stop the answer in #${one.number}?", about: "The agent is still answering. The unfinished answer is lost. Your question and your unposted comments are kept.", yes: "Restart and stop", no: "Not now" } }
             Wording { title: "Restart and stop the review of #${one.number}?", about: "The agent is still working${if one.far.is_empty() { "" } else { ": ${one.far}" }}. The notes already written and your unposted comments are kept.${if lost { " An unfinished answer is lost." } else { "" }}", yes: "Restart and stop", no: "Not now" }
         },
-        Question.RemoveRepo { repo } => Wording { title: "Remove $repo?", about: "Its pull requests and settings leave BReview. Nothing changes on GitHub.", yes: "Remove", no: "Keep it" },
+        Question.RemoveRepo { repo } => Wording { title: "Remove $repo?", about: "Its pull requests and settings leave BReview. Nothing changes on ${origin_name(s, repo)}.", yes: "Remove", no: "Keep it" },
         Question.DropPrompt { .. } => Wording { title: "Delete this repository’s prompt?", about: "${s.scope} goes back to the default prompt. The text cannot be brought back.", yes: "Use default", no: "Keep my prompt" },
         Question.Discard => Wording { title: "Discard this comment?", about: "The text has not been saved.", yes: "Discard", no: "Keep writing" },
         Question.ClearChat => Wording { title: "Clear this chat?", about: "Its questions and answers are deleted from this Mac. Notes and comments stay.", yes: "Clear chat", no: "Keep it" },

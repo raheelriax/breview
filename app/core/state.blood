@@ -4,6 +4,7 @@ pub struct Live { repo: str, number: u64, place: Place, question: str, text: str
 
 pub struct State {
     prs: Vec<Pr> = []
+    origins: Vec<Origin> = []
     nav: Vec<Nav> = []
     nav_list: ui.VList
     group: Group = .Repo

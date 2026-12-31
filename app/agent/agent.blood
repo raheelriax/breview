@@ -81,7 +81,7 @@ fn lay_agent(mut s: State) {
     let before = s.agent_tall - s.agent_list.view
     let follow = s.agent_view == AgentView.Activity && at >= std.num.max(before, 0)
     let list = ui.VList.from(MAX_ROWS, 0, heights, Vec.filled<bool>(rows.len(), false), LIST_START, FILE_ROW * WHEEL_ROWS)
-    list.view = ui.engine.units(std.num.max(s.height - HEADER - agent_top(s) - chat_foot(s), LIST_MIN))
+    list.view = ui.engine.units(std.num.max(s.height - header_tall(s) - agent_top(s) - chat_foot(s), LIST_MIN))
     s.agent_tall = all
     s.agent_rows = move rows
     s.agent_list = move list

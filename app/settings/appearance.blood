@@ -9,13 +9,14 @@ fn marks_for(who: str) -> Vec<str> {
 }
 
 fn look_name(look: str) -> str {
-    let named = [("github", "GitHub picture"), ("initials", "Initials"), ("image", "Your image"), (ICON_PERSON, "Person"), (ICON_AGENT, "Sparkle"), (ICON_WAND, "Wand"), (ICON_STAR, "Star"), (ICON_BOLT, "Bolt"),
+    let named = [("initials", "Initials"), ("image", "Your image"), (ICON_PERSON, "Person"), (ICON_AGENT, "Sparkle"), (ICON_WAND, "Wand"), (ICON_STAR, "Star"), (ICON_BOLT, "Bolt"),
         (ICON_FLAME, "Flame"), (ICON_LEAF, "Leaf"), (ICON_MOON, "Moon"), (ICON_EYE, "Eye"), (ICON_CUBE, "Cube"), (ICON_HEXAGON, "Hexagon"), (ICON_CHIP, "Chip"), (ICON_TERMINAL, "Terminal")]
     for (key, name) in named { if key == look { return name.clone() } }
     ""
 }
 
-fn look_of(s: State, who: str) -> str { if who == "me" { s.looks.me.clone() } else { s.looks.agent.clone() } }
+// The stored "github" stands for the picture of whichever origin has one.
+fn look_of(s: State, who: str) -> str { if who == "me" { if s.looks.me == "github" && picture_name(s).is_empty() { "initials" } else { s.looks.me.clone() } } else { s.looks.agent.clone() } }
 
 fn choose_look(mut s: State, who: str, look: str) {
     s.picking = ""
@@ -43,7 +44,7 @@ fn pick_row(mut v: ui.View<Msg>, t: Theme, key: str, label: str, chosen: bool, m
 fn picker_height(s: State, who: str) -> f32 {
     let mine = who == "me"
     let own = image_of(s, "own:$who") is .Some(_)
-    let rows: u64 = 2 + (if mine { 2 } else { 1 }) + (if own { 1 } else { 0 })
+    let rows: u64 = 2 + (if mine && !picture_name(s).is_empty() { 2 } else { 1 }) + (if own { 1 } else { 0 })
     let rules: u64 = if mine { 2 } else { 1 }
     rows.to_f32() * MENU_ROW + rules.to_f32() * (SPACE_8 + EDGE) + MARK_ROWS.to_f32() * (MARK_CELL + SPACE_4) + SPACE_12
 }
@@ -56,7 +57,7 @@ fn draw_picker(s: State, mut v: ui.View<Msg>, who: str) {
     v.col("picker", ui.Box { w: .Fixed { pt: PICKER }, h: .Fixed { pt: picker_height(s, who) }, style: v.style(ui.Style { overlay: true, ..arriving(floating(t), menu_motion()) }), pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
         v.on_click(Msg.Stay)
         if mine {
-            pick_row(mut v, t, "github", "GitHub picture", look == "github", Msg.ChooseLook { who: "me", look: "github" }, { mut v => my_picture(mut v, s, "github", SPACE_16) })
+            if !picture_name(s).is_empty() { pick_row(mut v, t, "github", "${picture_name(s)} picture", look == "github", Msg.ChooseLook { who: "me", look: "github" }, { mut v => my_picture(mut v, s, "github", SPACE_16) }) }
             pick_row(mut v, t, "initials", "Initials", look == "initials", Msg.ChooseLook { who: "me", look: "initials" }, { mut v => my_picture(mut v, s, "initials", SPACE_16) })
             menu_rule(mut v, t, "r1")
         }
@@ -105,7 +106,7 @@ fn draw_picture_row(s: State, mut v: ui.View<Msg>, who: str, label: str, about: 
         }
         v.row("control", ui.Box { w: .Hug, gap: SPACE_12, align: .Center }) { mut v =>
             if who == "me" { my_picture(mut v, s, s.looks.me, PICTURE) } else { agent_picture(mut v, s, s.looks.agent, PICTURE, false) }
-            v.text("n", look_name(look_of(s, who)), v.style(words(.Body, t.text)))
+            v.text("n", if look_of(s, who) == "github" { "${picture_name(s)} picture" } else { look_name(look_of(s, who)) }, v.style(words(.Body, t.text)))
             button(mut v, t, "go", "Change", Msg.PickLook { who: who.clone() })
         }
     }
@@ -182,7 +183,7 @@ fn draw_appearance(s: State, mut v: ui.View<Msg>) {
         v.row("c", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", "Colours", head) }
         for i in 0..s.items.len() { if s.items[i].section == "Appearance" { draw_setting(s, mut v, i) } }
         v.row("s", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", "Pictures", head) }
-        draw_picture_row(s, mut v, "me", "My picture", "Shown beside your comments in BReview only. GitHub keeps your GitHub picture.")
+        draw_picture_row(s, mut v, "me", "My picture", "Shown beside your comments in BReview only.${if picture_name(s).is_empty() { "" } else { " ${picture_name(s)} keeps your ${picture_name(s)} picture." }}")
         draw_picture_row(s, mut v, "agent", "Agent picture", "Shown beside everything the agent writes. Only you see your choice.")
         v.row("p", ui.Box { pad: ui.Insets { top: SPACE_32, bottom: SPACE_8 } }) { mut v => v.text("t", "Preview", v.style(words(.BodyStrong, t.muted))) }
         draw_sample(s, mut v)

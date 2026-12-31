@@ -64,7 +64,7 @@ fn draw_said_comment(s: State, mut v: ui.View<Msg>, c: Said) {
             v.row("acts", ui.Box { h: .Fixed { pt: CONTROL_SMALL + SPACE_6 }, gap: SPACE_4, align: .Center, pad: ui.Insets { top: SPACE_6 } }) { mut v =>
                 if !open {
                     icon(mut v, "i", if c.state == "posted" { ICON_DONE } else { ICON_TRASH }, GLYPH, if c.state == "posted" { t.success } else { t.muted })
-                    v.text("l", if c.state == "posted" { "Posted to GitHub" } else { "Deleted" }, v.style(words(.Small, t.muted)))
+                    v.text("l", if c.state == "posted" { "Posted to ${origin_name(s, s.repo)}" } else { "Deleted" }, v.style(words(.Small, t.muted)))
                 } else if s.sending && s.posting_said == c.id { v.text("l", dotted(s, "Posting"), v.style(words(.Small, t.muted))) } else {
                     press_button(mut v, "post", "Post now", true, primary_look(t), Msg.PostSaid { id: c.id.clone() })
                     if at is .Some(i) {
@@ -119,7 +119,7 @@ fn draw_chat_foot(s: State, mut v: ui.View<Msg>) {
         }
         v.row("private", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>
             icon(mut v, "i", ICON_PRIVATE, GLYPH_BADGE, t.muted)
-            v.text("t", if reviewing(s) { "Private. Asking does not stop the review." } else { "Private. Never posted to GitHub." }, dim)
+            v.text("t", if reviewing(s) { "Private. Asking does not stop the review." } else { "Private. Never posted to ${origin_name(s, s.repo)}." }, dim)
         }
     }
 }
@@ -127,7 +127,7 @@ fn draw_chat_foot(s: State, mut v: ui.View<Msg>) {
 fn draw_chat_menu(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let box = v.style(arriving(floating(t), menu_motion()))
-    v.row("menu", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: ICON_WIDTH + SPACE_4, top: HEADER + AGENT_TITLE } }) { mut v =>
+    v.row("menu", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: ICON_WIDTH + SPACE_4, top: header_tall(s) + AGENT_TITLE } }) { mut v =>
         v.col("box", ui.Box { w: .Fixed { pt: MENU_WIDTH }, style: box, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
             v.on_click(Msg.Stay)
             let ink = v.style(words(.Body, if s.talks.is_empty() { t.muted } else { t.danger }))

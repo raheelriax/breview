@@ -2,7 +2,7 @@ namespace breview
 
 fn choice(mut v: ui.View<Msg>, s: State, key: str, label: str, about: str) {
     let t = s.theme
-    let on = s.verdict == key
+    let on = verdict_of(s) == key
     let name = v.style(words(if on { Type.BodyStrong } else { Type.Body }, t.text))
     let dim = v.style(words(.Small, t.muted))
     v.row(key, ui.Box { h: .Fixed { pt: LINE_BODY * 2.0 }, gap: SPACE_8 }) { mut v =>
@@ -52,7 +52,10 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
     let warned = !warnings.is_empty()
     let warning = if warned { SPACE_8 * 2.0 + SPACE_4 * (warnings.len() - 1).to_f32() } else { 0.0 }
     for w in warnings { warning += wrapped(w, PANEL_TEXT - SPACE_24).to_f32() * LINE_BODY }
-    let base = SPACE_16 * 2.0 + CONTROL_SMALL + TOOLBAR + mid_height(s, .Summary) + VERDICTS + LINE_BODY + CONTROL + PANEL_GAPS + warning + (if warned { SPACE_12 } else { 0.0 })
+    let f = can(s, s.repo)
+    let choices = 1.0 + (if f.approve { 1.0 } else { 0.0 }) + (if f.request_changes { 1.0 } else { 0.0 })
+    let verdicts = if choices > 1.0 { choices * (LINE_BODY * 2.0 + SPACE_4) - SPACE_4 } else { 0.0 - SPACE_12 }
+    let base = SPACE_16 * 2.0 + CONTROL_SMALL + TOOLBAR + mid_height(s, .Summary) + verdicts + LINE_BODY + CONTROL + PANEL_GAPS + warning + (if warned { SPACE_12 } else { 0.0 })
     let room = std.num.max(std.num.min(listed, s.height - PANEL_ROOM - base), 0.0)
     v.col("panel", ui.Box { w: .Fixed { pt: std.num.min(s.width - SPACE_16 * 2.0, PANEL_WIDTH) }, h: .Hug, gap: SPACE_12, style: card, pad: ui.Insets { left: SPACE_16, right: SPACE_16, top: SPACE_16, bottom: SPACE_16 } }) { mut v =>
         v.on_click(Msg.Stay)
@@ -62,11 +65,11 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
         }
         draw_tools(s, mut v, .Summary, PANEL_TEXT + SPACE_10 * 2.0 + SPACE_10)
         draw_mid(s, mut v, .Summary, "Summary (optional)")
-        v.col("verdicts", ui.Box { gap: SPACE_4 }) { mut v =>
+        if choices > 1.0 { v.col("verdicts", ui.Box { gap: SPACE_4 }) { mut v =>
             choice(mut v, s, "comment", "Comment", "Feedback without approving or blocking.")
-            choice(mut v, s, "approve", "Approve", "Approve these changes.")
-            choice(mut v, s, "request_changes", "Request changes", "Must be fixed before merging.")
-        }
+            if f.approve { choice(mut v, s, "approve", "Approve", "Approve these changes.") }
+            if f.request_changes { choice(mut v, s, "request_changes", "Request changes", "Must be fixed before merging.") }
+        } }
         v.text_box("count", if count == 0 { "No pending comments" } else if count == 1 { "1 pending comment" } else { "$count pending comments" }, .Fill, .Fixed { pt: LINE_BODY }, strong)
         if count > 0 {
             v.scroll("drafts", ui.Box { w: .Fill, h: .Fixed { pt: room }, gap: SPACE_12 }) { mut v =>
@@ -89,7 +92,7 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
                 let ink = v.style(arriving(words(.BodyStrong, t.on_fill), swap_motion()))
                 v.row("submit", ui.Box { w: .Fixed { pt: PANEL_SUBMIT }, h: .Fixed { pt: CONTROL }, align: .Center, justify: .Center, style: v.style(primary_look(t)) }) { mut v =>
                     v.on_click(Msg.Submit)
-                    if s.confirm { v.text("sure", "Post to GitHub now?", ink) } else { v.text("l", "Submit review", ink) }
+                    if s.confirm { v.text("sure", "Post to ${origin_name(s, s.repo)} now?", ink) } else { v.text("l", "Submit review", ink) }
                 }
             }
         }

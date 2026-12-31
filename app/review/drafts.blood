@@ -1,6 +1,6 @@
 namespace breview
 
-// A finding already copied into the draft or posted shows once, as the draft or the comment on GitHub.
+// A finding already copied into the draft or posted shows once, as the draft or the posted comment.
 fn drafted(s: State, i: u64) -> bool {
     let a = s.answers[i]
     if a.kind == "draft" { return false }
@@ -29,7 +29,7 @@ fn change(mut s: State, action: str, id: str, a: Answer, body: str) {
     s.confirm = false
     s.changes.push(Post { path: "/draft", body: std.json.encode(DraftRequest {
         repo: s.repo.clone(), number: s.number, action: action.clone(), id: id.clone(), path: a.path.clone(), side: a.side.clone(), first: a.first, last: a.last,
-        code: a.code.clone(), body: body.clone(), origin: a.id.clone(), verdict: s.verdict.clone(), head: s.head.clone(),
+        code: a.code.clone(), body: body.clone(), origin: a.id.clone(), verdict: verdict_of(s), head: s.head.clone(),
     }) })
 }
 
@@ -67,9 +67,9 @@ fn submit(mut s: State) {
     if s.asks && !s.confirm { s.confirm = true; return }
     s.confirm = false
     s.sending = true
-    s.notice = "Posting to GitHub"
+    s.notice = "Posting to ${origin_name(s, s.repo)}"
     s.saved_summary = value_of(s.summary)
     s.changes.push(Post { path: "/submit", body: std.json.encode(SubmitRequest {
-        repo: s.repo.clone(), number: s.number, summary: value_of(s.summary), verdict: s.verdict.clone(), ids: draft_ids(s), head: s.head.clone(),
+        repo: s.repo.clone(), number: s.number, summary: value_of(s.summary), verdict: verdict_of(s), ids: draft_ids(s), head: s.head.clone(),
     }) })
 }

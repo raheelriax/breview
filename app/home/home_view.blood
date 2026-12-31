@@ -14,7 +14,7 @@ fn draw_number(mut v: ui.View<Msg>, t: Theme, key: str, count: str, label: str, 
     }
 }
 
-fn from_github(s: State, n: u64) -> str { if s.home.known == "all" { "$n" } else { "–" } }
+fn from_origin(s: State, n: u64) -> str { if s.home.known == "all" { "$n" } else { "–" } }
 
 fn draw_numbers(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
@@ -27,18 +27,18 @@ fn draw_numbers(s: State, mut v: ui.View<Msg>) {
             v.text("h", "Your reviews", head)
             v.row("n", ui.Box { gap: SPACE_8 }) { mut v =>
                 draw_number(mut v, t, "a", "${home_rows(s, .Reviewing).len()}", "Agent reviewing", .Some(.Reviewing))
-                draw_number(mut v, t, "b", if s.home.known.is_empty() { "–" } else { "${home_rows(s, .Waiting).len()}" }, "Waiting for you", .Some(.Waiting))
+                if shown_can(s, { f => f.waiting }) { draw_number(mut v, t, "b", if s.home.known.is_empty() { "–" } else { "${home_rows(s, .Waiting).len()}" }, "Waiting for you", .Some(.Waiting)) }
                 draw_number(mut v, t, "c", "${home_rows(s, .Ready).len()}", "Ready to submit", .Some(.Ready))
             }
         }
-        v.col("done", ui.Box { w: .Fill, gap: SPACE_6, style: box, pad: edges }) { mut v =>
+        if shown_can(s, { f => f.reviewed }) { v.col("done", ui.Box { w: .Fill, gap: SPACE_6, style: box, pad: edges }) { mut v =>
             v.text("h", "Pull requests you reviewed", head)
             v.row("n", ui.Box { gap: SPACE_8 }) { mut v =>
-                draw_number(mut v, t, "a", from_github(s, today), "Today", .None)
-                draw_number(mut v, t, "b", from_github(s, week), "This week", .None)
-                draw_number(mut v, t, "c", from_github(s, month), "This month", .None)
+                draw_number(mut v, t, "a", from_origin(s, today), "Today", .None)
+                draw_number(mut v, t, "b", from_origin(s, week), "This week", .None)
+                draw_number(mut v, t, "c", from_origin(s, month), "This month", .None)
             }
-        }
+        } }
     }
 }
 
@@ -143,7 +143,7 @@ fn draw_home(s: State, mut v: ui.View<Msg>) {
         if s.home.reach == "offline" {
             v.row("reach", ui.Box { h: .Fixed { pt: HOME_NOTICE }, gap: SPACE_8, align: .Center, style: v.style(ui.Style.plain().with_border(EDGE, rgb(t.border)).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_10, right: SPACE_10 } }) { mut v =>
                 icon(mut v, "i", ICON_OFFLINE, GLYPH, t.danger)
-                v.text_box("t", "GitHub cannot be reached. What is on this Mac still shows.", .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.text)))
+                v.text_box("t", "${unreached(s)} cannot be reached. What is on this Mac still shows.", .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.text)))
                 labelled(mut v, "again", ICON_REFRESH, "Try again", true, t.text, second_look(t), Msg.LoadHome)
             }
         }
@@ -152,7 +152,7 @@ fn draw_home(s: State, mut v: ui.View<Msg>) {
                 v.col("clear", ui.Box { gap: SPACE_8, align: .Center, pad: ui.Insets { top: SPACE_24, bottom: SPACE_16 } }) { mut v =>
                     icon(mut v, "i", ICON_DONE, GLYPH_NOTHING, t.success)
                     v.text("t", "You are up to date", v.style(words(.Title, t.text)))
-                    v.text("a", "Nothing is waiting for you and nothing is left to submit.", dim)
+                    v.text("a", if shown_can(s, { f => f.waiting }) { "Nothing is waiting for you and nothing is left to submit." } else { "Nothing is left to submit." }, dim)
                 }
             }
             v.scroll("columns", ui.Box { w: .Fill, h: .Fill }) { mut v => draw_part(s, mut v, .Recent) }
@@ -162,7 +162,7 @@ fn draw_home(s: State, mut v: ui.View<Msg>) {
             v.scroll("left", ui.Box { w: .Fill, h: .Fill }) { mut v =>
                 for p in [Part.Ready, Part.Reviewing, Part.Waiting] { draw_part(s, mut v, p) }
                 if home_rows(s, .Feedback).is_empty() && home_rows(s, .Fresh).is_empty() && s.home.recent.is_empty() && s.home.known == "all" {
-                    v.row("first", ui.Box { pad: ui.Insets { left: SPACE_8 } }) { mut v => v.text("t", "Reviews you submit, new commits and agent feedback will show here.", v.style(words(.Small, t.muted))) }
+                    v.row("first", ui.Box { pad: ui.Insets { left: SPACE_8 } }) { mut v => v.text("t", if shown_can(s, { f => f.reviewed }) { "Reviews you submit, new commits and agent feedback will show here." } else { "Agent feedback will show here." }, v.style(words(.Small, t.muted))) }
                 }
             }
             v.scroll("right", ui.Box { w: .Fill, h: .Fill }) { mut v => for p in [Part.Feedback, Part.Fresh, Part.Recent] { draw_part(s, mut v, p) } }

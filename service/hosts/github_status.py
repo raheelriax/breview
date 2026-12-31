@@ -102,7 +102,7 @@ def one(repo: dict, number: int) -> tuple[dict, dict]:
     live = pr["state"] == "OPEN"
     merge = ("behind" if pr["mergeStateStatus"] == "BEHIND" else MERGE.get(pr["mergeable"], "unknown")) if live else ""
     state, text = told(found)
-    return {"phase": "draft" if live and pr["isDraft"] else pr["state"].lower(), "state": state, "text": text or "No checks", "merge": merge, "base": pr["baseRefName"], "url": pr["url"],
+    return {"phase": "draft" if live and pr["isDraft"] else pr["state"].lower(), "state": state, "text": text or "No checks", "merge": merge, "base": pr["baseRefName"], "url": pr["url"], "checks_url": f"{pr['url']}/checks",
             "review": (pr["reviewDecision"] or "").lower() if live or pr["reviewDecision"] == "APPROVED" else "",
             "labels": [{"name": diff.shown(label["name"]), "color": int(label["color"], 16)} for label in pr["labels"]["nodes"]],
             "checks": [{key: c[key] for key in ("title", "kind", "note", "required", "url")} for c in found]}, brief(pr, found)

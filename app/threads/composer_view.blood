@@ -64,7 +64,7 @@ fn draw_write(s: State, mut v: ui.View<Msg>) {
                 if !editing { segment(mut v, t, "a", s.mark, "Ask agent", asking, CONTROL_SMALL, Msg.TabTo { to: .Ask }) }
             }
             if asking { icon(mut v, "private", ICON_PRIVATE, GLYPH_BADGE, t.muted) }
-            v.text_box("where", if asking { "Private question for the agent. Never posted." } else if small { "Posted when you submit" } else { "Comment for GitHub. Posted when you submit." }, .Fill, .Fixed { pt: LINE_BODY }, dim)
+            v.text_box("where", if asking { "Private question for the agent. Never posted." } else if small { "Posted when you submit" } else { "Comment for ${origin_name(s, s.repo)}. Posted when you submit." }, .Fill, .Fixed { pt: LINE_BODY }, dim)
             if s.picked is .Some(held) { v.text("p", spot_label(place_of(s, held.0, held.1)), dim) }
         }
         draw_tools(s, mut v, .Comment, card_width(s) - SPACE_8 * 2.0)

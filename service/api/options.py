@@ -4,7 +4,7 @@ from pathlib import Path
 
 import localgit
 from config import guide, settings
-from hosts import get, identify
+from hosts import described, get, identify
 from notes import share
 
 
@@ -91,7 +91,11 @@ class Options:
                 self.load()
         config = settings.read(self.config)
         repo = settings.entry(config, name) or {"name": name} if name else None
-        emit({"type": "settings", "repo": name, "repos": list(self.repos), "items": settings.listing(config, repo)})
+        items = settings.listing(config, repo)
+        if repo and not get(repo).features.shared_notes:
+            items = [item for item in items if item["key"] != "share"]
+        emit(described(list(self.repos.values())))
+        emit({"type": "settings", "repo": name, "repos": list(self.repos), "items": items})
         if action == "show":
             return
         self.emit_prs(emit)

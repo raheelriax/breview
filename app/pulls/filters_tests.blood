@@ -2,6 +2,7 @@ namespace breview
 
 priv fn picking() -> State {
     let s = new_state()
+    hosted(mut s, "GitHub", everything(), ["be", "fe", "web"])
     s.prs = sample_prs()
     s.repos = ["be", "fe", "web"]
     rebuild_nav(mut s)
@@ -93,6 +94,7 @@ test "more than eight repositories can be searched, with the ticked ones first" 
     let s = picking()
     s.repos = []
     for n in 1..10 { s.repos.push("acme/r$n") }
+    s.origins[0].repos = s.repos.clone()
     s.filters = ["repo:acme/r7"]
     open_filters(mut s)
     assert is_long(s, "repo") && !is_long(s, "author") && s.ticks[0].value == "acme/r7"

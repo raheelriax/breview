@@ -23,6 +23,16 @@ fn kind_counted(kind: str, n: u64) -> str {
     if kind == "mine" { "$n review states" } else { "$n states" }
 }
 
+// The choices that at least one repository can answer.
+fn offered(s: State, kind: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for (value, label) in fixed_choices(kind) {
+        let shown = if kind == "state" && value == "draft" { any_can(s, { f => f.draft_state }) } else if kind != "mine" || value == "pending" { true } else if value == "approved" { any_can(s, { f => f.reviewed && f.approve }) } else if value == "changes" { any_can(s, { f => f.reviewed && f.request_changes }) } else { any_can(s, { f => f.reviewed }) }
+        if shown { out.push((value.clone(), label.clone())) }
+    }
+    out
+}
+
 fn fixed_choices(kind: str) -> Vec<(str, str)> {
     if kind == "state" { return [("open", "Open"), ("draft", "Draft"), ("merged", "Merged"), ("closed", "Closed")] }
     if kind == "mine" { return [("none", "Not reviewed yet"), ("commits", "New commits"), ("pending", "Pending comments"), ("approved", "Approved"), ("changes", "Changes requested")] }
@@ -56,6 +66,7 @@ fn fits(s: State, p: Pr, kind: str, value: str) -> bool {
     if kind == "state" { return state_of(p) == value }
     if kind == "agent" { return agent_state(s, p) == value }
     if kind == "updated" { return value.is_empty() || p.days < (std.num.parse_u64(value) catch { _ => 0 }) }
+    if value != "pending" && !can(s, p.repo).reviewed { return false }
     if value == "none" { return p.mine.is_empty() }
     if value == "commits" { return p.moved }
     if value == "pending" { return has_pending(s, p) }
@@ -91,8 +102,7 @@ fn repo_shown(s: State, repo: str) -> bool {
 fn choices_in(s: State, kind: str) -> Vec<(str, str)> {
     let names: Vec<str> = []
     if kind == "repo" {
-        names = repo_names(s.prs)
-        for r in s.repos { if !names.contains(r) { names.push(r.clone()) } }
+        names = listed_repos(s)
         names.sort()
     } else if kind == "author" {
         let counts = std.OrderedMap.new<str, u64>()
@@ -101,7 +111,7 @@ fn choices_in(s: State, kind: str) -> Vec<(str, str)> {
         counts.for_each { name, n => order.push((MAX_ROWS - n, name.clone())) }
         order.sort()
         for (_n, name) in order { names.push(name.clone()) }
-    } else { return fixed_choices(kind) }
+    } else { return offered(s, kind) }
     for f in picked_in(s, kind) { if !names.contains(f) { names.push(f.clone()) } }
     let top: Vec<(str, str)> = []
     let rest: Vec<(str, str)> = []
@@ -119,9 +129,7 @@ fn find_field(s: State, kind: str) -> ui.TextField { if kind == "repo" { s.find_
 
 fn is_long(s: State, kind: str) -> bool {
     if kind == "repo" {
-        let names = repo_names(s.prs)
-        for r in s.repos { if !names.contains(r) { names.push(r.clone()) } }
-        return names.len() > TICKS_MANY
+        return listed_repos(s).len() > TICKS_MANY
     }
     if kind != "author" { return false }
     let names: Vec<str> = []

@@ -35,15 +35,21 @@ namespace breview
 @derive(std.Json) struct FilesEvent { r#type: str, files: Vec<File>, total: u64, head: str, start: str = "off" }
 @derive(std.Json) struct RowsEvent { r#type: str, rows: Vec<Row> }
 @derive(std.Json) struct PrefsEvent { r#type: str, group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64, sort: str = "", flip: bool = false, filters: Vec<str> = [], repos: Vec<str> = [], shut: Vec<str> = [], opened: bool = false, agent: bool = false }
+@derive(Copy, std.Json) pub struct Features {
+    pulls: bool = false, approve: bool = false, request_changes: bool = false, draft_state: bool = false, decision: bool = false, checks: bool = false
+    merge_state: bool = false, labels: bool = false, waiting: bool = false, reviewed: bool = false, pictures: bool = false
+}
+@derive(std.Json) pub struct Origin { id: str, name: str, features: Features, repos: Vec<str> }
+@derive(std.Json) struct OriginsEvent { r#type: str, origins: Vec<Origin> }
 @derive(std.Json) pub struct Label { name: str, color: u64 }
 
-// One check on GitHub. "kind" is failed, running, passed or skipped.
+// One check of a pull request. "kind" is failed, running, passed or skipped.
 @derive(std.Json) pub struct Check { title: str, kind: str, note: str, required: bool, url: str }
 @derive(std.Json) pub struct Seen { checks: str, checks_text: str, conflict: bool }
 
 // "merge" is clean, conflicts, behind or unknown, and empty when the pull request is not open.
 @derive(std.Json) pub struct StandingEvent {
-    r#type: str, repo: str, number: u64, state: str, text: str, merge: str, base: str, url: str, review: str, labels: Vec<Label>, checks: Vec<Check>, seen: Seen
+    r#type: str, repo: str, number: u64, state: str, text: str, merge: str, base: str, url: str, checks_url: str = "", review: str, labels: Vec<Label>, checks: Vec<Check>, seen: Seen
 }
 @derive(std.Json) struct StatusFailed { r#type: str, repo: str, number: u64, text: str }
 @derive(std.Json) struct StatusRequest { action: str, repo: str, number: u64, url: str }
@@ -52,7 +58,7 @@ namespace breview
 @derive(std.Json) pub struct HomeRow { pr: Pr, about: str, icon: str, bugs: u64, checks: u64, line: str, unread: u64 }
 @derive(std.Json) pub struct HomeCount { repo: str, today: u64, week: u64, month: u64 }
 
-// What the Home page shows. "known" is what GitHub has told so far: nothing, "open" or "all".
+// What the Home page shows. "known" is what the origins have told so far: nothing, "open" or "all".
 @derive(std.Json) pub struct HomeEvent {
     r#type: str = "", reach: str = "loading", known: str = "", date: str = "", counts: Vec<HomeCount> = [], ready: Vec<HomeRow> = []
     feedback: Vec<HomeRow> = [], waiting: Vec<HomeRow> = [], fresh: Vec<HomeRow> = [], recent: Vec<HomeRow> = []

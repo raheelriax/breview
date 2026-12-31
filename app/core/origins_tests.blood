@@ -1,0 +1,127 @@
+namespace breview
+
+const PLAIN: Features = Features { pulls: true }
+
+priv fn mixed() -> State {
+    let s = new_state()
+    s.width = 1560.0
+    s.height = 960.0
+    s.prs = sample_prs()
+    s.repos = ["fe", "be", "web"]
+    hosted(mut s, "GitHub", everything(), ["fe"])
+    hosted(mut s, "Plainhub", PLAIN, ["be"])
+    hosted(mut s, "Codeonly", Features {}, ["web"])
+    s
+}
+
+priv fn seen_at(s: State, id: ui.Id) -> bool {
+    let w = ui.Scene.open<Msg>(4096, s.width, s.height)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    !(w.rect_of(id) is .None)
+}
+
+test "the app learns what each origin supports, and an unknown repository supports nothing" {
+    let s = new_state()
+    s.prs = sample_prs()
+    list_event(mut s, "{\"type\": \"origins\", \"origins\": [{\"id\": \"x\", \"name\": \"Plainhub\", \"features\": {\"pulls\": true, \"approve\": false, \"line_ranges\": true}, \"repos\": [\"be\"]}]}")?
+    assert can(s, "be").pulls && !can(s, "be").approve && origin_name(s, "be") == "Plainhub"
+    assert !can(s, "fe").pulls && origin_name(s, "fe") == "the service"
+}
+
+test "a verdict the origin does not have becomes a comment, also when it was restored" {
+    let s = mixed()
+    s.verdict = "approve"
+    s.repo = "fe"
+    assert verdict_of(s) == "approve"
+    s.repo = "be"
+    assert verdict_of(s) == "comment" && approve_warning(s).is_empty()
+    s.asks = false
+    submit(mut s)
+    assert s.notice == "Posting to Plainhub" && std.json.decode<SubmitRequest>(s.changes[0].body)?.verdict == "comment"
+}
+
+test "each kind of verdict can be missing on its own" {
+    let s = mixed()
+    s.repo = "be"
+    s.origins[1].features = Features { approve: true, ..PLAIN }
+    s.verdict = "request_changes"
+    assert verdict_of(s) == "comment"
+    s.verdict = "approve"
+    assert verdict_of(s) == "approve"
+}
+
+test "an origin without a status has no status line, and is never asked" {
+    let s = mixed()
+    select(mut s, 1)
+    s.want_status = false
+    ask_status(mut s)
+    assert s.standings.is_empty() && !s.want_status && header_tall(s) == HEADER - STATUS_LINE
+    fit(mut s)
+    let plain = s.diff_list.view
+    select(mut s, 0)
+    fit(mut s)
+    assert header_tall(s) == HEADER && s.diff_list.view == plain - ui.engine.units(STATUS_LINE)
+}
+
+test "only the supported parts of a status are kept" {
+    let s = with_status("failed", "2 of 14 checks failed", "conflicts")
+    s.origins[0].features = Features { merge_state: true, ..PLAIN }
+    take_standing(mut s, told_status("failed", "2 of 14 checks failed", "conflicts"))
+    let e = s.standings[0].told.clone() ?? told_status("", "", "")
+    assert e.merge == "conflicts" && e.state.is_empty() && e.checks.is_empty() && e.labels.is_empty() && e.review.is_empty()
+    assert checks_label(s, s.standings[0]).0.is_empty() && s.prs[0].conflict && s.prs[0].checks.is_empty()
+    s.verdict = "approve"
+    assert approve_warning(s).is_empty()
+}
+
+test "the list keeps only what the origin supports" {
+    let s = mixed()
+    let prs = sample_prs()
+    for i in 0..prs.len() { prs[i].checks = "failed"; prs[i].conflict = true; prs[i].review = "approved"; prs[i].draft = true }
+    only_supported_in_list(s, mut prs)
+    assert prs[0].checks == "failed" && prs[0].conflict && prs[0].review == "approved" && prs[0].draft
+    assert prs[1].checks.is_empty() && !prs[1].conflict && prs[1].review.is_empty() && !prs[1].draft
+}
+
+test "filters are offered when one repository can answer them, and the others do not match" {
+    let s = mixed()
+    press(mut s, Msg.OpenMenu { menu: .Filter })
+    assert tick_of(s, "mine", "none") == 3 && tick_of(s, "repo", "be") == 1 && tick_of(s, "repo", "web") == 99
+    s.origins = []
+    hosted(mut s, "Plainhub", PLAIN, ["fe", "be"])
+    count_ticks(mut s)
+    assert tick_of(s, "mine", "none") == 99 && tick_of(s, "mine", "approved") == 99 && tick_of(s, "state", "draft") == 99
+    assert tick_of(s, "mine", "pending") == 0 && tick_of(s, "state", "open") == 3
+}
+
+test "Home shows the numbers of the origins that have them" {
+    let s = mixed()
+    s.home = HomeEvent { reach: "ok", known: "all" }
+    let numbers = frame("home").child("numbers")
+    let waiting = numbers.child("yours").child("n").child("b")
+    assert seen_at(s, numbers.child("done")) && seen_at(s, waiting)
+    s.filters = ["repo:be"]
+    assert !seen_at(s, numbers.child("done")) && !seen_at(s, waiting) && seen_at(s, numbers.child("yours")) && any_can(s, { f => f.reviewed })
+}
+
+test "without an origin that has pictures, the stored choice is initials" {
+    let s = mixed()
+    s.looks.me = "github"
+    let tall = picker_height(s, "me")
+    assert look_of(s, "me") == "github" && picture_name(s) == "GitHub"
+    let _ = s.origins.remove(0)?
+    assert look_of(s, "me") == "initials" && picker_height(s, "me") == tall - MENU_ROW
+}
+
+test "the submit panel offers only what the origin supports" {
+    let s = mixed()
+    select(mut s, 0)
+    s.panel = true
+    let panel = ui.key("root").child("over").child("panel")
+    assert seen_at(s, panel.child("verdicts"))
+    select(mut s, 1)
+    s.panel = true
+    assert !seen_at(s, panel.child("verdicts")) && seen_at(s, panel.child("foot"))
+}

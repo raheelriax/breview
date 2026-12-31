@@ -65,7 +65,7 @@ for key, value, words in (("after_review", "yes", "must be one of"), ("save_note
 def turn(key, value, repo="o/r", action="set"):
     events.clear()
     app.settings({"action": action, "repo": repo, "key": key, "value": value, "open_repo": "o/r", "open_number": 1}, events.append)
-    return {i["key"]: i for i in events[0]["items"]}
+    return {i["key"]: i for i in next(e for e in events if e["type"] == "settings")["items"]}
 
 
 teammate = {**note, "id": "s9", "number": 1, "author": "bo", "text": "from bo", "created": 1}
