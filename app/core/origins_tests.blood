@@ -88,7 +88,7 @@ test "the list keeps only what the origin supports" {
 test "filters are offered when one repository can answer them, and the others do not match" {
     let s = mixed()
     press(mut s, Msg.OpenMenu { menu: .Filter })
-    assert tick_of(s, "mine", "none") == 3 && tick_of(s, "repo", "be") == 1 && tick_of(s, "repo", "web") == 99
+    assert tick_of(s, "mine", "none") == 3 && tick_of(s, "repo", "be") == 1 && tick_of(s, "repo", "web") == 0
     s.origins = []
     hosted(mut s, "Plainhub", PLAIN, ["fe", "be"])
     count_ticks(mut s)

@@ -45,7 +45,7 @@ fn take_origins(mut s: State, line: str) fails { std.json.Bad } {
 
 fn listed_repos(s: State) -> Vec<str> {
     let names = repo_names(s.prs)
-    for r in s.repos { if !names.contains(r) && can(s, r).pulls { names.push(r.clone()) } }
+    for r in s.repos { if !names.contains(r) { names.push(r.clone()) } }
     names
 }
 
