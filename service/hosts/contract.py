@@ -26,6 +26,7 @@ class Features:
     waiting: bool = False
     reviewed: bool = False
     pictures: bool = False
+    viewed: bool = False
     shared_notes: bool = False
 
     @property
@@ -39,6 +40,7 @@ NEEDS = {
     "waiting": ("waiting_for",),
     "reviewed": ("reviewed_by", "my_reviews"),
     "pictures": ("picture",),
+    "viewed": ("viewed", "set_viewed"),
 }
 
 
@@ -130,6 +132,13 @@ class Origin(ABC):
         raise NotImplementedError
 
     def picture(self, login: str) -> bytes:
+        raise NotImplementedError
+
+    def viewed(self, repo: dict, number: int) -> set[str]:
+        """The files the signed-in person marked as viewed and that did not change since."""
+        raise NotImplementedError
+
+    def set_viewed(self, repo: dict, number: int, path: str, on: bool):
         raise NotImplementedError
 
     def require(self, feature: str, doing: str):
