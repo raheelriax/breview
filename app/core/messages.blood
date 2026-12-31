@@ -62,6 +62,7 @@ pub enum Msg {
     About
     Restart
     CloseHere
+    FillScreen
     LoadHome
     OpenRow { part: Part, at: u64 }
     ActRow { part: Part, at: u64 }

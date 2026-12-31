@@ -2,7 +2,7 @@ namespace breview
 
 // args: PORT_FILE THEME [OWNER/REPO#NUMBER]. The window opens while the service is still starting; the service then fills the file
 pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
-    provide { std.sys.Host, ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live } {
+    provide { std.sys.Host, ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live, Native } {
         let auth: Vec<str> = []
         let port: u16 = 0
         let s = new_state()
@@ -37,6 +37,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         load_fonts(mut r)
         r.set_quit_policy(.Ask)
         let zoomed: u64 = 100
+        let freed = false
         while r.next(mut s, { s, mut sh =>
             sh.window_with(Win.Main, "BReview", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: WINDOW_WIDTH, h: WINDOW_HEIGHT }, close: .Ask }, theme: s.theme.window, motion: if s.still { .Reduced } else { .Full } })
             if (working(s) || updating(s)) && !s.still { sh.every("beat", std.time.millis(PULSE_EVERY), Msg.Beat) }
@@ -62,6 +63,8 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 let milli = zoomed * 10
                 let _ = r.with_window(Win.Main, { mut w => let _ = w.set_ui_scale(milli) })
             }
+            if !freed { freed = true; Native.free_close_key() }
+            if s.want_fill { s.want_fill = false; Native.fill_screen() }
             if auth.is_empty() {
                 let lines = std.sys.Fs.read_text(std.os.args()[0])?.lines()
                 if lines.len() < 5 { r.set_idle_wait_ms(8); continue }

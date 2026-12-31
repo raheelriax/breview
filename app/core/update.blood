@@ -147,8 +147,8 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         },
         Msg.CloseHere => {
             for i in 0..s.marks.len() { if is_open(s, s.marks[i]) { return update(mut s, Msg.CloseTab { at: i }, mut cmds) } }
-            update(mut s, Msg.Quit, mut cmds)
         },
+        Msg.FillScreen => s.want_fill = true,
         Msg.Quit => if running_jobs(s).is_empty() && !s.busy && !s.chat_busy { cmds.quit() } else { pose(mut s, .Quit, mut cmds) },
         Msg.CheckUpdate => check_update(mut s),
         Msg.UpdateDue => ask_update(mut s, "check"),
