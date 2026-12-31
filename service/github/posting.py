@@ -4,6 +4,11 @@ import html, re
 EVENTS = {"comment": "COMMENT", "approve": "APPROVE", "request_changes": "REQUEST_CHANGES"}
 CODE = ("add", "del", "ctx")
 BELOW = "Comments are on the lines below."
+NOTHING_SENT = {"comments": {}, "body": "posted", "verdict": "posted", "error": None}
+
+
+class Unfinished(RuntimeError):
+    """A review that did not arrive, or not all of it. What is missing is still in the draft."""
 
 
 def anchor(rows: list[dict], draft: dict) -> tuple[int, int] | None:
@@ -49,14 +54,35 @@ def build(files: list[dict], drafts: list[dict], summary: str, verdict: str, hea
     return {"head": head, "verdict": verdict, "body": body, "comments": comments, "folded": folded}
 
 
+def content(comment: dict) -> list[tuple]:
+    return sorted((k, v) for k, v in comment.items() if k != "draft_id")
+
+
 def unposted(comments: list[dict], posted: list[dict]) -> list[dict]:
     """The comments that are not on GitHub yet, each once."""
     text, out = lambda c: c["body"].replace("\r\n", "\n").strip(), []
     for comment in comments:
         on_github = any(p["path"] == comment["path"] and p["side"] == comment["side"] and comment["last"] in p["lines"] and text(p) == text(comment) for p in posted)
-        if not on_github and comment not in out:
+        if not on_github and content(comment) not in map(content, out):
             out.append(comment)
     return out
+
+
+def arrived(review: dict, sent: list[dict], outcomes: dict) -> list[int]:
+    """The drafts that are on the pull request now. A copy shares the outcome of the one that was sent."""
+    told = [(content(c), outcomes.get(c["draft_id"])) for c in sent]
+    found = [c["draft_id"] for c in review["comments"] if next((state for same, state in told if same == content(c)), "posted") == "posted"]
+    return found + [i for i in review["folded"] if outcomes.get(i) == "posted"]
+
+
+def missing(total: int, posted: int, result: dict) -> str:
+    """Why a review is not finished, or nothing when all of it arrived."""
+    pending, error = total - posted, result["error"] or ""
+    if pending and posted:
+        return f"{posted} of {total} comments posted. {pending} {'is' if pending == 1 else 'are'} still pending. {error}".strip()
+    if pending or {result["body"], result["verdict"]} & {"failed", "unknown"}:
+        return error or "The review was not posted"
+    return ""
 
 
 def unread(text: str) -> str:
