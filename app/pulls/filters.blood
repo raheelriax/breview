@@ -198,6 +198,11 @@ fn tick(mut s: State, kind: str, value: str) {
     refilter(mut s)
 }
 
+fn repo_of_author(s: State, who: str) -> str {
+    for p in s.prs { if p.author == who { return p.repo.clone() } }
+    ""
+}
+
 fn open_filters(mut s: State) {
     s.first = s.filters.clone()
     s.tick_at = ""
@@ -207,7 +212,7 @@ fn open_filters(mut s: State) {
     s.author_list = empty_list(FILTER_ROW)
     count_ticks(mut s)
     let names: Vec<str> = []
-    for k in s.ticks { if k.kind == "author" { names.push(k.value.clone()) } }
+    for k in s.ticks { if k.kind == "author" { names.push(face(s, repo_of_author(s, k.value), k.value)) } }
     ask_pictures(mut s, names)
 }
 

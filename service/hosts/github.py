@@ -2,13 +2,13 @@
 import json, os, re, shutil, subprocess, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import datetime
 from pathlib import Path
 
 import localgit
 from hosts import github_status
 from hosts.answers import Comment, OwnComment, PullRequest, RecentPull, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
 from hosts.contract import Connection, Features, Origin, Silent
+from hosts.shared import stamp, tickets
 from pulls import diff
 
 HOME = "github.com"
@@ -29,18 +29,9 @@ RECENT = "number,title,author,state,isDraft,headRefName,headRefOid,baseRefName,b
 READ = "title,author,state,isDraft,headRefName,baseRefName,body"
 
 
-def tickets(pr: dict, pattern: str) -> list[str]:
-    for text in (pr["title"], pr["headRefName"], pr["body"] or ""):
-        found = [t.upper() for t in re.findall(pattern, text, flags=re.I)]
-        real = list(dict.fromkeys(t for t in found if not re.search(r"-0+$", t)))
-        if real:
-            return real
-    return []
-
-
 def summary(repo: dict, pr: dict) -> PullRequest:
     return PullRequest(repo=repo["name"], number=pr["number"], title=diff.shown(pr["title"]), author=pr["author"]["login"],
-                       tickets=tickets(pr, repo["ticket"]), head=pr["headRefOid"], base=pr["baseRefName"], branch=pr["headRefName"],
+                       tickets=tickets((pr["title"], pr["headRefName"], pr["body"]), repo["ticket"]), head=pr["headRefOid"], base=pr["baseRefName"], branch=pr["headRefName"],
                        state=pr["state"].lower(), draft=pr["isDraft"], review=(pr["reviewDecision"] or "").lower(),
                        updated=pr["updatedAt"], created=pr["createdAt"], url=pr["url"], size=pr.get("additions", 0) + pr.get("deletions", 0))
 
@@ -52,10 +43,6 @@ MINE = "reviews(author:$me,last:20){nodes{state submittedAt commit{oid}}}"
 PUSHED = " commits(last:30){nodes{commit{oid committedDate}}}"
 
 
-def _stamp(text: str) -> float:
-    return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
-
-
 def described(pr: dict, by_name: dict) -> PullRequest:
     repo = by_name[pr["repository"]["nameWithOwner"].lower()]
     return summary(repo, {**pr, "author": pr["author"] or {"login": "ghost"}})
@@ -65,7 +52,7 @@ def asked(pr: dict, by_name: dict, me: str) -> ReviewRequest:
     events = pr["timelineItems"]["nodes"]
     mine = [e for e in events if (e["requestedReviewer"] or {}).get("login") == me] or events
     last = mine[-1] if mine else {"createdAt": pr["createdAt"], "actor": None}
-    return ReviewRequest(pr=described(pr, by_name), asked_by=(last["actor"] or {}).get("login", ""), asked_at=_stamp(last["createdAt"]))
+    return ReviewRequest(pr=described(pr, by_name), asked_by=(last["actor"] or {}).get("login", ""), asked_at=stamp(last["createdAt"]))
 
 
 def my_review(pr: dict, by_name: dict) -> Review | None:
@@ -73,12 +60,12 @@ def my_review(pr: dict, by_name: dict) -> Review | None:
     if not mine:
         return None
     decided = [r["state"] for r in mine if r["state"] in ("APPROVED", "CHANGES_REQUESTED")]
-    seen, at = (mine[-1]["commit"] or {}).get("oid"), _stamp(mine[-1]["submittedAt"])
+    seen, at = (mine[-1]["commit"] or {}).get("oid"), stamp(mine[-1]["submittedAt"])
     commits = [n["commit"] for n in pr.get("commits", {"nodes": []})["nodes"]]
     ids = [c["oid"] for c in commits]
-    newer = [] if seen == pr["headRefOid"] else commits[ids.index(seen) + 1:] if seen in ids else [c for c in commits if _stamp(c["committedDate"]) > at]
-    return Review(pr=described(pr, by_name), decision=decided[-1] if decided else mine[-1]["state"], head=seen, times=[_stamp(r["submittedAt"]) for r in mine],
-                  commits=len(newer), pushed=_stamp(newer[-1]["committedDate"]) if newer else 0)
+    newer = [] if seen == pr["headRefOid"] else commits[ids.index(seen) + 1:] if seen in ids else [c for c in commits if stamp(c["committedDate"]) > at]
+    return Review(pr=described(pr, by_name), decision=decided[-1] if decided else mine[-1]["state"], head=seen, times=[stamp(r["submittedAt"]) for r in mine],
+                  commits=len(newer), pushed=stamp(newer[-1]["committedDate"]) if newer else 0)
 
 
 def recent(pr: dict) -> RecentPull:
@@ -199,7 +186,7 @@ class GitHub(Origin):
         out = self.gh("api", "graphql", "-f", f"query={THREADS}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}")
         found = json.loads(out)["data"]["repository"]["pullRequest"]["reviewThreads"]
         return [Thread(path=t["path"], line=t["line"], side="old" if t["diffSide"] == "LEFT" else "new", resolved=t["isResolved"], outdated=t["isOutdated"],
-                       comments=[Comment(author=(c["author"] or {}).get("login", "ghost"), body=c["body"], created=_stamp(c["createdAt"])) for c in t["comments"]["nodes"]])
+                       comments=[Comment(author=(c["author"] or {}).get("login", "ghost"), body=c["body"], created=stamp(c["createdAt"])) for c in t["comments"]["nodes"]])
                 for t in found["nodes"]], found["totalCount"]
 
     def viewed(self, repo: dict, number: int) -> tuple[str, set[str]]:
@@ -277,7 +264,7 @@ class GitHub(Origin):
             where = [part for name, value in (("after", after), ("me", me)) if value for part in ("-f", f"{name}={value}")]
             page = json.loads(self.gh("api", "graphql", "-f", f"query={SEARCH % (',$me:String!' if me else '', fields)}", "-f", f"q={query}", *where))["data"]["search"]
             found += [p for p in page["nodes"] if p]
-            if not page["pageInfo"]["hasNextPage"] or found and since and datetime.fromisoformat(found[-1]["updatedAt"].replace("Z", "+00:00")).timestamp() < since:
+            if not page["pageInfo"]["hasNextPage"] or found and since and stamp(found[-1]["updatedAt"]) < since:
                 break
             after = page["pageInfo"]["endCursor"]
         return found

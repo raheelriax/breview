@@ -7,15 +7,17 @@ from pathlib import Path
 from hosts import remotes
 from hosts.contract import Connection, Origin, Silent, mismatches
 from hosts.github import GitHub
+from hosts.gitlab import GitLab
 
 FIRST = "github.com"
-SERVICES: dict[str, type[Origin]] = {"github": GitHub}
+SERVICES: dict[str, type[Origin]] = {"github": GitHub, "gitlab": GitLab}
 KNOWN = {FIRST: "github", "gitlab.com": "gitlab", "bitbucket.org": "bitbucket"}
 TITLES = {"github": "GitHub Enterprise", "gitlab": "GitLab", "bitbucket": "Bitbucket Data Center", "other": "Something else"}
 CONNECTIONS: dict[str, Origin] = {FIRST: GitHub()}
 REMEMBERED = 20
 SIGNED_IN: dict[tuple[type[Origin], str], tuple[float, list[str]]] = {}
 ASKING = threading.Lock()
+RUNS: dict[str, str] = {}
 
 for _origin in CONNECTIONS.values():
     if _wrong := mismatches(_origin):
@@ -91,14 +93,23 @@ def accounts(adapter: type[Origin], server: str) -> list[str]:
 
 def ask_accounts_again():
     SIGNED_IN.clear()
+    for server in [server for server, service in RUNS.items() if not service]:
+        RUNS.pop(server, None)
 
 
 def service_of(server: str) -> str:
-    """What runs on a server, as far as BReview can tell without asking it. Empty when it cannot."""
+    """What runs on a server. Empty when BReview cannot tell."""
     if server in KNOWN:
         return KNOWN[server]
     mine = next((o.connection.service for o in CONNECTIONS.values() if server in (o.connection.server, o.connection.ssh)), "")
-    return mine or next((service for service, adapter in SERVICES.items() if accounts(adapter, server)), "")
+    return mine or next((service for service, adapter in SERVICES.items() if accounts(adapter, server)), "") or asked(server)
+
+
+def asked(server: str) -> str:
+    """Asks the server itself once, without a token."""
+    if server not in RUNS:
+        RUNS[server] = next((service for service, adapter in SERVICES.items() if adapter.runs_on(server)), "")
+    return RUNS[server]
 
 
 def title(service: str, server: str) -> str:

@@ -16,6 +16,17 @@ test "pictures are asked for once per person, and a refreshed one is loaded agai
     assert s.pictures.len() == 1 && s.pictures[0].due && image_of(s, "sam") is .None
 }
 
+test "the same name on another service gets no picture of a stranger" {
+    let s = reviewed()
+    s.origins = []
+    hosted(mut s, "GitHub", everything(), ["elsewhere"])
+    hosted(mut s, "GitLab", everything(), [s.repo.clone()])
+    s.picture_posts = []
+    s.pictured = []
+    want_pictures(mut s)
+    assert s.picture_posts[0].body.contains("gitlab ${s.prs[0].author}") && face(s, "elsewhere", "sam") == "sam" && face(s, s.repo, "sam") == "gitlab sam"
+}
+
 test "a chosen icon becomes the mark everywhere, and an image keeps the last icon" {
     let s = reviewed()
     press(mut s, Msg.PickLook { who: "agent" })

@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timezone
 
 from hosts.answers import Check, Label, Seen, Status
+from hosts.shared import spent, told
 from pulls import diff
 
 CHECK = """__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl %s checkSuite{workflowRun{workflow{name}}}}
@@ -26,10 +27,6 @@ def ask(host, query: str, repo: dict, **values) -> dict:
 
 def seconds(start: str | None, end: datetime | None) -> int:
     return max(int((end - datetime.fromisoformat(start.replace("Z", "+00:00"))).total_seconds()), 0) if start and end else 0
-
-
-def spent(count: int) -> str:
-    return f"{count} s" if count < 60 else f"{round(count / 60)} min" if count < 5400 else f"{round(count / 3600)} h"
 
 
 def check(node: dict, now: datetime) -> dict:
@@ -66,17 +63,6 @@ def checks(nodes: list[dict], now: datetime) -> list[dict]:
     return sorted(latest.values(), key=lambda c: (not c["required"], c["title"].lower()))
 
 
-def told(found: list[dict]) -> tuple[str, str]:
-    """The checks in one word and in one sentence."""
-    failed, running = (sum(c["kind"] == kind for c in found) for kind in ("failed", "running"))
-    word = "check" if len(found) == 1 else "checks"
-    if failed:
-        return "failed", f"{failed} of {len(found)} {word} failed"
-    if running:
-        return "running", f"{running} of {len(found)} {word} running"
-    return ("passed", f"{len(found)} {word} passed") if found else ("", "")
-
-
 def contexts(pr: dict) -> dict:
     commits = pr["commits"]["nodes"]
     return ((commits[0]["commit"]["statusCheckRollup"] if commits else None) or {}).get("contexts") or {"nodes": [], "pageInfo": {"hasNextPage": False}}
@@ -84,7 +70,7 @@ def contexts(pr: dict) -> dict:
 
 def brief(pr: dict, found: list[dict]) -> Seen:
     """What the list shows."""
-    state, text = told(found)
+    state, text = told([c["kind"] for c in found])
     return Seen(checks=state, checks_text=text, conflict=pr["mergeable"] == "CONFLICTING")
 
 
@@ -101,7 +87,7 @@ def one(host, repo: dict, number: int) -> tuple[Status, Seen]:
     found = checks(nodes, datetime.now(timezone.utc))
     live = pr["state"] == "OPEN"
     merge = ("behind" if pr["mergeStateStatus"] == "BEHIND" else MERGE.get(pr["mergeable"], "unknown")) if live else ""
-    state, text = told(found)
+    state, text = told([c["kind"] for c in found])
     return Status(phase="draft" if live and pr["isDraft"] else pr["state"].lower(), state=state, text=text or "No checks", merge=merge, base=pr["baseRefName"], url=pr["url"], checks_url=f"{pr['url']}/checks",
                   review=(pr["reviewDecision"] or "").lower() if live or pr["reviewDecision"] == "APPROVED" else "",
                   labels=[Label(name=diff.shown(label["name"]), color=int(label["color"], 16)) for label in pr["labels"]["nodes"]],

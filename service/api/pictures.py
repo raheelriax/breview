@@ -2,13 +2,13 @@
 import os, re, struct, subprocess, tempfile, time
 from pathlib import Path
 
-from hosts import having
+from hosts import CONNECTIONS, having
 
 SIDE = 64
 LOGO = Path(__file__).resolve().parents[2] / "assets/logo.rgba"
 DAY = 86400
 MOST = 10 * 1024 * 1024
-LOGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?")
+LOGIN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}(\[bot\])?")
 SHARED = ["wand.and.stars", "star.fill", "bolt.fill", "flame.fill", "leaf.fill", "moon.fill", "eye.fill", "cube.fill", "hexagon.fill", "cpu", "terminal"]
 CHOICES = {"me": ["github", "initials", "image", "person.fill", *SHARED], "agent": ["image", "sparkle", *SHARED]}
 KINDS = (b"\x89PNG", b"\xff\xd8\xff")
@@ -64,27 +64,24 @@ def write(path, data):
     part.replace(path)
 
 
-def fetched(login):
-    """From the first connection that knows this person."""
-    failed = ValueError("No connection has pictures")
-    for origin in having("pictures"):
-        try:
-            return origin.picture(login)
-        except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-            failed = error
-    raise failed
+def person(name: str):
+    """A name after its connection, or alone for the first one. The same name on another service can be somebody else."""
+    key, _, login = name.rpartition(" ")
+    origin = CONNECTIONS.get(key) if key else next(iter(having("pictures")), None)
+    return (origin, login) if origin and origin.features.pictures and LOGIN.fullmatch(login) else None
 
 
 class Pictures:
-    def picture(self, login, emit):
-        path = self.cache / "pictures" / f"{login.lower()}.rgba"
+    def picture(self, name, origin, login, emit):
+        place = self.cache / "pictures"
+        path = (place / origin.connection.server if " " in name else place) / f"{login.lower()}.rgba"
         fresh = path.exists() and time.time() - path.stat().st_mtime < DAY
         if path.exists():
-            emit({"type": "picture", "name": login, "path": str(path)})
+            emit({"type": "picture", "name": name, "path": str(path)})
         if not fresh:
             try:
-                write(path, pixels(fetched(login), SIDE / 2))
-                emit({"type": "picture", "name": login, "path": str(path)})
+                write(path, pixels(origin.picture(login), SIDE / 2))
+                emit({"type": "picture", "name": name, "path": str(path)})
             except Exception:
                 return
 
@@ -130,6 +127,6 @@ class Pictures:
                 pass
         self.emit_looks(emit)
         names = [*args.get("names", []), *([self.store.pref("login", "")] if action == "start" else [])]
-        for login in dict.fromkeys(names):
-            if LOGIN.fullmatch(login):
-                self.picture(login, emit)
+        for name in dict.fromkeys(names):
+            if found := person(name):
+                self.picture(name, *found, emit)
