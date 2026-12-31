@@ -102,3 +102,14 @@ test "clicks on the page reach the file tree, the choice and the thread" {
     w.input_with(mut s, .Key { key: .Char { ch: 'o' } }, draw, routed)
     assert !on_overview(s)
 }
+
+test "a resolved thread whose first comment shows no text is drawn" {
+    let s = on_page()
+    let bare = CodeThread { comments: [ThreadSaid { author: "ana", body: "", when: "2 h ago", fresh: false }], ..page_thread("t4", 5, true) }
+    if s.page.talk is .Some(talk) { s.page.talk = .Some(TalkEvent { total: 1, threads: [bare.clone()], ..talk.clone() }) }
+    press(mut s, Msg.ChooseThreads { to: .All })
+    let w = ui.Scene.open<Msg>(4096, 1560.0, 900.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert page_shape(s) == "about threads (0) talk said0 bots " && first_words("\n\nTwo\n") == "Two"
+}

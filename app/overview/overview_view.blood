@@ -122,14 +122,14 @@ fn draw_page_thread(s: State, mut v: ui.View<Msg>, at: u64, x: CodeThread) {
 fn draw_folded_thread(s: State, mut v: ui.View<Msg>, x: CodeThread) {
     let t = s.theme
     let dim = v.style(words(.Body, t.muted))
-    let words_of = if x.comments.is_empty() { "" } else { x.comments[0].body.lines()[0].clone() }
+    let words_of = if x.comments.is_empty() { "" } else { first_words(x.comments[0].body) }
     let replies = if x.comments.len() > 1 { " · ${counted(x.comments.len() - 1, "reply").replace("replys", "replies")}" } else { "" }
     v.row("fold", ui.Box { h: .Fill, gap: SPACE_6, align: .Center, style: v.style(row_look(t)), pad: ui.Insets { left: SPACE_14, right: SPACE_14 } }) { mut v =>
         v.on_click(Msg.FoldThread { id: x.id.clone() })
         icon(mut v, "i", ICON_CHECK, GLYPH_MARK, t.success)
         v.text("by", if x.by.is_empty() { "Resolved" } else { "Resolved by ${x.by}" }, dim)
         v.text("place", if x.path.is_empty() { "" } else if x.last > 0 { "${file_name(x.path)}:${x.last}" } else { file_name(x.path) }, v.style(words(.CodeBlock, t.muted)))
-        v.text_box("said", "“$words_of”$replies", .Fill, .Fixed { pt: LINE_BODY }, dim)
+        v.text_box("said", "${if words_of.is_empty() { "" } else { "“$words_of”" }}$replies", .Fill, .Fixed { pt: LINE_BODY }, dim)
     }
 }
 
