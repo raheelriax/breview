@@ -188,7 +188,8 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             if tick_conn is .None && !s.marks_out.is_empty() {
                 let post = s.marks_out.remove(0)?
                 s.ticking.clear()
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.notice = OFFLINE; .None } }
+                s.ticked = .Some(post.clone())
+                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.notice = OFFLINE; end_tick(mut s, "$OFFLINE."); .None } }
                 if std.mem.replace(mut tick_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
             }
             if change_conn is .None && !s.changes.is_empty() {
@@ -288,7 +289,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             if tick_conn is .Some(fd) {
                 let alive = receive(fd, mut s.ticking)
                 for l in move take_lines(mut s.ticking) { changed = true; change_event(mut s, l) catch { std.json.Bad { .. } => { s.notice = "Unreadable reply from the service" } } }
-                if !alive { changed = true; if std.mem.take(mut tick_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+                if !alive { end_tick(mut s, "There was no answer."); changed = true; if std.mem.take(mut tick_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
             }
             if s.leaving { break }
             if changed { r.invalidate(Win.Main) }

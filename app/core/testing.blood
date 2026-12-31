@@ -47,7 +47,7 @@ priv fn reviewed() -> State {
     s.folded = [false, false]
     for r in [
         Row { k: "file", o: 0, n: 0, t: "src/a.ts" }, Row { k: "hunk", o: 0, n: 0, t: "f" }, Row { k: "ctx", o: 4, n: 4, t: "keep" },
-        Row { k: "del", o: 5, n: 0, t: "old" }, Row { k: "add", o: 0, n: 5, t: "new" }, Row { k: "author", o: 0, n: 0, t: "ana\tOutdated\t2h ago" }, Row { k: "ctx", o: 6, n: 6, t: "end" },
+        Row { k: "del", o: 5, n: 0, t: "old" }, Row { k: "add", o: 0, n: 5, t: "new" }, Row { k: "author", o: 0, n: 0, t: "ana\tOutdated\t2h ago\tt1" }, Row { k: "ctx", o: 6, n: 6, t: "end" },
         Row { k: "file", o: 0, n: 0, t: "src/b.ts" }, Row { k: "add", o: 0, n: 1, t: "b" },
     ] { add_row(mut s, r) }
     to_diff(mut s)

@@ -11,6 +11,10 @@ namespace breview
 @derive(std.Json) pub struct PageRemark { author: str, body: str, when: str, fresh: bool, id: str, bot: bool, verdict: str, url: str, threads: u64 }
 @derive(std.Json) pub struct TalkEvent { r#type: str, repo: str, number: u64, total: u64 = 0, threads: Vec<CodeThread> = [], remarks: Vec<PageRemark> = [], failed: str = "" }
 
+@derive(std.Json) struct ResolveRequest { repo: str, number: u64, id: str, on: bool }
+@derive(std.Json) struct ResolvedEvent { r#type: str, repo: str, number: u64, id: str, on: bool, failed: str }
+pub struct Refused { id: str, why: str }
+
 @derive(Copy, Eq) pub enum Picked { Open, Resolved, All }
 
 pub enum OverviewRow {
@@ -24,6 +28,7 @@ pub enum OverviewRow {
 pub struct Overview {
     about: Option<AboutEvent> = .None, talk: Option<TalkEvent> = .None, about_failed: str = "", talk_failed: str = ""
     waiting: bool = false, slow: bool = false, choice: Picked = .Open, whole: bool = false, unfolded: Vec<str> = [], bots: bool = false
+    sending: Vec<str> = [], refused: Vec<Refused> = [], stay: Vec<str> = []
     rows: Vec<OverviewRow> = [], tops: Vec<i64> = [], tall: i64 = 0, list: ui.VList = empty_list(DIFF_ROW)
 }
 
@@ -38,6 +43,7 @@ fn to_diff(mut s: State) {
 
 fn to_overview(mut s: State) {
     if s.number == 0 { return }
+    if !on_overview(s) { s.page.stay = [] }
     s.left_on_diff = without(s.left_on_diff, overview_key(s))
     lay_overview(mut s)
 }
@@ -59,7 +65,7 @@ fn overview_event(mut s: State, line: str) fails { std.json.Bad } {
         let e = std.json.decode<TalkEvent>(line)?
         if e.repo != s.repo || e.number != s.number { return }
         s.page.talk_failed = e.failed.clone()
-        if e.failed.is_empty() { s.page.talk = .Some(move e) }
+        if e.failed.is_empty() { s.page.talk = .Some(move e); if !s.lines.is_empty() { weave(mut s) } }
     }
     lay_overview(mut s)
 }
@@ -77,6 +83,77 @@ fn threads_in(s: State, choice: Picked) -> u64 {
     let n: u64 = 0
     if s.page.talk is .Some(talk) { for x in talk.threads { if choice == Picked.All || x.resolved == (choice == Picked.Resolved) { n += 1 } } }
     n
+}
+
+fn thread_named(s: State, id: str) -> Option<CodeThread> {
+    if s.page.talk is .Some(talk) { for x in talk.threads { if x.id == id { return .Some(x.clone()) } } }
+    .None
+}
+
+fn refusal(s: State, id: str) -> str {
+    for r in s.page.refused { if r.id == id { return r.why.clone() } }
+    ""
+}
+
+fn without_refusal(all: Vec<Refused>, id: str) -> Vec<Refused> {
+    let out: Vec<Refused> = []
+    for r in all { if r.id != id { out.push(r.clone()) } }
+    out
+}
+
+fn ask_resolve(mut s: State, id: str, on: bool) {
+    if s.page.sending.contains(id) { return }
+    s.page.sending.push(id.clone())
+    s.page.refused = without_refusal(s.page.refused, id)
+    s.marks_out.push(Post { path: "/resolve", body: std.json.encode(ResolveRequest { repo: s.repo.clone(), number: s.number, id: id.clone(), on: on }) })
+}
+
+fn settle_thread(mut page: Overview, e: ResolvedEvent) {
+    page.sending = without(page.sending, e.id)
+    page.refused = without_refusal(page.refused, e.id)
+    if !e.failed.is_empty() { page.refused.push(Refused { id: e.id.clone(), why: "Not ${if e.on { "resolved" } else { "reopened" }}. ${e.failed}" }); return }
+    page.unfolded = without(page.unfolded, e.id)
+    if !page.stay.contains(e.id) { page.stay.push(e.id.clone()) }
+    let talk = std.mem.take(mut page.talk)
+    if move talk is .Some(t) {
+        for x in mut t.threads { if x.id == e.id { x.resolved = e.on; x.by = if e.on { "you" } else { "" } } }
+        page.talk = .Some(move t)
+    }
+}
+
+fn resolved_event(mut s: State, e: ResolvedEvent) {
+    s.ticked = .None
+    if e.repo != s.repo || e.number != s.number {
+        for p in mut s.parked { if p.repo == e.repo && p.number == e.number { settle_thread(mut p.page, e) } }
+        return
+    }
+    settle_thread(mut s.page, e)
+    if e.failed.is_empty() {
+        if e.on { fold_talk(mut s, e.id) }
+        if s.page.waiting { ask_overview(mut s, false) }
+    }
+    weave(mut s)
+    lay_overview(mut s)
+}
+
+fn fold_talk(mut s: State, id: str) {
+    for l in 0..s.lines.len() {
+        if s.lines[l].kind != Kind.Author || talk_id(s, l) != id { continue }
+        let above = l
+        while above > 0 && (s.lines[above].kind == Kind.Author || s.lines[above].kind == Kind.Comment) { above -= 1 }
+        let still: Vec<u64> = []
+        for o in s.opened { if o != above { still.push(o) } }
+        s.opened = move still
+        return
+    }
+}
+
+// The connection of a change ended. Without an answer a thread would say "Resolving…" for ever.
+fn end_tick(mut s: State, why: str) {
+    let post = std.mem.take(mut s.ticked) ?? { return }
+    if post.path != "/resolve" { return }
+    let asked = try { std.json.decode<ResolveRequest>(post.body)? } catch { std.json.Bad { .. } => { return } }
+    resolved_event(mut s, ResolvedEvent { r#type: "resolved", repo: asked.repo.clone(), number: asked.number, id: asked.id.clone(), on: asked.on, failed: why.clone() })
 }
 
 // Where a thread stands in the diff. Nothing while the diff loads, or when its line is gone.
@@ -153,7 +230,7 @@ fn overview_height(s: State, row: OverviewRow) -> f32 {
         OverviewRow.Thread { at } => {
             let talk = s.page.talk ?? { return 0.0 }
             let x = talk.threads[at]
-            let tall = EDGE * 2.0 + CARD_FOOT + x.code.len().to_f32() * DIFF_ROW + (if x.more > 0 { DIFF_ROW } else { 0.0 }) + (if x.resolved { CARD_FOOT } else { 0.0 }) + SPACE_12
+            let tall = EDGE * 2.0 + CARD_FOOT + x.code.len().to_f32() * DIFF_ROW + (if x.more > 0 { DIFF_ROW } else { 0.0 }) + (if x.resolved || x.resolve { CARD_FOOT } else { 0.0 }) + SPACE_12
             for c in x.comments { tall += page_said_tall(s, c.body) + EDGE }
             tall
         },
@@ -175,12 +252,13 @@ fn overview_rows(s: State) -> Vec<OverviewRow> {
     }
     out.push(.ThreadsTitle)
     if !draft_ids(s).is_empty() { out.push(.Pending) }
-    if threads_in(s, s.page.choice) == 0 { out.push(.NoThreads) }
+    let above = out.len()
     for i in 0..talk.threads.len() {
         let x = talk.threads[i]
-        if s.page.choice != Picked.All && x.resolved != (s.page.choice == Picked.Resolved) { continue }
+        if s.page.choice != Picked.All && x.resolved != (s.page.choice == Picked.Resolved) && !s.page.stay.contains(x.id) { continue }
         out.push(if x.resolved && !s.page.unfolded.contains(x.id) { OverviewRow.Folded { at: i } } else { OverviewRow.Thread { at: i } })
     }
+    if out.len() == above { out.push(.NoThreads) }
     if talk.total > talk.threads.len() { out.push(.Partly) }
     if can(s, s.repo).conversation {
         out.push(.TalkTitle)
@@ -212,6 +290,7 @@ fn lay_overview(mut s: State) {
 
 fn choose_threads(mut s: State, to: Picked) {
     s.page.choice = to
+    s.page.stay = []
     s.page.unfolded = []
     lay_overview(mut s)
 }

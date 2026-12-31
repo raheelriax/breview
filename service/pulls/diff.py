@@ -140,7 +140,7 @@ def comment_rows(thread: dict) -> list[dict]:
     state = "Resolved" if thread.resolved else "Outdated" if thread.outdated else ""
     rows = []
     for index, comment in enumerate(thread.comments):
-        rows.append(row("author", "\t".join((comment.author, state if index == 0 else "", ago(comment.created)))))
+        rows.append(row("author", "\t".join((comment.author, state if index == 0 else "", ago(comment.created), *([thread.id] if index == 0 else [])))))
         rows += [row("comment", line.expandtabs(4)) for line in plain(comment.body).split("\n")]
     return rows
 

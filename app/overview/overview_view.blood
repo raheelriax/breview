@@ -92,6 +92,21 @@ fn draw_thread_code(s: State, mut v: ui.View<Msg>, x: CodeThread) {
     if x.more > 0 { v.row("more", ui.Box { h: .Fixed { pt: DIFF_ROW }, align: .Center, pad: ui.Insets { left: OLD + SIGN } }) { mut v => v.text("t", counted(x.more, "more line"), v.style(words(.Small, t.muted))) } }
 }
 
+fn draw_refusal(s: State, mut v: ui.View<Msg>, why: str) {
+    let t = s.theme
+    icon(mut v, "wrong", ICON_WARNING, GLYPH, t.danger)
+    v.text_box("why", why, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Small, t.danger)))
+}
+
+fn draw_resolve(s: State, mut v: ui.View<Msg>, x: CodeThread, raised: bool) {
+    if !x.resolve { return }
+    let t = s.theme
+    let look = if raised { second_look(t) } else { plain_look(t, t.muted).with_hover_color(rgb(t.text)) }
+    if s.page.sending.contains(x.id) {
+        chip(mut v, "sending", if x.resolved { "Reopening…" } else { "Resolving…" }, CONTROL_SMALL, SPACE_10, v.style(words(.Body, t.muted)), v.style(ui.Style.plain().with_border(EDGE, rgb(t.border)).with_radius(RADIUS)))
+    } else if x.resolved { press_button(mut v, "reopen", "Reopen", true, look, Msg.Resolve { id: x.id.clone(), on: false }) } else { labelled(mut v, "resolve", ICON_CHECK, "Resolve", true, if raised { t.text } else { t.muted }, look, Msg.Resolve { id: x.id.clone(), on: true }) }
+}
+
 fn draw_page_thread(s: State, mut v: ui.View<Msg>, at: u64, x: CodeThread) {
     let t = s.theme
     let dim = v.style(words(.Small, t.muted))
@@ -110,11 +125,15 @@ fn draw_page_thread(s: State, mut v: ui.View<Msg>, at: u64, x: CodeThread) {
         v.row("line$k", ui.Box { h: .Fixed { pt: EDGE }, style: line }) { _v => }
         draw_page_said(s, mut v, "${x.id}-$k", x.comments[k], "", 0, "")
     }
-    if x.resolved {
+    if x.resolved || x.resolve {
         v.row("foot", ui.Box { h: .Fixed { pt: CARD_FOOT }, gap: SPACE_6, align: .Center, style: v.style(fill(t.surface)), pad: ui.Insets { left: SPACE_14, right: SPACE_6 } }) { mut v =>
-            icon(mut v, "i", ICON_CHECK, GLYPH_MARK, t.success)
-            v.text_box("by", if x.by.is_empty() { "Resolved" } else { "Resolved by ${x.by}" }, .Fill, .Fixed { pt: LINE_BODY }, dim)
-            plain(mut v, t, "fold", "Fold", Msg.FoldThread { id: x.id.clone() })
+            let why = refusal(s, x.id)
+            if !why.is_empty() { draw_refusal(s, mut v, why) } else if x.resolved {
+                icon(mut v, "i", ICON_CHECK, GLYPH_MARK, t.success)
+                v.text_box("by", if x.by.is_empty() { "Resolved" } else { "Resolved by ${x.by}" }, .Fill, .Fixed { pt: LINE_BODY }, dim)
+            } else { v.row("room", ui.Box { w: .Fill }) { _v => } }
+            if x.resolved { plain(mut v, t, "fold", "Fold", Msg.FoldThread { id: x.id.clone() }) }
+            draw_resolve(s, mut v, x, true)
         }
     }
 }
@@ -124,12 +143,16 @@ fn draw_folded_thread(s: State, mut v: ui.View<Msg>, x: CodeThread) {
     let dim = v.style(words(.Body, t.muted))
     let words_of = if x.comments.is_empty() { "" } else { first_words(x.comments[0].body) }
     let replies = if x.comments.len() > 1 { " · ${counted(x.comments.len() - 1, "reply").replace("replys", "replies")}" } else { "" }
-    v.row("fold", ui.Box { h: .Fill, gap: SPACE_6, align: .Center, style: v.style(row_look(t)), pad: ui.Insets { left: SPACE_14, right: SPACE_14 } }) { mut v =>
-        v.on_click(Msg.FoldThread { id: x.id.clone() })
-        icon(mut v, "i", ICON_CHECK, GLYPH_MARK, t.success)
-        v.text("by", if x.by.is_empty() { "Resolved" } else { "Resolved by ${x.by}" }, dim)
-        v.text("place", if x.path.is_empty() { "" } else if x.last > 0 { "${file_name(x.path)}:${x.last}" } else { file_name(x.path) }, v.style(words(.CodeBlock, t.muted)))
-        v.text_box("said", "${if words_of.is_empty() { "" } else { "“$words_of”" }}$replies", .Fill, .Fixed { pt: LINE_BODY }, dim)
+    let why = refusal(s, x.id)
+    v.row("row", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { right: SPACE_6 } }) { mut v =>
+        v.row("fold", ui.Box { w: .Fill, h: .Fill, gap: SPACE_6, align: .Center, style: v.style(row_look(t)), pad: ui.Insets { left: SPACE_14, right: SPACE_14 } }) { mut v =>
+            v.on_click(Msg.FoldThread { id: x.id.clone() })
+            icon(mut v, "i", ICON_CHECK, GLYPH_MARK, t.success)
+            v.text("by", if x.by.is_empty() { "Resolved" } else { "Resolved by ${x.by}" }, dim)
+            v.text("place", if x.path.is_empty() { "" } else if x.last > 0 { "${file_name(x.path)}:${x.last}" } else { file_name(x.path) }, v.style(words(.CodeBlock, t.muted)))
+            if why.is_empty() { v.text_box("said", "${if words_of.is_empty() { "" } else { "“$words_of”" }}$replies", .Fill, .Fixed { pt: LINE_BODY }, dim) } else { draw_refusal(s, mut v, why) }
+        }
+        draw_resolve(s, mut v, x, false)
     }
 }
 

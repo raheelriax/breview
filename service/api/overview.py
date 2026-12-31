@@ -32,6 +32,17 @@ class Overview:
         found = host.description(repo, number)
         return {"author": found.author, "body": text(found.body), "when": diff.ago(found.created), "edited": found.edited, "url": found.url}
 
+    def resolve(self, args, emit):
+        repo, number, on = self.repos[args["repo"]], int(args["number"]), bool(args["on"])
+        host = get(repo)
+        host.require("resolve", "resolving threads")
+        said = {"type": "resolved", "repo": repo["name"], "number": number, "id": args["id"], "on": on}
+        try:
+            host.set_resolved(repo, number, args["id"], on)
+            emit({**said, "failed": ""})
+        except FAILURES as error:
+            emit({**said, "failed": failure(error, host.name)})
+
     def with_code(self, host, repo, number, threads) -> list:
         bare = lambda t: not t.hunk and t.line and t.path and not t.outdated
         if not any(map(bare, threads)):
@@ -66,5 +77,5 @@ class Overview:
 
 def failure(error: Exception, name: str) -> str:
     if isinstance(error, (RuntimeError, ValueError)) and str(error) and not isinstance(error, json.JSONDecodeError):
-        return f"{name} said: {diff.shown(str(error))[:200]}"
+        return f"{name} said: {" ".join(diff.shown(str(error)).split())[:200]}"
     return f"{name} did not answer."
