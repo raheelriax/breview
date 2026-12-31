@@ -11,7 +11,7 @@ from hosts import github_status as status
 from hosts.answers import Label, Seen
 from pulls import lookups
 from notes.store import Store
-from tests.helpers import refused
+from tests.helpers import origin, refused
 
 now = datetime(2026, 1, 1, 12, 10, tzinfo=timezone.utc)
 at = lambda minute, second=0: f"2026-01-01T12:{minute:02}:{second:02}Z"
@@ -38,14 +38,14 @@ pull = {"state": "OPEN", "isDraft": False, "mergeable": "CONFLICTING", "mergeSta
         "labels": {"nodes": [{"name": "bug", "color": "d73a4a"}]}, "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": nodes}}}}]}}
 answer = {"pullRequest": pull, "pullRequests": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [pull]}}
 real, status.ask = status.ask, lambda *_, **__: copy.deepcopy(answer)
-whole, seen = status.one({"name": "o/r"}, 1)
+whole, seen = status.one(origin, {"name": "o/r"}, 1)
 assert (whole.merge, whole.review, whole.labels, whole.text) == ("conflicts", "", [Label(name="bug", color=0xd73a4a)], "1 of 5 checks failed")
-assert status.many({"name": "o/r"}) == {1: seen} and seen == Seen(checks="failed", checks_text="1 of 5 checks failed", conflict=True)
+assert status.many(origin, {"name": "o/r"}) == {1: seen} and seen == Seen(checks="failed", checks_text="1 of 5 checks failed", conflict=True)
 live = lookups.state({"name": "o/r"}, 1)
 assert list(live["checks not passed"]) == ["Docs / build", "e2e"] and live["checks not passed"]["Docs / build"] == "Failed after 3 min" and live["merge"] == "conflicts"
-pull.update(state="MERGED", reviewDecision="REVIEW_REQUIRED"); assert [getattr(status.one({"name": "o/r"}, 1)[0], key) for key in ("merge", "review", "phase")] == ["", "", "merged"]
-pull.update(state="OPEN", commits={"nodes": []}); assert status.one({"name": "o/r"}, 1)[0].text == "No checks"
-pull.update(mergeable="MERGEABLE", mergeStateStatus="BEHIND"); assert status.one({"name": "o/r"}, 1)[0].merge == "behind"
+pull.update(state="MERGED", reviewDecision="REVIEW_REQUIRED"); assert [getattr(status.one(origin, {"name": "o/r"}, 1)[0], key) for key in ("merge", "review", "phase")] == ["", "", "merged"]
+pull.update(state="OPEN", commits={"nodes": []}); assert status.one(origin, {"name": "o/r"}, 1)[0].text == "No checks"
+pull.update(mergeable="MERGEABLE", mergeStateStatus="BEHIND"); assert status.one(origin, {"name": "o/r"}, 1)[0].merge == "behind"
 
 config = Path(tempfile.mkdtemp()) / "config.json"
 settings.save({"repos": [{"name": "o/r"}]}, config)

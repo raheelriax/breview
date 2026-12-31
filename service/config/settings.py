@@ -5,7 +5,7 @@ from pathlib import Path
 
 CONFIG = Path("~/.config/breview/config.json").expanduser()
 CACHE = Path("~/.cache/breview").expanduser()
-REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
+REPO = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9.:-]*/)?[A-Za-z0-9][A-Za-z0-9._-]*(?:/(?!\.\.?(?:/|#|$))[A-Za-z0-9._-]+)+")
 SWITCH = (("on", "On"), ("off", "Off"))
 
 
