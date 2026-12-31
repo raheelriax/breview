@@ -181,7 +181,7 @@ class GitHub(Origin):
 
     def set_viewed(self, repo: dict, number: int, head: str, path: str, on: bool):
         change = SET_VIEWED % ("markFileAsViewed" if on else "unmarkFileAsViewed")
-        node, now = localgit.run("gh", "api", f"repos/{repo['name']}/pulls/{number}", "--jq", '"\(.node_id) \(.head.sha)"').split()
+        node, now = localgit.run("gh", "api", f"repos/{repo['name']}/pulls/{number}", "--jq", '.node_id + " " + .head.sha').split()
         if on and now != head:
             raise RuntimeError("the pull request has new commits, so open it again first")
         localgit.run("gh", "api", "graphql", "-f", f"query={change}", "-f", f"id={node}", "-f", f"path={path}")
