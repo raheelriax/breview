@@ -7,7 +7,7 @@ from pathlib import Path
 from api import standing
 from api.service import Service
 from config import settings
-from hosts import github_status as status
+from hosts import github_status as status, shared
 from hosts.answers import Label, Seen
 from pulls import lookups
 from notes.store import Store
@@ -31,8 +31,9 @@ assert status.check({"__typename": "StatusContext", "context": "sonar", "state":
 
 nodes = [ran("title", "FAILURE", 0), ran("title", "SUCCESS", 5, (5, 9)), ran("zebra", "SUCCESS", required=True), ran("build", "SUCCESS"), ran("build", "FAILURE", flow="Docs"), ran("e2e", "IN_PROGRESS")]
 found = status.checks(nodes, now)
+told = lambda some: shared.told([c["kind"] for c in some])
 assert [(c["title"], c["kind"]) for c in found] == [("zebra", "passed"), ("CI / build", "passed"), ("Docs / build", "failed"), ("e2e", "running"), ("title", "passed")], found
-assert status.told(found) == ("failed", "1 of 5 checks failed") and status.told(found[3:4]) == ("running", "1 of 1 check running") and status.told([]) == ("", "")
+assert told(found) == ("failed", "1 of 5 checks failed") and told(found[3:4]) == ("running", "1 of 1 check running") and told([]) == ("", "")
 
 pull = {"state": "OPEN", "isDraft": False, "mergeable": "CONFLICTING", "mergeStateStatus": "DIRTY", "reviewDecision": None, "url": "https://github.com/o/r/pull/1", "baseRefName": "main", "number": 1,
         "labels": {"nodes": [{"name": "bug", "color": "d73a4a"}]}, "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": nodes}}}}]}}

@@ -1,6 +1,7 @@
 namespace breview
 
 fn place_words(x: CodeThread) -> str {
+    if x.path.is_empty() { return "On the whole pull request" }
     if x.side == "file" || x.last == 0 { return "whole file" }
     if x.first == x.last || x.first == 0 { "line ${x.last}" } else { "lines ${x.first}–${x.last}" }
 }
@@ -127,7 +128,7 @@ fn draw_folded_thread(s: State, mut v: ui.View<Msg>, x: CodeThread) {
         v.on_click(Msg.FoldThread { id: x.id.clone() })
         icon(mut v, "i", ICON_CHECK, GLYPH_MARK, t.success)
         v.text("by", if x.by.is_empty() { "Resolved" } else { "Resolved by ${x.by}" }, dim)
-        v.text("place", if x.last > 0 { "${file_name(x.path)}:${x.last}" } else { file_name(x.path) }, v.style(words(.CodeBlock, t.muted)))
+        v.text("place", if x.path.is_empty() { "" } else if x.last > 0 { "${file_name(x.path)}:${x.last}" } else { file_name(x.path) }, v.style(words(.CodeBlock, t.muted)))
         v.text_box("said", "“$words_of”$replies", .Fill, .Fixed { pt: LINE_BODY }, dim)
     }
 }

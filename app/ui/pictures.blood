@@ -23,11 +23,17 @@ fn pictures(mut s: State, action: str, who: str, value: str, move names: Vec<str
     s.picture_posts.push(Post { path: "/pictures", body: std.json.encode(PicturesRequest { action: action.clone(), who: who.clone(), value: value.clone(), names: move names }) })
 }
 
+// The name of a person's picture. The same name on another service can be somebody else, so those have their connection in front.
+fn face(s: State, repo: str, who: str) -> str {
+    if origin_of(s, repo) is .Some(i) { if i > 0 { return "${s.origins[i].id} $who" } }
+    who.clone()
+}
+
 // Asks once for the picture of everyone who appears in the open pull request.
 fn want_pictures(mut s: State) {
     let names: Vec<str> = []
-    if pr_at(s, s.repo, s.number) is .Some(i) { names.push(s.prs[i].author.clone()) }
-    for spot in s.spots { for e in entries(s, spot.to) { if e.who != "You" && !names.contains(e.who) { names.push(e.who.clone()) } } }
+    if pr_at(s, s.repo, s.number) is .Some(i) { names.push(face(s, s.repo, s.prs[i].author)) }
+    for spot in s.spots { for e in entries(s, spot.to) { let one = face(s, s.repo, e.who); if e.who != "You" && !names.contains(one) { names.push(move one) } } }
     ask_pictures(mut s, names)
 }
 
@@ -65,9 +71,11 @@ fn my_picture(mut v: ui.View<Msg>, s: State, look: str, side: f32) {
     v.row("avatar", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side }, align: .Center, justify: .Center, style: st }) { mut v => icon(mut v, "i", look, side * MARK_SHARE, t.muted) }
 }
 
-fn avatar(mut v: ui.View<Msg>, s: State, name: str, side: f32) {
+fn avatar(mut v: ui.View<Msg>, s: State, name: str, side: f32) { avatar_in(mut v, s, s.repo, name, side) }
+
+fn avatar_in(mut v: ui.View<Msg>, s: State, repo: str, name: str, side: f32) {
     if name == "You" || (name == s.looks.login && s.looks.me != "github") { my_picture(mut v, s, s.looks.me, side); return }
-    if image_of(s, name) is .Some(p) { round_picture(mut v, p, side) } else { lettered(mut v, s.theme, name, side) }
+    if image_of(s, face(s, repo, name)) is .Some(p) { round_picture(mut v, p, side) } else { lettered(mut v, s.theme, name, side) }
 }
 
 fn agent_picture(mut v: ui.View<Msg>, s: State, look: str, side: f32, busy: bool) {

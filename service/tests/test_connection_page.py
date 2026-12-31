@@ -7,6 +7,7 @@ from api.service import Service
 from config import settings
 from hosts.github import GitHub
 from notes.store import Store
+from tests import helpers
 
 SIGNED = {"github.com": ["rr-acme", "rr-home"], "ghe.acme.example": []}
 real_run, plain, copied = localgit.run, subprocess.run, []
@@ -34,7 +35,7 @@ plain(["git", "init", "-q", folder], check=True)
 plain(["git", "-C", folder, "remote", "add", "origin", "git@github-work:acme/orders.git"], check=True)
 settings.save({"guided": True, "connections": [{"service": "github", "server": "github.com", "account": "rr-home"}],
                "repos": [{"name": "acme/orders", "path": str(folder)}, {"name": "rr-home/notes", "connection": "rr-home@github.com"},
-                         {"name": "gitlab.com/acme/payments"}, {"name": "git.old.example/acme/tools"}, {"name": "ghe.acme.example/acme/api", "service": "github"}]}, place / "config.json")
+                         {"name": "bitbucket.org/acme/payments"}, {"name": "git.old.example/acme/tools"}, {"name": "ghe.acme.example/acme/api", "service": "github"}]}, place / "config.json")
 was = GitHub.accounts, GitHub.signed_in, GitHub.open_prs, GitHub.lookup
 GitHub.accounts = staticmethod(lambda server: SIGNED.get(server, []))
 GitHub.signed_in = lambda self: self.connection.account in SIGNED[self.connection.server] if self.connection.account else bool(SIGNED[self.connection.server])
@@ -50,13 +51,13 @@ try:
         return {e["id"]: e for e in said if e["type"] == "connection" and e["state"] != "checking"}
 
     shown = ask()
-    assert set(said[0]["ids"]) == set(shown) and said[0]["services"] == [{"value": "github.com", "label": "GitHub", "service": "github"}] and [e["state"] for e in said[1:6]] == ["checking"] * 5, "every row is there before its answer"
+    assert set(said[0]["ids"]) == set(shown) and [one["label"] for one in said[0]["services"]] == ["GitHub", "GitLab"] and [e["state"] for e in said[1:6]] == ["checking"] * 5, "every row is there before its answer"
     first = shown["github.com"]
     assert (first["name"], first["state"], first["text"], first["aliases"]) == ("GitHub", "done", "Connected as rr-acme", "github-work leads here.")
     assert [s["title"] for s in first["steps"]] == ["SSH access", "Install the GitHub CLI", "Sign in to GitHub", "Test"] and first["steps"][3]["text"] == "Read 2 open pull requests in acme/orders."
     assert [w["value"] for w in first["works"]] == ["Yes", "All comments together", "Yes", "Checks"] and not first["removable"] and first["spare"] == []
     assert shown["rr-home@github.com"]["text"] == "Connected as rr-home" and shown["rr-home@github.com"]["removable"]
-    assert (shown["gitlab.com"]["name"], shown["gitlab.com"]["service"], shown["gitlab.com"]["state"]) == ("GitLab", "gitlab", "off") and not shown["gitlab.com"]["supported"]
+    assert (shown["bitbucket.org"]["name"], shown["bitbucket.org"]["service"], shown["bitbucket.org"]["state"]) == ("Bitbucket", "bitbucket", "off") and not shown["bitbucket.org"]["supported"]
     assert shown["git.old.example"]["name"] == "Other server" and shown["git.old.example"]["steps"][-1]["state"] == "off" and not shown["git.old.example"]["works"]
     wanted = shown["ghe.acme.example"]
     assert (wanted["name"], wanted["state"]) == ("GitHub Enterprise", "todo") and wanted["steps"][2]["command"] == "gh auth login --hostname ghe.acme.example --git-protocol ssh --skip-ssh-key --web"
