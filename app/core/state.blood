@@ -65,6 +65,7 @@ pub struct State {
     parked: Vec<Page> = []
     loading: bool = false
     want_leave: bool = false
+    want_fill: bool = false
     start: str = ""
     mode: str = ""
     head: str = ""
