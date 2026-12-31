@@ -111,6 +111,7 @@ fn draw_header(s: State, mut v: ui.View<Msg>) {
                 }
             }
         }
+        title_bar(mut v)
         let named = if pr_at(s, s.repo, s.number) is .Some(i) { s.prs[i].custom.clone() } else { "" }
         let flat = v.style(ui.Style.plain().with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS))
         let label = v.style(words(.Body, t.muted))

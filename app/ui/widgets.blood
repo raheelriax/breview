@@ -7,6 +7,11 @@ fn wheel(pane: Pane, move e: ui.InputEvent) -> ui.Reply<Msg> {
     match move e.kind { .Wheel { dy, dx, .. } => .Send(Msg.Scroll { pane: pane, dy: dy, dx: dx }), _ => .Pass }
 }
 
+// Belongs after its element. macOS itself does this for the strip with the tabs.
+fn title_bar(mut v: ui.View<Msg>) {
+    v.on_input_masked(ui.InputMask.of(.Down)) { move e => match move e.kind { .Down { clicks: 2, .. } => .Send(Msg.FillScreen), _ => .Pass } }
+}
+
 // The wheel goes to the nearest handler below the pointer, even one behind a popup, so covered lists have none.
 fn covered(s: State) -> bool { s.panel || s.start_open || s.drawer || s.menu != Menu.Closed || asking_now(s) }
 
