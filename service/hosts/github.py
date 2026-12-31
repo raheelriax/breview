@@ -1,6 +1,7 @@
 """GitHub access through the signed-in `gh` CLI, and the service's own bare clones."""
 import json, re, subprocess
 from datetime import datetime
+from functools import cache
 from pathlib import Path
 
 import localgit
@@ -159,15 +160,13 @@ def patch(clone: Path, repo: dict, pr: dict) -> tuple[str, str]:
     return localgit.stored_patch(clone, pr["number"])
 
 
-_viewer_cache: dict[str, str] = {}
+@cache
+def account() -> str:
+    return localgit.run("gh", "api", "user", "--jq", ".login").strip()
 
 
 def viewer(repo: dict | None = None) -> str:
-    """Cached on the repo's key, never on the dict itself - a dict can't be a cache key."""
-    key = repo["name"] if repo else ""
-    if key not in _viewer_cache:
-        _viewer_cache[key] = localgit.run("gh", "api", "user", "--jq", ".login").strip()
-    return _viewer_cache[key]
+    return account()
 
 
 def lookup(name: str) -> tuple[str, str]:
