@@ -127,7 +127,7 @@ def seen(mr: dict, jobs: list[Check]) -> Seen:
 class GitLab(Origin):
     name = "GitLab"
     features = Features(pulls=True, approve=True, request_changes=True, own_verdict=True, line_ranges=True, draft_state=True, decision=True, checks=True, merge_state=True, labels=True,
-                        resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, conversation=True)
+                        resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, resolve=True, conversation=True)
     posting = "All comments together"
     kept = "Signed in with the GitLab CLI. BReview does not keep your password or token."
     requests = "merge request"
@@ -270,8 +270,11 @@ class GitLab(Origin):
         return sorted((Remark(id=n["id"], author=who(n), bot=bool((n["author"] or {}).get("bot")), verdict="", body=gitlab_review.neutral(n["body"]), created=stamp(n["createdAt"]), url=n["url"])
                        for n in plain), key=lambda r: r.created)
 
+    def set_resolved(self, repo: dict, number: int, thread: str, on: bool):
+        gitlab_review.send(self, "PUT", self.rest(repo, number, f"/discussions/{quote(thread.rsplit('/', 1)[-1], safe='')}"), {"resolved": on})
+
     def comment(self, repo: dict, number: int, body: str):
-        gitlab_review.call(self, "POST", self.rest(repo, number, "/notes"), {"body": gitlab_review.safe(body)})
+        gitlab_review.send(self, "POST", self.rest(repo, number, "/notes"), {"body": gitlab_review.safe(body)})
 
     def overview(self, repo: dict, number: int) -> dict:
         mr = self.one(MR % ("", "title description author{username} state draft sourceBranch targetBranch commits(first:60){nodes{title}}"), repo, number)

@@ -98,6 +98,27 @@ def ago(when: float) -> str:
     return "just now"
 
 
+def hunk_to(patch: str, path: str, side: str, line: int) -> str:
+    """The part of a patch that ends at a line, for a service that does not send it with a thread."""
+    mark, place = (f"--- a/{path}", 0) if side == "old" else (f"+++ b/{path}", 1)
+    for chunk in re.split(r"^diff --git ", patch, flags=re.M)[1:]:
+        kept, at = [], [0, 0]
+        lines = chunk.split("\n")
+        header = next((i for i, text in enumerate(lines) if HUNK.match(text)), len(lines))
+        if mark not in (text.rstrip("\t") for text in lines[:header]):
+            continue
+        for text in lines[header:]:
+            if hunk := HUNK.match(text):
+                kept, at = [text], [int(hunk[1]), int(hunk[2])]
+            elif text[:1] in KINDS:
+                kept.append(text)
+                counts = KINDS[text[0]] != "add", KINDS[text[0]] != "del"
+                if counts[place] and at[place] == line:
+                    return "\n".join(kept)
+                at = [at[0] + counts[0], at[1] + counts[1]]
+    return ""
+
+
 def thread_code(thread) -> list[dict]:
     """The lines a thread is about, numbered as they are now."""
     lines, old, new = thread.hunk.split("\n"), 0, 0

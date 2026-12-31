@@ -64,9 +64,19 @@ assert total == 3 and [(t.path, t.line, t.side, t.resolved, t.outdated, t.commen
 assert [(t.lines, t.resolved_by, t.may_resolve, t.may_reply) for t in threads] == [([3, 3], "", True, True), ([2, 2], "bo", True, True), ([3, 3], "", True, True)]
 assert [(r.author, r.bot, r.verdict, r.body) for r in host.conversation(repo, 7)] == [("bo", False, "", "Looks good")], "threads and notes of GitLab itself are no conversation"
 sent, kept = [], gitlab_review.call
-gitlab_review.call = lambda _host, *given: sent.append(given)
+now = ["me"]
+gitlab_review.call = lambda _host, method, *given: {"username": now[0]} if method == "GET" else sent.append((method, *given))
 host.comment(repo, 7, "/merge")
+host.set_resolved(repo, 7, "gid://gitlab/Discussion/ab12", True)
+now[0] = "someone"
+for change in (lambda: host.comment(repo, 7, "Hi"), lambda: host.set_resolved(repo, 7, "ab12", False)):
+    try:
+        change()
+        raise AssertionError("another account must not post")
+    except RuntimeError as error:
+        assert "signed in as someone" in str(error)
 gitlab_review.call = kept
+assert sent[1:] == [("PUT", "projects/acme%2Ftools%2Forders/merge_requests/7/discussions/ab12", {"resolved": True})]
 assert sent[0][:2] == ("POST", "projects/acme%2Ftools%2Forders/merge_requests/7/notes") and sent[0][2]["body"] != "/merge", "a comment never runs a command of GitLab"
 assert (host.description(repo, 7).author, host.description(repo, 7).body) == ("bo", "")
 mine = host.own_comments(repo, 7)

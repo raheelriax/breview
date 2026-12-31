@@ -1,6 +1,7 @@
 """The Overview page: the description, the threads in the code and the conversation. Each part loads on its own."""
 import json, subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import replace
 
 from hosts import get
 from pulls import diff
@@ -31,11 +32,22 @@ class Overview:
         found = host.description(repo, number)
         return {"author": found.author, "body": text(found.body), "when": diff.ago(found.created), "edited": found.edited, "url": found.url}
 
+    def with_code(self, host, repo, number, threads) -> list:
+        bare = lambda t: not t.hunk and t.line and t.path and not t.outdated
+        if not any(map(bare, threads)):
+            return threads
+        try:
+            _, patch = host.read_pr(repo, number)
+        except FAILURES:
+            return threads
+        return [replace(t, hunk=diff.hunk_to(patch, t.path, t.side, t.line)) if bare(t) else t for t in threads]
+
     def talk_event(self, host, repo, number, since) -> dict:
         with ThreadPoolExecutor(3) as pool:
             me, found = pool.submit(host.viewer), pool.submit(host.threads, repo, number)
             said = pool.submit(host.conversation, repo, number) if host.features.conversation else None
             me, (threads, total), said = me.result(), found.result(), said.result() if said else []
+        threads = self.with_code(host, repo, number, threads)
         fresh = lambda one: since is not None and one.created > since and one.author != me
         comment = lambda c: {"author": c.author, "body": text(c.body), "when": diff.ago(c.created), "fresh": fresh(c)}
 
