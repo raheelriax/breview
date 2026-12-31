@@ -65,7 +65,7 @@ def part(user, state=None, when="2026-01-02T00:00:00+00:00"):
     return {"user": user, "state": state, "participated_on": when, "role": "REVIEWER"}
 
 
-COMMENTS = [said(1, "Why?", inline={"path": "a.ts", "to": 3, "from": None}), said(2, "Because", ME, parent={"id": 1}), said(3, "Old", ME, inline={"path": "a.ts", "to": None, "from": 2}, resolution={"type": "x"}),
+COMMENTS = [said(1, "Why?", inline={"path": "a.ts", "to": 3, "from": None}), said(2, "Because", ME, parent={"id": 1}), said(3, "Old", ME, inline={"path": "a.ts", "to": None, "from": 2}, resolution={"type": "x", "user": BO}),
             said(4, "", deleted=True), said(5, "Looks good"), said(6, "", deleted=True, inline={"path": "b.ts", "to": 1}), said(7, "An answer", parent={"id": 6}), said(8, "Not sent", ME, pending=True)]
 PR = {"id": 7, "title": "AB-1 Retry", "description": None, "author": BO, "state": "OPEN", "draft": False, "source": {"branch": {"name": "retry"}, "commit": {"hash": HEAD[:12]}}, "destination": {"branch": {"name": "main"}},
       "updated_on": "2026-01-03T00:00:00+00:00", "created_on": "2026-01-01T00:00:00+00:00", "links": {"html": {"href": "https://bitbucket.org/acme/orders/pull-requests/7"}}, "merge_commit": None,
@@ -82,6 +82,9 @@ class Server:
     def __call__(self, method, address, sign_in, body=None, timeout=30):
         assert sign_in == ("rr@acme.example", "SECRET-1") and address.startswith(bitbucket.API)
         path = address.removeprefix(f"{bitbucket.API}/").split("?")[0].removeprefix("repositories/acme/orders")
+        if method == "DELETE":
+            self.sent.append((method, path))
+            return ""
         if method == "POST":
             wrong = next((what for word, what in self.odd.items() if word in json.dumps(body) + path), None)
             if wrong == "late":
@@ -113,6 +116,10 @@ neutral(host, repo)
 threads, total = host.threads(repo, 7)
 assert total == 3 and [(t.path, t.line, t.side, t.resolved, [c.author for c in t.comments]) for t in threads] == [("a.ts", 3, "new", False, ["Bo", "Rae R"]), ("a.ts", 2, "old", True, ["Rae R"]), ("b.ts", 1, "new", False, ["Bo", "Bo"])]
 assert threads[2].comments[0].body == "This comment was deleted." and [(c.path, c.side, c.lines) for c in host.own_comments(repo, 7)] == [("a.ts", "old", [2])]
+assert [(t.id, t.lines, t.resolved_by, t.may_resolve) for t in threads] == [("1", [3, 3], "", True), ("3", [2, 2], "Bo", True), ("6", [1, 1], "", False)]
+moved = bitbucket.thread([said(9, "Gone", inline={"path": "a.ts", "to": 9, "from": None, "start_to": 7, "outdated": True})])
+assert (moved.line, moved.lines, moved.outdated) == (None, [7, 9], True)
+assert [(r.author, r.verdict, r.body) for r in host.conversation(repo, 7)] == [("Bo", "", "Looks good")] and host.description(repo, 7).body == ""
 assert host.overview(repo, 7)["comments"] == ["Bo: Looks good"]
 found, seen = host.status(repo, 7)
 assert (found.state, found.text, found.merge, found.checks[0].note, found.review) == ("passed", "1 check passed", "clean", "Passed in 52 s", "") and host.statuses(repo) == {}
@@ -121,6 +128,12 @@ assert host.head_ref(7, HEAD) == HEAD and host.head_ref(7, HEAD[:12]) == ""
 refused(lambda: host.patch("x", repo, host.one_pr(repo, 7).__class__(**{**host.one_pr(repo, 7).__dict__, "head": HEAD[:12]})), "source branch no longer exists")
 assert [r.pr.number for r in host.waiting_for([repo])] == [7] and [(r.decision, r.commits) for r in host.reviewed_by([repo], "Rae R", 0, True)] == [("COMMENTED", 1)]
 PR["participants"] = [part(ME, "changes_requested")]
+assert [(r.author, r.verdict) for r in host.conversation(repo, 7)] == [("Bo", ""), ("Rae R", "changes_requested")]
+host.set_resolved(repo, 7, "1", True)
+host.set_resolved(repo, 7, "1", False)
+host.comment(repo, 7, "Good")
+assert bitbucket.call.sent == [("resolve", None), ("DELETE", "/pullrequests/7/comments/1/resolve"), ("comments", {"content": {"raw": "Good"}})]
+refused(lambda: host.set_resolved(repo, 7, "1/../2", True), "invalid literal")
 assert host.waiting_for([repo]) == [] and host.my_reviews([repo])[0].decision == "CHANGES_REQUESTED" and host.one_pr(repo, 7).review == "changes_requested"
 for wrong in ("orders", "../orders", "a/b/c", "https://evil.example/a"):
     refused(lambda: host.lookup(wrong), "is not a repository")

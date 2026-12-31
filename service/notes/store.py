@@ -24,6 +24,7 @@ class Store:
                 CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, repo, number, question, answer DEFAULT '', head, created);
                 CREATE TABLE IF NOT EXISTS mine(repo, number, decision, head, PRIMARY KEY(repo, number));
                 CREATE TABLE IF NOT EXISTS seen(repo, number, at, PRIMARY KEY(repo, number));
+                CREATE TABLE IF NOT EXISTS visits(repo, number, at, before, PRIMARY KEY(repo, number));
                 CREATE TABLE IF NOT EXISTS edited(draft PRIMARY KEY, at);
                 CREATE TABLE IF NOT EXISTS unsaved(source, ref, PRIMARY KEY(source, ref));
                 CREATE TABLE IF NOT EXISTS reviewed(repo, number, path, digest, PRIMARY KEY(repo, number, path));""")
@@ -203,6 +204,15 @@ class Store:
     def see(self, repo: str, number: int):
         with self.db() as db:
             db.execute("INSERT OR REPLACE INTO seen VALUES(?,?,?)", (repo, number, time.time()))
+
+    def visit(self, repo: str, number: int, fresh: bool) -> float | None:
+        """When the user was here before this visit. Loading again during a visit does not start a new one."""
+        with self.db() as db:
+            at, before = db.execute("SELECT at, before FROM visits WHERE repo=? AND number=?", (repo, number)).fetchone() or (None, None)
+            if fresh or not at:
+                before = at
+                db.execute("INSERT OR REPLACE INTO visits VALUES(?,?,?,?)", (repo, number, time.time(), before))
+        return before
 
     def finished_notes(self) -> list[tuple]:
         """The agent's own notes of each pull request, and when the user last looked at them. Newest first."""

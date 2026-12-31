@@ -6,7 +6,7 @@ from pathlib import Path
 
 import localgit
 from hosts import github_status
-from hosts.answers import Comment, OwnComment, PullRequest, RecentPull, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
+from hosts.answers import Comment, Description, OwnComment, PullRequest, RecentPull, Remark, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
 from hosts.contract import Connection, Features, Origin, Silent
 from hosts.shared import stamp, tickets
 from pulls import diff
@@ -20,8 +20,14 @@ LARGEST_PICTURE = 10 * 1024 * 1024
 EVENTS = {"comment": "COMMENT", "approve": "APPROVE", "request_changes": "REQUEST_CHANGES"}
 FIELDS = "number,title,author,headRefName,headRefOid,baseRefName,state,isDraft,updatedAt,createdAt,reviewDecision,body,url,additions,deletions"
 THREADS = """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
-pullRequest(number:$number){reviewThreads(first:100){totalCount nodes{isResolved isOutdated path line diffSide
-comments(first:30){nodes{author{login} createdAt body}}}}}}}"""
+pullRequest(number:$number){reviewThreads(first:100){totalCount nodes{id isResolved isOutdated path line startLine originalLine originalStartLine diffSide
+subjectType viewerCanResolve viewerCanUnresolve viewerCanReply resolvedBy{login} comments(first:30){nodes{author{login} createdAt body url diffHunk pullRequestReview{id}}}}}}}}"""
+TALK = """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
+comments(last:100){nodes{id author{login __typename} body createdAt url isMinimized}}
+reviews(last:100){nodes{id author{login __typename} body state createdAt submittedAt url}}}}}"""
+ABOUT = """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
+author{login} body createdAt lastEditedAt url}}}"""
+SET_RESOLVED = "mutation($id:ID!){%s(input:{threadId:$id}){thread{isResolved}}}"
 VIEWED = """query($owner:String!,$name:String!,$number:Int!,$endCursor:String){repository(owner:$owner,name:$name){
 pullRequest(number:$number){headRefOid files(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{path viewerViewedState}}}}}"""
 SET_VIEWED = "mutation($id:ID!,$path:String!){%s(input:{pullRequestId:$id,path:$path}){clientMutationId}}"
@@ -41,6 +47,23 @@ number title author{login} headRefName headRefOid baseRefName state isDraft upda
 ASKED = "timelineItems(itemTypes:REVIEW_REQUESTED_EVENT,last:20){nodes{... on ReviewRequestedEvent{createdAt actor{login} requestedReviewer{... on User{login}}}}}"
 MINE = "reviews(author:$me,last:20){nodes{state submittedAt commit{oid}}}"
 PUSHED = " commits(last:30){nodes{commit{oid committedDate}}}"
+
+
+def _who(item: dict) -> str:
+    return (item["author"] or {}).get("login", "ghost")
+
+
+def thread(found: dict) -> Thread:
+    first, comments = found["startLine"] or found["line"], found["comments"]["nodes"]
+    if not found["line"]:
+        first = found["originalStartLine"] or found["originalLine"]
+    last, start = found["line"] or found["originalLine"], comments[0] if comments else {}
+    whole = found["subjectType"] == "FILE" or not last
+    return Thread(id=found["id"], path=found["path"], line=found["line"], side="old" if found["diffSide"] == "LEFT" else "new", lines=[] if whole else [first, last],
+                  hunk="" if whole else start.get("diffHunk", ""), resolved=found["isResolved"], resolved_by=(found["resolvedBy"] or {}).get("login", ""), outdated=found["isOutdated"],
+                  may_resolve=found["viewerCanUnresolve" if found["isResolved"] else "viewerCanResolve"], may_reply=found["viewerCanReply"],
+                  review=(start.get("pullRequestReview") or {}).get("id", ""), url=start.get("url", ""),
+                  comments=[Comment(author=_who(c), body=c["body"], created=stamp(c["createdAt"])) for c in comments])
 
 
 def described(pr: dict, by_name: dict) -> PullRequest:
@@ -77,7 +100,7 @@ def recent(pr: dict) -> RecentPull:
 class GitHub(Origin):
     name = "GitHub"
     features = Features(pulls=True, approve=True, request_changes=True, line_ranges=True, draft_state=True, decision=True, checks=True, required_checks=True,
-                        merge_state=True, labels=True, resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, viewed=True, shared_notes=True)
+                        merge_state=True, labels=True, resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, viewed=True, resolve=True, conversation=True, shared_notes=True)
 
     posting = "All comments together"
     kept = "Signed in with the GitHub CLI. BReview does not keep your password or token."
@@ -182,12 +205,31 @@ class GitHub(Origin):
                 "comments": [f"{who(c)}: {c['body'][:1000]}" for c in [*pr["comments"], *pr["reviews"]] if c["body"]][-30:], "comments on lines": lines[-40:]}
 
     def threads(self, repo: dict, number: int) -> tuple[list[Thread], int]:
+        found = self.ask_about(THREADS, repo, number)["reviewThreads"]
+        return [thread(t) for t in found["nodes"]], found["totalCount"]
+
+    def ask_about(self, query: str, repo: dict, number: int) -> dict:
         owner, name = self.path(repo).split("/")
-        out = self.gh("api", "graphql", "-f", f"query={THREADS}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}")
-        found = json.loads(out)["data"]["repository"]["pullRequest"]["reviewThreads"]
-        return [Thread(path=t["path"], line=t["line"], side="old" if t["diffSide"] == "LEFT" else "new", resolved=t["isResolved"], outdated=t["isOutdated"],
-                       comments=[Comment(author=(c["author"] or {}).get("login", "ghost"), body=c["body"], created=stamp(c["createdAt"])) for c in t["comments"]["nodes"]])
-                for t in found["nodes"]], found["totalCount"]
+        out = self.gh("api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}")
+        return json.loads(out)["data"]["repository"]["pullRequest"]
+
+    def description(self, repo: dict, number: int) -> Description:
+        found = self.ask_about(ABOUT, repo, number)
+        return Description(author=_who(found), body=found["body"], created=stamp(found["createdAt"]), edited=bool(found["lastEditedAt"]), url=found["url"])
+
+    def set_resolved(self, repo: dict, number: int, thread: str, on: bool):
+        change = SET_RESOLVED % ("resolveReviewThread" if on else "unresolveReviewThread")
+        self.gh("api", "graphql", "-f", f"query={change}", "-f", f"id={thread}")
+
+    def conversation(self, repo: dict, number: int) -> list[Remark]:
+        found = self.ask_about(TALK, repo, number)
+        said = [(c, "", c["createdAt"]) for c in found["comments"]["nodes"] if not c["isMinimized"]]
+        said += [(r, r["state"].lower(), r["submittedAt"] or r["createdAt"]) for r in found["reviews"]["nodes"] if r["state"] != "PENDING" and (r["body"] or r["state"] != "COMMENTED")]
+        return sorted((Remark(id=c["id"], author=_who(c), bot=(c["author"] or {}).get("__typename") == "Bot", verdict=verdict, body=c["body"], created=stamp(at), url=c["url"])
+                       for c, verdict, at in said), key=lambda r: r.created)
+
+    def comment(self, repo: dict, number: int, body: str):
+        self.gh("api", f"repos/{self.path(repo)}/issues/{number}/comments", "--method", "POST", "--input", "-", send=json.dumps({"body": body}).encode())
 
     def viewed(self, repo: dict, number: int) -> tuple[str, set[str]]:
         owner, name = self.path(repo).split("/")

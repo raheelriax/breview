@@ -10,6 +10,7 @@ from api.drafts import Drafts
 from api.elsewhere import Elsewhere
 from api.home import Home
 from api.options import Options
+from api.overview import Overview
 from api.pictures import Pictures
 from api.pulls import Pulls
 from api.questions import Questions
@@ -24,7 +25,7 @@ from notes.store import Store, taken
 ASKED = re.compile(rf"({settings.REPO.pattern})#\d+")
 
 
-class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Elsewhere, Home, Pictures, Standing, Updates, Connections, Adding):
+class Service(Pulls, Overview, Options, Drafts, Reviews, Questions, Chats, Elsewhere, Home, Pictures, Standing, Updates, Connections, Adding):
     def __init__(self, store: Store, cache: Path, config: Path = settings.CONFIG, folder: str = "", asked: str = ""):
         self.store, self.cache, self.config, self.folder = store, cache, config, folder
         self.workspaces, self.posting = workspace.Workspaces(cache), threading.Lock()

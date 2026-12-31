@@ -110,6 +110,7 @@ fn go_to_place(mut s: State, text: str) {
     let end = if file + 1 < s.files.len() { s.files[file + 1].row } else { s.lines.len() }
     if first > 0 { for l in s.files[file].row..std.num.min(end, s.lines.len()) { if is_code(s.lines[l].kind) && s.lines[l].new > 0 && s.lines[l].new <= first { line = l } } }
     if line >= s.lines.len() { return }
+    to_diff(mut s)
     unhide(mut s, line)
     if file < s.folded.len() { s.folded[file] = false }
     weave(mut s)

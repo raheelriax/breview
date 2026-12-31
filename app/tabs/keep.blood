@@ -7,7 +7,7 @@ namespace breview
     summary: str = "", verdict: str = "", chat: str = ""
 }
 @derive(std.Json) struct KeptJob { repo: str, number: u64, done: u64, total: u64, notes: u64, seconds: u64 }
-@derive(std.Json) pub struct Session { tabs: Vec<Pr> = [], pages: Vec<Kept> = [], jobs: Vec<KeptJob> = [], repo: str = "", number: u64 = 0 }
+@derive(std.Json) pub struct Session { tabs: Vec<Pr> = [], pages: Vec<Kept> = [], jobs: Vec<KeptJob> = [], repo: str = "", number: u64 = 0, left_on_diff: Vec<str> = [] }
 @derive(std.Json) struct KeepRequest { action: str, text: str }
 
 fn keep(mut s: State, action: str, text: str) { s.changes.push(Post { path: "/keep", body: std.json.encode(KeepRequest { action: action.clone(), text: text.clone() }) }) }
@@ -41,7 +41,7 @@ fn keep_page(s: State) -> Kept {
 }
 
 fn keep_session(s: State) -> Session {
-    let all = Session { repo: s.repo.clone(), number: s.number }
+    let all = Session { repo: s.repo.clone(), number: s.number, left_on_diff: s.left_on_diff.clone() }
     for m in s.marks {
         if pr_at(s, m.repo, m.number) is .Some(i) { all.tabs.push(s.prs[i].clone()) }
         if is_open(s, m) { all.pages.push(keep_page(s)); continue }

@@ -4,7 +4,7 @@ import time
 from pulls import diff
 from hosts import shared
 from hosts.answers import Comment, Thread
-from tests.helpers import git, parsed, work
+from tests.helpers import git, parsed, work, talk as thread_of
 
 
 files = parsed()
@@ -19,10 +19,10 @@ assert texts["pic.png"] == ["Binary file changed, contents not shown"]
 again = parsed()
 assert again["pic.png"]["digest"] != files["pic.png"]["digest"] and again["a.ts"]["digest"] == a["digest"]
 
-talk = lambda **k: Thread(**{"side": "new", "line": 3, "path": "gone.ts", "resolved": False, "outdated": False, "comments": [Comment(author="x", body="<b>hi</b><!-- no -->", created=time.time() - 7300)], **k})
+talk = lambda **k: thread_of(**{"line": 3, "path": "gone.ts", "comments": [Comment(author="x", body="<b>hi</b><!-- no -->", created=time.time() - 7300)], **k})
 placed = [r["k"] for r in diff.with_threads(a, [talk(), talk(line=None, outdated=True)])]
 assert placed == ["author", "comment", "hunk", "ctx", "ctx", "del", "add", "author", "comment", "ctx"], placed
-assert next(r["t"] for r in diff.outside([a], [talk(resolved=True)])[0]["rows"] if r["k"] == "author") == "x\tResolved\t2h ago"
+assert next(r["t"] for r in diff.outside([a], [talk(resolved=True)])[0]["rows"] if r["k"] == "author") == "x\tResolved\t2h ago\tT1"
 assert [r["k"] for r in diff.outside([a], [talk()])[0]["rows"]] == ["note", "author", "comment"] and not diff.outside([a], [talk(path="a.ts")])
 assert diff.outside([a], [talk(path=None)])[0]["rows"][0]["t"] == "General comment"
 assert diff.plain("one\r\n\r\n\r\ntwo".replace("\r", "")) == "one\n\ntwo"

@@ -94,6 +94,8 @@ GitLab (`hosts/gitlab.py`, `hosts/gitlab_review.py`) differs from GitHub in ways
 - `glab` keeps one account for each server. BReview refuses to post when it is not the account of the connection.
 - GitLab runs a line that starts with `/merge` as a command. `safe` makes such lines plain text, and `neutral` undoes it for comparing.
 - A comment needs the line on both sides of the diff. `posting.build` gives it as `start` and `end`.
+- A thread comes without its code and without the first line of a range. `diff.hunk_to` takes the code from the patch.
+- Files marked as viewed are kept in the browser there, so no other program can read them. BReview keeps its own marks for GitLab.
 - `glab` refuses a port in `--hostname`, so the server goes in `GITLAB_HOST`. Tokens in the environment are left out, because they would go to every server.
 
 Bitbucket Cloud (`hosts/bitbucket.py`) has no command-line tool, so BReview signs in itself:

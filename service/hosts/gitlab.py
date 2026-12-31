@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 import localgit
 from hosts import gitlab_review
-from hosts.answers import Check, Comment, Label, OwnComment, PullRequest, RecentPull, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
+from hosts.answers import Check, Comment, Description, Label, OwnComment, PullRequest, RecentPull, Remark, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
 from hosts.contract import Connection, Features, Origin, Silent
 from hosts.remotes import PATH
 from hosts.shared import spent, stamp, tickets, told
@@ -34,8 +34,8 @@ OPEN = LIST % (",$endCursor:String", "mergeRequests(state:opened,first:100,after
 JOBS = "detailedStatus{detailsPath} jobs(first:100%s,retried:false){pageInfo{hasNextPage endCursor} nodes{name status allowFailure startedAt duration webPath stage{name}}}"
 ONE_STATUS = MR % (",$endCursor:String", "%s conflicts detailedMergeStatus labels{nodes{title color}} headPipeline{%s}" % (PULL % "", JOBS % ",after:$endCursor"))
 MANY_STATUS = LIST % (",$endCursor:String", "mergeRequests(state:opened,first:50,after:$endCursor,sort:UPDATED_DESC){pageInfo{hasNextPage endCursor} nodes{iid conflicts headPipeline{%s}}}" % (JOBS % ""))
-THREADS = MR % (",$endCursor:String", """diffHeadSha discussions(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{resolvable resolved
-notes(first:30){nodes{system body createdAt author{username} position{oldPath newPath oldLine newLine diffRefs{headSha}}}}}}""")
+THREADS = MR % (",$endCursor:String", """diffHeadSha userPermissions{createNote} discussions(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{id resolvable resolved resolvedBy{username}
+userPermissions{resolveNote} notes(first:30){nodes{id url system body createdAt author{username bot} position{oldPath newPath oldLine newLine diffRefs{headSha}}}}}}""")
 RECENT = LIST % ("", """live:mergeRequests(state:opened,first:%d,sort:UPDATED_DESC){nodes{...pull}} before:mergeRequests(state:merged,first:%d,sort:UPDATED_DESC){nodes{...pull}}""") + """
 fragment pull on MergeRequest{iid title description author{username} sourceBranch targetBranch diffHeadSha state draft updatedAt mergeCommitSha diffStats{path}}"""
 READ = MR % ("", "iid title description author{username} sourceBranch targetBranch diffHeadSha state draft updatedAt mergeCommitSha")
@@ -87,8 +87,10 @@ def thread(discussion: dict, head: str) -> Thread:
     notes = spoken(discussion)
     at = notes[0]["position"]
     outdated = bool(at) and at["diffRefs"]["headSha"] != head
-    return Thread(path=(at["newPath"] or at["oldPath"]) if at else None, line=(at["newLine"] or at["oldLine"]) if at and not outdated else None, side="old" if at and at["oldLine"] and not at["newLine"] else "new",
-                  resolved=bool(discussion["resolved"]), outdated=outdated,
+    line = (at["newLine"] or at["oldLine"]) if at else None
+    return Thread(id=discussion["id"], path=(at["newPath"] or at["oldPath"]) if at else None, line=None if outdated else line, side="old" if at and at["oldLine"] and not at["newLine"] else "new",
+                  lines=[line, line] if line else [], hunk="", resolved=bool(discussion["resolved"]), resolved_by=(discussion["resolvedBy"] or {}).get("username", ""), outdated=outdated,
+                  may_resolve=discussion["userPermissions"]["resolveNote"], may_reply=discussion["may_reply"], review="", url=notes[0]["url"],
                   comments=[Comment(author=who(n), body=gitlab_review.neutral(n["body"]), created=stamp(n["createdAt"])) for n in notes])
 
 
@@ -125,7 +127,7 @@ def seen(mr: dict, jobs: list[Check]) -> Seen:
 class GitLab(Origin):
     name = "GitLab"
     features = Features(pulls=True, approve=True, request_changes=True, own_verdict=True, line_ranges=True, draft_state=True, decision=True, checks=True, merge_state=True, labels=True,
-                        resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True)
+                        resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, resolve=True, conversation=True)
     posting = "All comments together"
     kept = "Signed in with the GitLab CLI. BReview does not keep your password or token."
     requests = "merge request"
@@ -250,13 +252,29 @@ class GitLab(Origin):
 
     def discussions(self, repo: dict, number: int) -> tuple[str, list[dict]]:
         found = [merge_request(page, number) for page in self.pages(THREADS, repo, lambda page: merge_request(page, number)["discussions"], most=20, iid=number)]
-        return found[-1]["diffHeadSha"], [d for mr in found for d in mr["discussions"]["nodes"] if spoken(d)]
+        return found[-1]["diffHeadSha"], [{**d, "may_reply": mr["userPermissions"]["createNote"]} for mr in found for d in mr["discussions"]["nodes"] if spoken(d)]
 
     def threads(self, repo: dict, number: int) -> tuple[list[Thread], int]:
         """Only what can be answered as a thread. A plain comment on the whole pull request is none, as on other services."""
         head, there = self.discussions(repo, number)
         found = [thread(d, head) for d in there if d["resolvable"]]
         return found, len(found)
+
+    def description(self, repo: dict, number: int) -> Description:
+        """GitLab does not tell whether the text was changed."""
+        mr = self.one(MR % ("", "description author{username} createdAt webUrl"), repo, number)
+        return Description(author=who(mr), body=mr["description"] or "", created=stamp(mr["createdAt"]), edited=False, url=mr["webUrl"])
+
+    def conversation(self, repo: dict, number: int) -> list[Remark]:
+        plain = [n for d in self.discussions(repo, number)[1] if not d["resolvable"] for n in spoken(d) if not n["position"]]
+        return sorted((Remark(id=n["id"], author=who(n), bot=bool((n["author"] or {}).get("bot")), verdict="", body=gitlab_review.neutral(n["body"]), created=stamp(n["createdAt"]), url=n["url"])
+                       for n in plain), key=lambda r: r.created)
+
+    def set_resolved(self, repo: dict, number: int, thread: str, on: bool):
+        gitlab_review.send(self, "PUT", self.rest(repo, number, f"/discussions/{quote(thread.rsplit('/', 1)[-1], safe='')}"), {"resolved": on})
+
+    def comment(self, repo: dict, number: int, body: str):
+        gitlab_review.send(self, "POST", self.rest(repo, number, "/notes"), {"body": gitlab_review.safe(body)})
 
     def overview(self, repo: dict, number: int) -> dict:
         mr = self.one(MR % ("", "title description author{username} state draft sourceBranch targetBranch commits(first:60){nodes{title}}"), repo, number)

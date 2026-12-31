@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone
 from urllib.parse import quote, urlencode, urlsplit
 
 from hosts import tokens
-from hosts.answers import Check, Comment, OwnComment, PullRequest, RecentPull, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
+from hosts.answers import Check, Comment, Description, OwnComment, PullRequest, RecentPull, Remark, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
 from hosts.contract import Connection, Features, Origin, Silent
 from hosts.shared import spent, stamp, tickets, told
 
@@ -74,7 +74,7 @@ def reason(code: int, said: bytes) -> str:
 class Bitbucket(Origin):
     name = "Bitbucket"
     features = Features(pulls=True, approve=True, request_changes=True, own_verdict=True, line_ranges=True, draft_state=True, decision=True, checks=True, merge_state=True,
-                        resolved=True, outdated=True, waiting=True, reviewed=True)
+                        resolved=True, outdated=True, waiting=True, reviewed=True, resolve=True, conversation=True)
     posting = "One comment after another"
     kept = "The token is in your Mac's Keychain."
 
@@ -243,6 +243,26 @@ class Bitbucket(Origin):
         found = [thread(talk) for talk in self.talks(repo, number) if talk[0].get("inline")]
         return found, len(found)
 
+    def description(self, repo: dict, number: int) -> Description:
+        """Bitbucket does not tell whether the text was changed."""
+        pr = self.read(self.pull(repo, number))
+        return Description(author=name_of(pr["author"]), body=pr.get("description") or "", created=stamp(pr["created_on"]), edited=False, url=pr["links"]["html"]["href"])
+
+    def conversation(self, repo: dict, number: int) -> list[Remark]:
+        """Bitbucket keeps only the last verdict of each person, without a text."""
+        pr = self.read(self.pull(repo, number))
+        said = [Remark(id=str(c["id"]), author=name_of(c.get("user")), bot=is_bot(c.get("user")), verdict="", body=text_of(c), created=stamp(c["created_on"]), url=page_of(c))
+                for talk in self.talks(repo, number) if not talk[0].get("inline") for c in talk if not c["deleted"]]
+        said += [Remark(id=f"verdict {p['user']['uuid']}", author=name_of(p["user"]), bot=is_bot(p["user"]), verdict=p["state"], body="", created=stamp(p["participated_on"]), url=pr["links"]["html"]["href"])
+                 for p in pr.get("participants") or [] if p.get("state") in ("approved", "changes_requested") and p.get("participated_on") and p.get("user")]
+        return sorted(said, key=lambda r: r.created)
+
+    def set_resolved(self, repo: dict, number: int, thread: str, on: bool):
+        self.send("POST" if on else "DELETE", self.pull(repo, number, f"/comments/{int(thread)}/resolve"))
+
+    def comment(self, repo: dict, number: int, body: str):
+        self.send("POST", self.pull(repo, number, "/comments"), {"content": {"raw": body}})
+
     def overview(self, repo: dict, number: int) -> dict:
         pr, there = self.read(self.pull(repo, number)), self.talks(repo, number)
         commits = self.pages(self.pull(repo, number, "/commits"), 1, pagelen=60, fields="values.message")
@@ -384,6 +404,14 @@ def name_of(user: dict | None) -> str:
     return (user or {}).get("nickname") or (user or {}).get("display_name") or "ghost"
 
 
+def is_bot(user: dict | None) -> bool:
+    return (user or {}).get("type") == "app_user"
+
+
+def page_of(comment: dict) -> str:
+    return ((comment.get("links") or {}).get("html") or {}).get("href") or ""
+
+
 def text_of(comment: dict) -> str:
     return "This comment was deleted." if comment["deleted"] else (comment["content"].get("raw") or "")
 
@@ -402,9 +430,12 @@ def decision(pr: dict) -> str:
 
 
 def thread(talk: list[dict]) -> Thread:
-    at = talk[0]["inline"]
+    start, at = talk[0], talk[0]["inline"]
+    new, outdated, done = bool(at.get("to")) or not at.get("from"), bool(at.get("outdated")), start.get("resolution")
     line = at.get("to") or at.get("from")
-    return Thread(path=at["path"], line=line, side="new" if at.get("to") or not at.get("from") else "old", resolved=bool(talk[0].get("resolution")), outdated=bool(at.get("outdated")),
+    first = at.get("start_to" if new else "start_from") or line
+    return Thread(id=str(start["id"]), path=at["path"], line=None if outdated else line, side="new" if new else "old", lines=[first, line] if line else [], hunk="", resolved=bool(done),
+                  resolved_by=name_of(done["user"]) if done and done.get("user") else "", outdated=outdated, may_resolve=not start["deleted"], may_reply=True, review="", url=page_of(start),
                   comments=[Comment(author=name_of(c.get("user")), body=text_of(c), created=stamp(c["created_on"])) for c in talk])
 
 

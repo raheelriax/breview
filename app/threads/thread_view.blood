@@ -4,7 +4,7 @@ pub enum Act { Nothing, Add, Draft, Again }
 @derive(Copy, Eq) pub enum Look { Agent, Person, Folded, Pending, Question }
 
 // One part of a conversation. "ask" is my question, "rows" what is said.
-pub struct Entry { key: str, look: Look, who: str, tag: str, ask: str, when: str, rows: Vec<MdRow>, hidden: u64, at: Option<u64>, act: Act }
+pub struct Entry { key: str, look: Look, who: str, tag: str, ask: str, when: str, rows: Vec<MdRow>, hidden: u64, at: Option<u64>, act: Act, thread: Option<CodeThread> = .None }
 
 fn live_here(s: State, line: u64) -> bool {
     (s.busy || s.failed) && s.live_line == line && s.live.repo == s.repo && s.live.number == s.number
@@ -17,6 +17,11 @@ fn trimmed(rows: Vec<MdRow>, most: u64) -> (Vec<MdRow>, u64) {
     while keep > 1 && rows[keep - 1].spans.is_empty() { keep -= 1 }
     for i in 0..keep { out.push(rows[i].clone()) }
     (out, rows.len() - keep)
+}
+
+fn first_words(text: str) -> str {
+    for l in text.lines() { if !l.trim().is_empty() { return l.clone() } }
+    ""
 }
 
 fn kind_tag(a: Answer) -> str {
@@ -38,6 +43,14 @@ fn note_meta(a: Answer, sided: bool) -> str {
     out
 }
 
+// The first comment of a thread has the thread's id.
+fn talk_id(s: State, line: u64) -> str {
+    let head = line_text(s.lines[line]).split("\t")
+    if head.len() > 3 { head[3].clone() } else { "" }
+}
+
+fn head_tall(e: Entry) -> f32 { if e.thread is .Some(x) && x.resolve { CONTROL_SMALL } else { CARD_ROW } }
+
 fn entries(s: State, line: u64) -> Vec<Entry> {
     let out: Vec<Entry> = []
     let whole: u64 = 100000
@@ -50,15 +63,18 @@ fn entries(s: State, line: u64) -> Vec<Entry> {
         let body = ""
         let k = i + 1
         while k < s.lines.len() && s.lines[k].kind == Kind.Comment { body.push(line_text(s.lines[k])); body.push("\n"); k += 1 }
-        if !state.is_empty() { folded = .None }
+        let id = talk_id(s, i)
+        if !id.is_empty() { folded = .None }
+        let thread = thread_named(s, id)
+        if thread is .Some(x) { state = if x.resolved { "Resolved" } else if x.outdated { "Outdated" } else { "" } }
         if folded is .Some(at) { out[at].hidden += 1; i = k; continue }
         let when = if head.len() > 2 { head[2].clone() } else { "" }
         if state == "Resolved" && !open {
             folded = .Some(out.len())
-            out.push(Entry { key: "c$i", look: .Folded, who: head[0].clone(), tag: state, ask: "", when: body.lines()[0].clone(), rows: [], hidden: 0, at: .None, act: .Nothing })
+            out.push(Entry { key: "c$i", look: .Folded, who: head[0].clone(), tag: state, ask: "", when: first_words(body), rows: [], hidden: 0, at: .None, act: .Nothing, thread: move thread })
         } else {
             let (rows, hidden) = trimmed(markdown(body, card_text(s)), if open { whole } else { PREVIEW * 2 })
-            out.push(Entry { key: "c$i", look: .Person, who: head[0].clone(), tag: state, ask: "", when: when, rows: move rows, hidden: hidden, at: .None, act: .Nothing })
+            out.push(Entry { key: "c$i", look: .Person, who: head[0].clone(), tag: state, ask: "", when: when, rows: move rows, hidden: hidden, at: .None, act: .Nothing, thread: move thread })
         }
         i = k
     }
@@ -85,7 +101,7 @@ fn entry_height(e: Entry, room: f32) -> f32 {
     EDGE + match e.look {
         Look.Folded => CARD_FOLDED,
         Look.Agent => SPACE_10 * 2.0 + CONTROL_SMALL + said,
-        Look.Person => SPACE_10 * 2.0 + CARD_ROW + said,
+        Look.Person => SPACE_10 * 2.0 + head_tall(e) + said,
         Look.Pending => SPACE_16 * 2.0 + CONTROL_SMALL + said,
         Look.Question => SPACE_10 * 2.0 + SPACE_12 + CONTROL_SMALL + rows_tall(asked_rows(e, room)) + said + (if e.key == "live" { CARD_ROW } else { 0.0 }),
     }
@@ -188,15 +204,20 @@ fn said_rows(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
     }
 }
 
-fn draw_folded(mut v: ui.View<Msg>, t: Theme, e: Entry, line: u64) {
+fn draw_folded(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
+    let t = s.theme
     let name = v.style(words(.BodyStrong, t.muted))
     let dim = v.style(words(.Body, t.muted))
     let replies = if e.hidden == 0 { "" } else if e.hidden == 1 { " · 1 reply" } else { " · ${e.hidden} replies" }
-    v.row("fold", ui.Box { h: .Fixed { pt: CARD_FOLDED }, gap: SPACE_6, align: .Center, pad: ui.Insets { left: SPACE_14, right: SPACE_14 } }) { mut v =>
-        v.on_click(Msg.Expand { line: line })
-        icon(mut v, "i", ICON_FOLD_SHUT, GLYPH_BADGE, t.muted)
-        v.text("who", e.who, name)
-        v.text_box("what", "· Resolved: “${e.when}”$replies", .Fill, .Fixed { pt: LINE_BODY }, dim)
+    let why = if e.thread is .Some(x) { refusal(s, x.id) } else { "" }
+    v.row("row", ui.Box { h: .Fixed { pt: CARD_FOLDED }, align: .Center, pad: ui.Insets { right: SPACE_6 } }) { mut v =>
+        v.row("fold", ui.Box { w: .Fill, h: .Fill, gap: SPACE_6, align: .Center, pad: ui.Insets { left: SPACE_14, right: SPACE_14 } }) { mut v =>
+            v.on_click(Msg.Expand { line: line })
+            icon(mut v, "i", ICON_FOLD_SHUT, GLYPH_BADGE, t.muted)
+            v.text("who", e.who, name)
+            if why.is_empty() { v.text_box("what", "· Resolved: “${e.when}”$replies", .Fill, .Fixed { pt: LINE_BODY }, dim) } else { draw_refusal(s, mut v, why) }
+        }
+        if e.thread is .Some(x) { draw_resolve(s, mut v, x, false) }
     }
 }
 
@@ -207,9 +228,11 @@ fn draw_person(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
     v.row("person", ui.Box { h: .Fill, gap: SPACE_8, pad: ui.Insets { left: SPACE_14, right: SPACE_14, top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
         avatar(mut v, s, e.who, AVATAR)
         v.col("said", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-            v.row("head", ui.Box { h: .Fixed { pt: CARD_ROW }, gap: SPACE_4, align: .Center }) { mut v =>
+            let why = if e.thread is .Some(x) { refusal(s, x.id) } else { "" }
+            v.row("head", ui.Box { h: .Fixed { pt: head_tall(e) }, gap: SPACE_4, align: .Center }) { mut v =>
                 v.text("who", e.who, name)
-                v.text_box("when", "commented on ${origin_name(s, s.repo)} · ${e.when}${if e.tag.is_empty() { "" } else { " · " }}${e.tag}", .Fill, .Fixed { pt: LINE_BODY }, dim)
+                if !why.is_empty() { draw_refusal(s, mut v, why) } else { v.text_box("when", "commented on ${origin_name(s, s.repo)} · ${e.when}${if e.tag.is_empty() { "" } else { " · " }}${e.tag}", .Fill, .Fixed { pt: LINE_BODY }, dim) }
+                if e.thread is .Some(x) { draw_resolve(s, mut v, x, false) }
             }
             said_rows(s, mut v, e, line)
         }
@@ -315,7 +338,7 @@ fn draw_entry(s: State, mut v: ui.View<Msg>, e: Entry, line: u64, top: bool) {
     let rule = v.style(fill(t.border_subtle))
     v.col(e.key, ui.Box { h: .Fixed { pt: entry_height(e, card_text(s)) } }) { mut v =>
         match e.look {
-            Look.Folded => draw_folded(mut v, t, e, line),
+            Look.Folded => draw_folded(s, mut v, e, line),
             Look.Person => draw_person(s, mut v, e, line),
             Look.Agent => draw_note(s, mut v, e, line, top),
             Look.Pending => draw_pending(s, mut v, e, line),

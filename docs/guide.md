@@ -26,6 +26,16 @@ Three buttons above the list decide what it shows. Pull requests with a tab are 
 Click a folder in the file tree to fold it. The button beside the file count folds or unfolds all of them. Each tab remembers
 its folds, and a search looks inside folded folders too.
 
+## Overview
+
+Overview is the first row of the file tree. It has the description, the comment threads in the code and the conversation on the
+pull request in one place. A pull request opens there the first time, and after that where you left it. **O** goes between
+Overview and the diff, which both keep their place. The page shows open threads first; choose Resolved or All for the others.
+"Show in diff" goes to the line. Comments by bots are folded into one row, and "New" marks what came since your last visit.
+
+Resolve closes a thread at once, for everyone, and is not part of your review. It is on every open thread that you may resolve,
+on Overview and in the diff. The thread folds where it stands, and Reopen undoes it.
+
 ## Notes in the diff
 
 "Start agent review" describes each changed file and pins notes to lines. After a push it only reviews files that changed.

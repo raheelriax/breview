@@ -13,11 +13,11 @@ AT = {"oldPath": "a.ts", "newPath": "a.ts", "oldLine": None, "newLine": 3, "diff
 
 
 def said(body, author="bo", position=None, system=False):
-    return {"system": system, "body": body, "createdAt": "2026-01-01T00:00:00Z", "author": author and {"username": author}, "position": position}
+    return {"id": f"n-{body[:3]}", "url": "u", "system": system, "body": body, "createdAt": "2026-01-01T00:00:00Z", "author": author and {"username": author, "bot": author == "helper"}, "position": position}
 
 
 def talk(*notes, resolvable=True, resolved=False):
-    return {"resolvable": resolvable, "resolved": resolved, "notes": {"nodes": list(notes)}}
+    return {"id": f"d-{notes[0]['body'][:3]}", "resolvedBy": {"username": "bo"} if resolved else None, "userPermissions": {"resolveNote": True}, "resolvable": resolvable, "resolved": resolved, "notes": {"nodes": list(notes)}}
 
 
 def reviewer(name, state, **more):
@@ -26,7 +26,7 @@ def reviewer(name, state, **more):
 
 JOB = {"name": "tests", "status": "SUCCESS", "allowFailure": False, "startedAt": "2026-01-01T00:00:00Z", "duration": 52, "webPath": "/acme/tools/orders/-/jobs/1", "stage": {"name": "test"}}
 END = {"hasNextPage": False, "endCursor": None}
-MR = {"iid": "7", "title": "AB-1 Retry", "description": None, "author": {"username": "bo"}, "sourceBranch": "retry", "targetBranch": "main", "diffHeadSha": "h1", "state": "opened", "draft": True,
+MR = {"iid": "7", "title": "AB-1 Retry", "description": None, "author": {"username": "bo"}, "sourceBranch": "retry", "targetBranch": "main", "diffHeadSha": "h1", "userPermissions": {"createNote": True}, "state": "opened", "draft": True,
       "updatedAt": "2026-01-03T00:00:00Z", "createdAt": "2026-01-01T00:00:00Z", "webUrl": "https://gitlab.acme.example/acme/tools/orders/-/merge_requests/7", "approved": True, "approvalsLeft": 0,
       "approvedBy": {"nodes": []}, "reviewers": {"nodes": [reviewer("me", "UNREVIEWED", approvedAt=None, updatedAt="2026-01-02T00:00:00Z")]}, "diffStatsSummary": {"additions": 2, "deletions": 1},
       "conflicts": False, "detailedMergeStatus": "NOT_APPROVED", "labels": {"nodes": [{"title": "bug", "color": "#d73a4a"}]}, "mergeCommitSha": None, "diffStats": [{"path": "a.ts"}],
@@ -61,6 +61,24 @@ pr = host.one_pr(repo, 7)
 assert (pr.head, pr.base, pr.state, pr.draft, pr.tickets, pr.size, pr.review) == ("h1", "main", "open", True, ["AB-1"], 3, ""), "approved by nobody is no approval"
 threads, total = host.threads(repo, 7)
 assert total == 3 and [(t.path, t.line, t.side, t.resolved, t.outdated, t.comments[0].author) for t in threads] == [("a.ts", 3, "new", False, False, "ghost"), ("a.ts", 2, "old", True, False, "me"), ("a.ts", None, "new", False, True, "bo")]
+assert [(t.lines, t.resolved_by, t.may_resolve, t.may_reply) for t in threads] == [([3, 3], "", True, True), ([2, 2], "bo", True, True), ([3, 3], "", True, True)]
+assert [(r.author, r.bot, r.verdict, r.body) for r in host.conversation(repo, 7)] == [("bo", False, "", "Looks good")], "threads and notes of GitLab itself are no conversation"
+sent, kept = [], gitlab_review.call
+now = ["me"]
+gitlab_review.call = lambda _host, method, *given: {"username": now[0]} if method == "GET" else sent.append((method, *given))
+host.comment(repo, 7, "/merge")
+host.set_resolved(repo, 7, "gid://gitlab/Discussion/ab12", True)
+now[0] = "someone"
+for change in (lambda: host.comment(repo, 7, "Hi"), lambda: host.set_resolved(repo, 7, "ab12", False)):
+    try:
+        change()
+        raise AssertionError("another account must not post")
+    except RuntimeError as error:
+        assert "signed in as someone" in str(error)
+gitlab_review.call = kept
+assert sent[1:] == [("PUT", "projects/acme%2Ftools%2Forders/merge_requests/7/discussions/ab12", {"resolved": True})]
+assert sent[0][:2] == ("POST", "projects/acme%2Ftools%2Forders/merge_requests/7/notes") and sent[0][2]["body"] != "/merge", "a comment never runs a command of GitLab"
+assert (host.description(repo, 7).author, host.description(repo, 7).body) == ("bo", "")
 mine = host.own_comments(repo, 7)
 assert [(c.path, c.side, c.lines, c.body) for c in mine] == [("a.ts", "old", [2], "Old\n```suggestion\nx\n```\n/merge")], "as it was before it was made safe"
 assert host.overview(repo, 7)["comments"] == ["bo: Looks good"] and host.recent_prs(repo, 5, 5)[0].state == "draft"

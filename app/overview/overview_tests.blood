@@ -1,0 +1,176 @@
+namespace breview
+
+priv fn page_thread(id: str, line: u64, resolved: bool) -> CodeThread {
+    CodeThread { id: id.clone(), path: "src/a.ts", side: "new", line: line, first: line, last: line, outdated: false, resolved: resolved, by: if resolved { "you" } else { "" }, resolve: true, reply: true, url: "https://example.com/t", review: "R1",
+        code: [ThreadCode { k: "add", n: line, t: "new" }], more: 0, comments: [ThreadSaid { author: "ana", body: "Why?", when: "2 h ago", fresh: false }, ThreadSaid { author: "bo", body: "Fixed.", when: "1 h ago", fresh: true }] }
+}
+
+priv fn on_page() -> State {
+    let s = reviewed()
+    s.origins[0].features.conversation = true
+    s.loading = false
+    to_overview(mut s)
+    s.page.about = .Some(AboutEvent { r#type: "about", repo: s.repo.clone(), number: s.number, author: "mira", body: "Hello" })
+    s.page.talk = .Some(TalkEvent { r#type: "talk", repo: s.repo.clone(), number: s.number, total: 3, threads: [page_thread("t1", 5, false), page_thread("t2", 6, true), page_thread("t3", 90, false)],
+        remarks: [PageRemark { author: "ana", body: "Nice", when: "1 h ago", fresh: false, id: "R1", bot: false, verdict: "approved", url: "", threads: 3 }, PageRemark { author: "coverage", body: "81%", when: "1 h ago", fresh: false, id: "R2", bot: true, verdict: "", url: "", threads: 0 }] })
+    lay_overview(mut s)
+    s
+}
+
+priv fn settled(mut s: State, id: str, on: bool, failed: str) {
+    resolved_event(mut s, ResolvedEvent { r#type: "resolved", repo: s.repo.clone(), number: s.number, id: id.clone(), on: on, failed: failed.clone() })
+}
+
+priv fn page_shape(s: State) -> str {
+    let out = ""
+    for r in s.page.rows { out.push(match r {
+        OverviewRow.About => "about ", OverviewRow.AboutBars => "bars ", OverviewRow.AboutFailed => "about! ", OverviewRow.ThreadsTitle => "threads ", OverviewRow.Pending => "pending ",
+        OverviewRow.Thread { at } => "$at ", OverviewRow.Folded { at } => "($at) ", OverviewRow.NoThreads => "none ", OverviewRow.Partly => "partly ", OverviewRow.TalkTitle => "talk ",
+        OverviewRow.Said { at } => "said$at ", OverviewRow.Bots => "bots ", OverviewRow.NoTalk => "quiet ", OverviewRow.TalkBars => "bars ", OverviewRow.TalkFailed => "talk! ", OverviewRow.End => "",
+    }) }
+    out
+}
+
+test "a pull request opens on Overview, and later where it was left" {
+    let s = reviewed()
+    s.left_on_diff = []
+    open_pr(mut s, 1)
+    assert on_overview(s) && s.page.waiting && s.want_overview.contains("\"fresh\": true") || s.want_overview.contains("\"fresh\":true")
+    press(mut s, Msg.SwapOverview)
+    open_pr(mut s, 0)
+    assert on_overview(s)
+    open_pr(mut s, 1)
+    assert !on_overview(s)
+    press(mut s, Msg.ShowOverview)
+    assert on_overview(s)
+}
+
+test "the choice filters the threads, and a resolved one unfolds" {
+    let s = on_page()
+    assert page_shape(s) == "about threads 0 2 talk said0 bots "
+    press(mut s, Msg.ChooseThreads { to: .All })
+    assert page_shape(s) == "about threads 0 (1) 2 talk said0 bots "
+    press(mut s, Msg.FoldThread { id: "t2" })
+    press(mut s, Msg.FoldBots)
+    assert page_shape(s) == "about threads 0 1 2 talk said0 bots said1 "
+    s.origins[0].features.conversation = false
+    s.answers = [known("d", "draft", 5, 5, "new\n")]
+    press(mut s, Msg.ChooseThreads { to: .Resolved })
+    assert page_shape(s) == "about threads pending (1) "
+}
+
+test "resolving folds the thread in place, and the choice puts it where it belongs" {
+    let s = on_page()
+    press(mut s, Msg.Resolve { id: "t1", on: true })
+    press(mut s, Msg.Resolve { id: "t1", on: true })
+    assert s.marks_out.len() == 1 && s.marks_out[0].path == "/resolve" && page_shape(s) == "about threads 0 2 talk said0 bots "
+    settled(mut s, "t1", true, "")
+    assert page_shape(s) == "about threads (0) 2 talk said0 bots " && threads_in(s, .Open) == 1 && s.page.sending.is_empty()
+    press(mut s, Msg.Resolve { id: "t1", on: false })
+    settled(mut s, "t1", false, "")
+    assert page_shape(s) == "about threads 0 2 talk said0 bots " && threads_in(s, .Open) == 2
+    settled(mut s, "t1", true, "")
+    press(mut s, Msg.ChooseThreads { to: .Open })
+    assert page_shape(s) == "about threads 2 talk said0 bots "
+}
+
+test "a thread that was not resolved stays open and says why, also without any answer" {
+    let s = on_page()
+    press(mut s, Msg.Resolve { id: "t1", on: true })
+    settled(mut s, "t1", true, "GitHub did not answer.")
+    assert refusal(s, "t1") == "Not resolved. GitHub did not answer." && threads_in(s, .Open) == 2
+    press(mut s, Msg.Resolve { id: "t1", on: true })
+    assert refusal(s, "t1") == ""
+    s.ticked = .Some(s.marks_out[1].clone())
+    end_tick(mut s, "There was no answer.")
+    assert refusal(s, "t1") == "Not resolved. There was no answer." && s.page.sending.is_empty()
+    end_tick(mut s, "Twice")
+    assert s.page.refused.len() == 1
+}
+
+test "a thread resolved in the diff folds there, and in a tab that is not shown" {
+    let s = on_page()
+    to_diff(mut s)
+    s.opened = [4]
+    weave(mut s)
+    assert entries(s, 4)[0].look == Look.Person && entries(s, 4)[0].thread is .Some(_)
+    let tall = thread_height(s, 4)
+    settled(mut s, "t1", true, "")
+    assert entries(s, 4)[0].look == Look.Folded && thread_height(s, 4) < tall
+    let (repo, number) = (s.repo.clone(), s.number)
+    open_pr(mut s, 1)
+    resolved_event(mut s, ResolvedEvent { r#type: "resolved", repo: repo.clone(), number: number, id: "t1", on: false, failed: "" })
+    open_pr(mut s, 0)
+    assert s.number == number && threads_in(s, .Open) == 2
+}
+
+test "an open thread below a resolved one on the same line keeps its own row" {
+    let s = on_page()
+    s.lines = []
+    s.slots = []
+    s.slot_of = []
+    s.tops = []
+    s.noted = []
+    s.diff_list = empty_list(DIFF_ROW)
+    for r in [Row { k: "file", o: 0, n: 0, t: "src/a.ts" }, Row { k: "add", o: 0, n: 5, t: "new" }, Row { k: "author", o: 0, n: 0, t: "bo\tResolved\t2h ago\tt2" }, Row { k: "author", o: 0, n: 0, t: "ana\t\t1h ago" }, Row { k: "author", o: 0, n: 0, t: "ana\t\t1h ago\tt1" }] { add_row(mut s, r) }
+    assert entries(s, 1).len() == 2 && entries(s, 1)[0].hidden == 1 && entries(s, 1)[1].look == Look.Person
+}
+
+test "one half that fails keeps the other, and a stale answer is dropped" {
+    let s = on_page()
+    s.page = Overview { waiting: true }
+    let head = "\"repo\": \"${s.repo}\", \"number\": ${s.number}"
+    overview_event(mut s, "{\"type\": \"about\", \"repo\": \"other\", \"number\": 1, \"author\": \"x\"}") catch { _ => assert false }
+    assert page_shape(s) == "" || page_shape(s) == "bars bars "
+    overview_event(mut s, "{\"type\": \"about\", $head, \"author\": \"mira\", \"body\": \"\", \"when\": \"1 h ago\", \"edited\": false, \"url\": \"\", \"failed\": \"\"}") catch { _ => assert false }
+    overview_event(mut s, "{\"type\": \"talk_failed\", $head, \"failed\": \"GitHub did not answer.\"}") catch { _ => assert false }
+    assert page_shape(s) == "about talk! "
+    s.page.talk_failed = ""
+    end_overview(mut s)
+    assert page_shape(s) == "about talk! " && s.page.talk_failed == "GitHub did not answer." && !s.page.waiting
+}
+
+test "Show in diff goes to the line, and Overview keeps its place" {
+    let s = on_page()
+    let talk = s.page.talk ?? { assert false; return }
+    assert thread_line(s, talk.threads[0]) is .Some(l) && l == 4
+    assert thread_line(s, talk.threads[2]) is .None
+    assert thread_line(s, CodeThread { side: "new", line: 0, last: 0, ..talk.threads[0].clone() }) is .Some(top) && top == 0
+    let _ = s.page.list.scroll_to(40)
+    let at = s.page.list.offset()
+    press(mut s, Msg.ShowThread { at: 0 })
+    assert !on_overview(s)
+    press(mut s, Msg.SwapOverview)
+    assert on_overview(s) && s.page.list.offset() == at
+}
+
+test "clicks on the page reach the file tree, the choice and the thread" {
+    let s = on_page()
+    grow_tree(mut s)
+    let w = ui.Scene.open<Msg>(4096, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let y = header_tall(s) + OVERVIEW_ROW + TREE_SEARCH + TREE_HEAD + FILE_ROW * 1.5
+    w.input_with(mut s, .Down { x: 400.0, y: y }, draw, routed)
+    w.input_with(mut s, .Up { x: 400.0, y: y }, draw, routed)
+    assert !on_overview(s)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Down { x: 400.0, y: header_tall(s) + SIDEBAR_ROW / 2.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: 400.0, y: header_tall(s) + SIDEBAR_ROW / 2.0 }, draw, routed)
+    assert on_overview(s)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Key { key: .Char { ch: 'o' } }, draw, routed)
+    assert !on_overview(s)
+}
+
+test "a resolved thread whose first comment shows no text is drawn" {
+    let s = on_page()
+    let bare = CodeThread { comments: [ThreadSaid { author: "ana", body: "", when: "2 h ago", fresh: false }], ..page_thread("t4", 5, true) }
+    if s.page.talk is .Some(talk) { s.page.talk = .Some(TalkEvent { total: 1, threads: [bare.clone()], ..talk.clone() }) }
+    press(mut s, Msg.ChooseThreads { to: .All })
+    let w = ui.Scene.open<Msg>(4096, 1560.0, 900.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert page_shape(s) == "about threads (0) talk said0 bots " && first_words("\n\nTwo\n") == "Two"
+}

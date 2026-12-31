@@ -74,6 +74,17 @@ pub enum Msg {
     ClearFiles
     LeaveFiles
     FocusFiles
+    ShowOverview
+    SwapOverview
+    LoadOverview
+    OverviewSlow
+    WholeDescription
+    ChooseThreads { to: Picked }
+    FoldThread { id: str }
+    FoldBots
+    Resolve { id: str, on: bool }
+    ShowThread { at: u64 }
+    ReviewThreads { review: str }
     StepFile { down: bool }
     OpenFile
     FilterDiff

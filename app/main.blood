@@ -32,6 +32,8 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         defer { runs.drain_with { move run => let (_job, fd) = move run; std.sys.Net.close_quiet(move fd) } }
         let status_conn: Option<std.os.Fd> = .None
         defer { if move status_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+        let overview_conn: Option<std.os.Fd> = .None
+        defer { if move overview_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
         let update_conn: Option<std.os.Fd> = .None
         defer { if move update_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
         let change_conn: Option<std.os.Fd> = .None
@@ -48,6 +50,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             if working(s) && !s.still { sh.every("dots", std.time.millis(DOTS_EVERY), Msg.Dots) }
             if typing(s) { sh.every("type", std.time.millis(TYPE_EVERY), Msg.Type) }
             if s.loading && !s.slow { sh.every("slow", std.time.millis(SLOW_AFTER), Msg.Slow) }
+            if s.page.waiting && !s.page.slow { sh.every("overview", std.time.millis(SLOW_AFTER), Msg.OverviewSlow) }
             if s.number == 0 { sh.every("home", std.time.seconds(HOME_EVERY), Msg.LoadHome) }
             if s.number > 0 || !(s.list_age is .None) || !(s.version.checked is .None) { sh.every("age", std.time.seconds(AGE_EVERY.to_i64()), Msg.Age) }
             if s.version.holding { sh.every("held", std.time.millis(CHECK_SHOWN), Msg.StopHolding) }
@@ -106,6 +109,12 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 s.version_in.clear()
                 let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/update", body)?) } catch { std.sys.IoError { .. } => { take_update(mut s, UpdateEvent { state: "unanswered" }); .None } }
                 if std.mem.replace(mut update_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+            }
+            if !s.want_overview.is_empty() {
+                let body = std.mem.replace(mut s.want_overview, "")
+                s.overview_in.clear()
+                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/overview", body)?) } catch { std.sys.IoError { .. } => { end_overview(mut s); .None } }
+                if std.mem.replace(mut overview_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
             }
             if s.want_leave {
                 s.want_leave = false
@@ -179,7 +188,8 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             if tick_conn is .None && !s.marks_out.is_empty() {
                 let post = s.marks_out.remove(0)?
                 s.ticking.clear()
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.notice = OFFLINE; .None } }
+                s.ticked = .Some(post.clone())
+                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.notice = OFFLINE; end_tick(mut s, "$OFFLINE."); .None } }
                 if std.mem.replace(mut tick_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
             }
             if change_conn is .None && !s.changes.is_empty() {
@@ -213,6 +223,11 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 let alive = receive(fd, mut s.status_in)
                 for l in move take_lines(mut s.status_in) { changed = true; status_event(mut s, l) catch { std.json.Bad { .. } => {} } }
                 if !alive { end_status(mut s); changed = true; if std.mem.take(mut status_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+            }
+            if overview_conn is .Some(fd) {
+                let alive = receive(fd, mut s.overview_in)
+                for l in move take_lines(mut s.overview_in) { changed = true; overview_event(mut s, l) catch { std.json.Bad { .. } => {} } }
+                if !alive { end_overview(mut s); changed = true; if std.mem.take(mut overview_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
             }
             if update_conn is .Some(fd) {
                 let alive = receive(fd, mut s.version_in)
@@ -274,11 +289,11 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             if tick_conn is .Some(fd) {
                 let alive = receive(fd, mut s.ticking)
                 for l in move take_lines(mut s.ticking) { changed = true; change_event(mut s, l) catch { std.json.Bad { .. } => { s.notice = "Unreadable reply from the service" } } }
-                if !alive { changed = true; if std.mem.take(mut tick_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+                if !alive { end_tick(mut s, "There was no answer."); changed = true; if std.mem.take(mut tick_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
             }
             if s.leaving { break }
             if changed { r.invalidate(Win.Main) }
-            r.set_idle_wait_ms(if list_conn is .None && home_conn is .None && status_conn is .None && update_conn is .None && s.want_update.is_empty() && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && add_conn is .None && s.add_posts.is_empty() && tick_conn is .None && s.marks_out.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
+            r.set_idle_wait_ms(if list_conn is .None && home_conn is .None && status_conn is .None && overview_conn is .None && s.want_overview.is_empty() && update_conn is .None && s.want_update.is_empty() && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && add_conn is .None && s.add_posts.is_empty() && tick_conn is .None && s.marks_out.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
         }
         if s.leaving { RESTART } else { 0 }
     }

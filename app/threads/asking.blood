@@ -33,6 +33,7 @@ fn take_answers(mut s: State, line: str) fails { std.json.Bad } {
     if value_of(s.summary) == s.saved_summary { write_text(mut s.summary, e.summary); s.saved_summary = value_of(s.summary) }
     s.verdict = e.verdict.clone()
     weave(mut s)
+    lay_overview(mut s)
     if !s.filters.is_empty() { rearrange(mut s) }
 }
 
