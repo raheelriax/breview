@@ -20,7 +20,7 @@ THREADS = """query($owner:String!,$name:String!,$number:Int!){repository(owner:$
 pullRequest(number:$number){reviewThreads(first:100){totalCount nodes{isResolved isOutdated path line diffSide
 comments(first:30){nodes{author{login} createdAt body}}}}}}}"""
 VIEWED = """query($owner:String!,$name:String!,$number:Int!,$endCursor:String){repository(owner:$owner,name:$name){
-pullRequest(number:$number){files(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{path viewerViewedState}}}}}"""
+pullRequest(number:$number){headRefOid files(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{path viewerViewedState}}}}}"""
 SET_VIEWED = "mutation($id:ID!,$path:String!){%s(input:{pullRequestId:$id,path:$path}){clientMutationId}}"
 RECENT = "number,title,author,state,isDraft,headRefName,headRefOid,baseRefName,body,files,mergeCommit,updatedAt"
 READ = "title,author,state,isDraft,headRefName,baseRefName,body"
@@ -171,15 +171,19 @@ class GitHub(Origin):
                        comments=[Comment(author=(c["author"] or {}).get("login", "ghost"), body=c["body"], created=_stamp(c["createdAt"])) for c in t["comments"]["nodes"]])
                 for t in found["nodes"]], found["totalCount"]
 
-    def viewed(self, repo: dict, number: int) -> set[str]:
+    def viewed(self, repo: dict, number: int) -> tuple[str, set[str]]:
         owner, name = repo["name"].split("/")
         out = localgit.run("gh", "api", "graphql", "--paginate", "-f", f"query={VIEWED}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}",
-                           "--jq", '.data.repository.pullRequest.files.nodes[] | select(.viewerViewedState == "VIEWED") | .path | @json')
-        return set(map(json.loads, out.splitlines()))
+                           "--jq", '.data.repository.pullRequest | [.headRefOid, [.files.nodes[] | select(.viewerViewedState == "VIEWED") | .path]] | @json')
+        pages = [json.loads(line) for line in out.split("\n") if line]
+        heads = {head for head, _ in pages}
+        return heads.pop() if len(heads) == 1 else "", {path for _, paths in pages for path in paths}
 
-    def set_viewed(self, repo: dict, number: int, path: str, on: bool):
+    def set_viewed(self, repo: dict, number: int, head: str, path: str, on: bool):
         change = SET_VIEWED % ("markFileAsViewed" if on else "unmarkFileAsViewed")
-        node = localgit.run("gh", "api", f"repos/{repo['name']}/pulls/{number}", "--jq", ".node_id").strip()
+        node, now = localgit.run("gh", "api", f"repos/{repo['name']}/pulls/{number}", "--jq", '"\(.node_id) \(.head.sha)"').split()
+        if on and now != head:
+            raise RuntimeError("the pull request has new commits, so open it again first")
         localgit.run("gh", "api", "graphql", "-f", f"query={change}", "-f", f"id={node}", "-f", f"path={path}")
 
     def own_comments(self, repo: dict, number: int) -> list[OwnComment]:

@@ -134,11 +134,12 @@ class Origin(ABC):
     def picture(self, login: str) -> bytes:
         raise NotImplementedError
 
-    def viewed(self, repo: dict, number: int) -> set[str]:
-        """The files the signed-in person marked as viewed and that did not change since."""
+    def viewed(self, repo: dict, number: int) -> tuple[str, set[str]]:
+        """The head, and the files the signed-in person marked as viewed that did not change since. The head is empty when it moved meanwhile."""
         raise NotImplementedError
 
-    def set_viewed(self, repo: dict, number: int, path: str, on: bool):
+    def set_viewed(self, repo: dict, number: int, head: str, path: str, on: bool):
+        """Refuses to mark a file when the head is no longer the one the person looked at."""
         raise NotImplementedError
 
     def require(self, feature: str, doing: str):

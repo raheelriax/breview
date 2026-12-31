@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime
 
+import localgit
 from api import home
 from config import settings
 from pulls import diff
@@ -86,7 +87,7 @@ class Pulls:
             clone = pool.submit(host.bare_clone, repo, self.cache)
             now, (threads, total), clone = fresh.result(), talk.result(), clone.result()
         files, pr = diff.parse_patch(*host.patch(clone, repo, now)), asdict(now)
-        viewed = self.viewed_files(host, repo["name"], number, files, seen, emit)
+        viewed = self.viewed_files(host, repo, number, clone, files, seen, emit)
         files += diff.outside(files, threads)
         self.store.save(pr)
         self.store.open_session(pr)
@@ -121,13 +122,15 @@ class Pulls:
     def set_custom(self, args, _emit):
         self.store.set_custom(args["repo"], int(args["number"]), str(args["name"])[:60])
 
-    def viewed_files(self, host, name, number, files, seen, emit) -> set[str]:
+    def viewed_files(self, host, repo, number, clone, files, seen, emit) -> set[str]:
         try:
             if seen:
-                return seen.result()
-        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                head, marked = seen.result()
+                drawn = localgit.run("git", "-C", clone, "rev-parse", f"refs/review/{number}/head").strip()
+                return marked if head == drawn else host.viewed(repo, number)[1]
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
             emit({"type": "error", "text": f"Viewed files not read from {host.name}: {error}"})
-        kept = self.store.viewed(name, number)
+        kept = self.store.viewed(repo["name"], number)
         return {f["path"] for f in files if kept.get(f["path"]) == f["digest"]}
 
     def set_viewed(self, args, _emit):
@@ -136,8 +139,8 @@ class Pulls:
         host = get(repo)
         if host.features.viewed:
             try:
-                host.set_viewed(repo, number, path, args["on"])
-            except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                host.set_viewed(repo, number, args["head"], path, args["on"])
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
                 raise RuntimeError(f"Viewed not saved on {host.name}: {error}") from error
 
     def set_prefs(self, args, _emit):

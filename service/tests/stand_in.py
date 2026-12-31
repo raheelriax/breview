@@ -94,7 +94,7 @@ class Full(Bare):
         return b""
 
     def viewed(self, repo, number):
-        return self.seen
+        return self.head(), self.seen
 
-    def set_viewed(self, repo, number, path, on):
+    def set_viewed(self, repo, number, head, path, on):
         self.seen = self.seen | {path} if on else self.seen - {path}
