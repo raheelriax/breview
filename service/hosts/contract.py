@@ -42,19 +42,39 @@ NEEDS = {
 }
 
 
+@dataclass(frozen=True)
+class Connection:
+    """A service, the server it runs on and the account. Without an account it is the one that the service's own tool uses.
+    ssh is only set when the code is on another address than the server."""
+    service: str
+    server: str
+    account: str = ""
+    ssh: str = ""
+
+    @property
+    def id(self) -> str:
+        return f"{self.account}@{self.server}" if self.account else self.server
+
+
 class Origin(ABC):
     """One connection to a service that keeps repositories. Answers are neutral: sides are old and new, a repository is its dict from
     the config, and a state is open, draft, merged or closed."""
     name: str
+    connection: Connection
     features = Features()
+
+    @staticmethod
+    def accounts(server: str) -> list[str]:
+        """Who is signed in on a server, the active account first."""
+        return []
+
+    def path(self, repo: dict) -> str:
+        """The repository's name on its own server."""
+        return repo["name"].removeprefix(f"{self.connection.server}/")
 
     @abstractmethod
     def lookup(self, path: str) -> tuple[str, bool]:
         """The repository's real path, and whether everyone can read it."""
-
-    @abstractmethod
-    def identify(self, folder: Path) -> tuple[str, bool]:
-        """The same for a checkout on this Mac."""
 
     @abstractmethod
     def clone_url(self, repo: dict) -> str: ...
@@ -62,6 +82,15 @@ class Origin(ABC):
     def git_auth(self, repo: dict) -> list[tuple[str, str]]:
         """Settings that git gets for one command, in order."""
         return []
+
+    def env(self) -> dict | None:
+        """The environment for that command, when this connection needs another one."""
+        return None
+
+    def test(self, repo: dict) -> str:
+        """Proves that the connection works by reading one repository."""
+        count = len(self.open_prs(repo))
+        return f"Read {count} open pull request{'' if count == 1 else 's'} in {self.path(repo)}."
 
     def setup_steps(self) -> list[dict]:
         """For the setup guide: title, about, command, check and link."""
@@ -136,9 +165,11 @@ class Origin(ABC):
         if not getattr(self.features, feature):
             raise ValueError(f"{self.name} does not support {doing}")
 
+    def git_options(self, repo: dict) -> list[str]:
+        return [part for key, value in self.git_auth(repo) for part in ("-c", f"{key}={value}")]
+
     def fetch(self, repo: dict, clone: Path, *refs: str):
-        config = [part for key, value in self.git_auth(repo) for part in ("-c", f"{key}={value}")]
-        localgit.run("git", "-C", clone, *config, "fetch", "-q", "--no-tags", "origin", *refs, timeout=300)
+        localgit.run("git", "-C", clone, *self.git_options(repo), "fetch", "-q", "--no-tags", "origin", *refs, timeout=300, env=self.env())
 
     def bare_clone(self, repo: dict, cache: Path) -> Path:
         path = cache / "repos" / f"{repo['name']}.git"
@@ -152,7 +183,7 @@ class Origin(ABC):
             if path.exists():
                 return path
             shutil.rmtree(partial, ignore_errors=True)
-            localgit.run("git", "clone", "-q", "--bare", "--", Path(local).expanduser() if local else url, partial, timeout=900)
+            localgit.run("git", *self.git_options(repo), "clone", "-q", "--bare", "--", Path(local).expanduser() if local else url, partial, timeout=900, env=self.env())
             localgit.run("git", "-C", partial, "remote", "set-url", "origin", url)
             partial.rename(path)
         return path
