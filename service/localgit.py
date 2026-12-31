@@ -1,20 +1,39 @@
 """Plain git against a local bare clone, the same for every origin. How the clone gets its commits is in hosts/."""
-import subprocess
+import subprocess, time
 from pathlib import Path
 
 
-def run(*args, timeout=120, env=None, send=None, cwd=None) -> str:
-    done = subprocess.run([str(a) for a in args], capture_output=True, timeout=timeout, env=env, input=send, cwd=cwd)
+def run(*args, timeout=120, env=None, send=None, cwd=None, stopped=None) -> str:
+    done = (stoppable(stopped) if stopped else subprocess.run)([str(a) for a in args], capture_output=True, timeout=timeout, env=env, input=send, cwd=cwd)
     if done.returncode:
         raise RuntimeError(done.stderr.decode(errors="replace").strip().split("\n")[-1] or f"{args[0]} failed")
     return done.stdout.decode(errors="replace")
+
+
+def stoppable(stopped):
+    """Like subprocess.run, but ends the command as soon as stopped() says so."""
+    def start(args, timeout, env, cwd, **_):
+        until = time.monotonic() + timeout
+        with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=cwd) as process:
+            while True:
+                try:
+                    out, err = process.communicate(timeout=0.2)
+                    return subprocess.CompletedProcess(args, process.returncode, out, err)
+                except subprocess.TimeoutExpired:
+                    if not stopped() and time.monotonic() < until:
+                        continue
+                    process.terminate()
+                    if stopped():
+                        raise RuntimeError("Stopped") from None
+                    raise
+    return start
 
 
 def clone_dir(repo: dict, clone: Path) -> Path:
     """Where to run git for this repo: its own checkout if one is configured, else the service's bare clone.
     `repo.get("path")` covers both a missing key and an explicit `None` - no caller does `Path(repo.get("path", clone))` again."""
     local = repo.get("path")
-    return Path(local).expanduser() if local else clone
+    return Path(local).expanduser() if local and Path(local).expanduser().is_dir() else clone
 
 
 def commits_between(clone: Path, old: str, new: str) -> int:

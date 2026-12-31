@@ -78,6 +78,8 @@ in the config file, without tokens, and a repository names its own with `connect
 - `hosts.find` tries the connections of a server, then the accounts signed in there. The first one that can read the repository is used.
 - Another account gets its token in the environment of one command. `gh auth switch` is never used, because it changes the account for the whole Mac.
 - `hosts/remotes.py` reads remotes and asks `ssh -G` which server an SSH name means. `hosts/steps.py` checks a connection. It never trusts a new server.
+- `api/adding.py` turns folders and SSH addresses into repositories. What it cannot tell from a remote it asks: which remote, and what runs on a server.
+  A repository whose service is not connected or not supported is saved too, and is left out of every list of pull requests.
 
 To add one: write the adapter, add one line to `SERVICES` in `hosts/__init__.py`, and give `neutral` in `tests/test_origins.py` its stored answers.
 

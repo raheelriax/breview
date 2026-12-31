@@ -1,5 +1,5 @@
 """What BReview can do with an origin, and what an adapter supplies for it. A feature is off until the adapter turns it on."""
-import fcntl, shutil
+import fcntl, shutil, subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -56,6 +56,10 @@ class Connection:
     @property
     def id(self) -> str:
         return f"{self.account}@{self.server}" if self.account else self.server
+
+
+class Silent(RuntimeError):
+    """The server did not answer, which says nothing about the repository."""
 
 
 class Origin(ABC):
@@ -181,7 +185,7 @@ class Origin(ABC):
     def fetch(self, repo: dict, clone: Path, *refs: str):
         localgit.run("git", "-C", clone, *self.git_options(repo), "fetch", "-q", "--no-tags", "origin", *refs, timeout=300, env=self.env())
 
-    def bare_clone(self, repo: dict, cache: Path) -> Path:
+    def bare_clone(self, repo: dict, cache: Path, stopped=None) -> Path:
         path = cache / "repos" / f"{repo['name']}.git"
         if path.exists():
             return path
@@ -193,7 +197,12 @@ class Origin(ABC):
             if path.exists():
                 return path
             shutil.rmtree(partial, ignore_errors=True)
-            localgit.run("git", *self.git_options(repo), "clone", "-q", "--bare", "--", Path(local).expanduser() if local else url, partial, timeout=900, env=self.env())
+            source = Path(local).expanduser() if local and Path(local).expanduser().is_dir() else url
+            try:
+                localgit.run("git", *self.git_options(repo), "clone", "-q", "--bare", "--", source, partial, timeout=900, env=self.env(), **({"stopped": stopped} if stopped else {}))
+            except (RuntimeError, OSError, subprocess.SubprocessError):
+                shutil.rmtree(partial, ignore_errors=True)
+                raise
             localgit.run("git", "-C", partial, "remote", "set-url", "origin", url)
             partial.rename(path)
         return path

@@ -8,12 +8,13 @@ from pathlib import Path
 import localgit
 from hosts import github_status
 from hosts.answers import Comment, OwnComment, PullRequest, RecentPull, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
-from hosts.contract import Connection, Features, Origin
+from hosts.contract import Connection, Features, Origin, Silent
 from pulls import diff
 
 HOME = "github.com"
 LINK = re.compile(r"/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)(?:#|/pull/)(\d{1,9})\b")
 PICTURES = "https://avatars.githubusercontent.com/"
+UNREACHED = re.compile(r"error connecting to|dial tcp|timeout|timed out|TLS handshake|connection re(set|fused)|no such host|HTTP 5\d\d", re.I)
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*/[A-Za-z0-9._-]+")
 LARGEST_PICTURE = 10 * 1024 * 1024
 EVENTS = {"comment": "COMMENT", "approve": "APPROVE", "request_changes": "REQUEST_CHANGES"}
@@ -131,7 +132,12 @@ class GitHub(Origin):
         return self.checked(super().path(repo))
 
     def lookup(self, path: str) -> tuple[str, bool]:
-        found = json.loads(self.gh("repo", "view", self.checked(path), "--json", "nameWithOwner,visibility"))
+        try:
+            found = json.loads(self.gh("repo", "view", self.checked(path), "--json", "nameWithOwner,visibility", timeout=20))
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            if isinstance(error, subprocess.TimeoutExpired) or UNREACHED.search(str(error)):
+                raise Silent(f"{self.connection.server} did not answer") from None
+            raise
         return self.checked(found["nameWithOwner"]), found["visibility"] == "PUBLIC"
 
     def clone_url(self, repo: dict) -> str:

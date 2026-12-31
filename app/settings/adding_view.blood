@@ -1,0 +1,287 @@
+namespace breview
+
+fn sign_of(t: Theme, state: str) -> (str, u32) {
+    if state == "done" { return (ICON_DONE, t.success) }
+    if state == "todo" { return (ICON_STEP, t.text) }
+    if state == "attention" { return (ICON_WARNING, t.pending) }
+    if state == "failed" { return (ICON_WARNING, t.danger) }
+    (ICON_STEP_OPTIONAL, t.muted)
+}
+
+fn told_line(mut v: ui.View<Msg>, t: Theme, key: str, state: str, text: str) {
+    let (sign, ink) = sign_of(t, state)
+    v.row(key, ui.Box { gap: SPACE_4 }) { mut v =>
+        v.row("i", ui.Box { w: .Hug, h: .Fixed { pt: LINE }, align: .Center }) { mut v => icon(mut v, "i", sign, GLYPH, ink) }
+        v.text_box("t", text, .Fill, .Hug, v.style(words(.Small, if state == "done" || state == CHECKING { t.muted } else { t.text })))
+    }
+}
+
+fn pick_button(mut v: ui.View<Msg>, t: Theme, key: str, label: str, about: str, wide: f32) {
+    let look = v.style(fill(t.surface).with_border(EDGE, rgb(t.border)).with_hover_border(rgb(t.muted)).with_radius(RADIUS))
+    v.row("pick", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: CONTROL }, align: .Center, style: look, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+        v.on_click(Msg.OpenPick { key: key.clone() })
+        v.describe_label(about)
+        v.text_box("l", label, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.text)))
+        icon(mut v, "i", ICON_FOLD_OPEN, GLYPH_TINY, t.muted)
+    }
+}
+
+fn pick_menu(mut v: ui.View<Msg>, t: Theme, choices: Vec<Choice>, chosen: str, wide: f32, right: f32, pick: (str) -> Msg, more: bool = false) {
+    let tall = choices.len().to_f32() * MENU_ROW + SPACE_12 + (if more { MENU_ROW + SPACE_12 + EDGE } else { 0.0 })
+    let look = v.style(ui.Style { overlay: true, ..arriving(floating(t), menu_motion()) })
+    v.row("drop", ui.Box { h: .Fixed { pt: 0.0 }, justify: .End, pad: ui.Insets { right: right } }) { mut v =>
+        v.col("menu", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: tall }, style: look, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+            v.on_click(Msg.Stay)
+            for c in choices { menu_row(mut v, t, c.value, c.label, c.value == chosen, pick(c.value)) }
+            if more {
+                v.row("rule", ui.Box { h: .Fixed { pt: SPACE_12 + EDGE }, align: .Center }) { mut v => thin_rule(mut v, t, "line") }
+                menu_row(mut v, t, "more", "Add account…", false, Msg.Guide)
+            }
+        }
+    }
+}
+
+fn thin_rule(mut v: ui.View<Msg>, t: Theme, key: str) { v.row(key, ui.Box { h: .Fixed { pt: EDGE }, style: v.style(fill(t.border_subtle)) }) { _v => } }
+
+fn chosen_label(choices: Vec<Choice>, value: str) -> str {
+    for c in choices { if c.value == value { return c.label.clone() } }
+    "Choose…"
+}
+
+fn picked(f: Folder, menu: str) -> (Vec<Choice>, str) {
+    if menu == "service" { return (f.services.clone(), f.service.clone()) }
+    if menu == "account" { return (f.accounts.clone(), f.connection.clone()) }
+    (f.remotes.clone(), f.remote.clone())
+}
+
+fn pick_width(f: Folder, menu: str) -> f32 { if f.copy && menu == "remote" { PICK_NAMED } else { PICK } }
+
+fn question_button(mut v: ui.View<Msg>, t: Theme, f: Folder, i: u64, menu: str) {
+    let (choices, chosen) = picked(f, menu)
+    let about = if menu == "service" { "What runs on this server" } else if menu == "account" { "Account for your reviews" } else { "Where the pull requests are" }
+    v.row(menu, ui.Box { w: .Hug }) { mut v => pick_button(mut v, t, "$menu$i", chosen_label(choices, chosen), about, pick_width(f, menu)) }
+}
+
+fn question_menu(s: State, mut v: ui.View<Msg>, f: Folder, i: u64, menu: str, right: f32) {
+    if menu.is_empty() || s.picking != "$menu$i" { return }
+    let (choices, chosen) = picked(f, menu)
+    let wide = if menu == "service" { PICK_SERVICES } else { pick_width(f, menu) }
+    pick_menu(mut v, s.theme, choices, chosen, wide, right, { value => Msg.FolderPick { at: i, what: menu.clone(), value: value.clone() } })
+}
+
+fn told_of(f: Folder) -> Vec<FolderLine> {
+    if f.result == "done" { return [FolderLine { state: "done", text: "Added" }] }
+    if f.result == "failed" { return [FolderLine { state: "failed", text: f.note.clone() }] }
+    if f.result == "copying" { return [FolderLine { state: CHECKING, text: "Copying the code… ${f.waited} s so far." }] }
+    if f.lines.is_empty() { return [FolderLine { state: CHECKING, text: "Reading its remote…" }] }
+    if f.lines[0].state == CHECKING && f.waited >= STILL_WAITING && !f.server.is_empty() { return [FolderLine { state: CHECKING, text: "Still waiting for ${f.server}…" }] }
+    f.lines.clone()
+}
+
+fn action_button(mut v: ui.View<Msg>, t: Theme, action: str, move again: Msg) {
+    if action == "connect" { button(mut v, t, "connect", "Connect", Msg.Guide) }
+    if action == "sign in" { button(mut v, t, "sign", "Sign in", Msg.Guide) }
+    if action == "add" { button(mut v, t, "account", "Add account…", Msg.Guide) }
+    if action == "again" { labelled(mut v, "again", ICON_REFRESH, "Try again", false, t.text, second_look(t), move again) }
+}
+
+fn draw_folder(s: State, mut v: ui.View<Msg>, i: u64) {
+    let t = s.theme
+    let f = s.folders[i]
+    let lines = told_of(f)
+    let open = !s.keeping && f.result.is_empty()
+    let several = lines.len() > 1
+    v.row("f$i", ui.Box { min_h: FOLDER_ROW, gap: SPACE_10, align: if several { .Start } else { .Center }, pad: ui.Insets { top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+        v.row("sign", ui.Box { w: .Fixed { pt: FOLDER_SIGN }, align: .Center }) { mut v => icon(mut v, "i", if f.copy { ICON_COPY_HERE } else { ICON_FOLDER }, GLYPH_LARGE, t.muted) }
+        v.col("words", ui.Box { w: .Fill, gap: SPACE_2 }) { mut v =>
+            v.row("l", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_8, align: .Center }) { mut v =>
+                v.text("n", f.name, v.style(words(.BodyStrong, t.text)))
+                v.text_box("a", if f.remotes.len() > 1 && !f.copy { "${f.remote} · ${f.address}" } else { f.address.clone() }, .Fill, .Fixed { pt: LINE }, v.style(words(.Code, t.muted)))
+            }
+            for k in 0..lines.len() {
+                let one = lines[k].clone()
+                if !several { told_line(mut v, t, "told", one.state, one.text); continue }
+                v.row("q$k", ui.Box { min_h: QUESTION_ROW, gap: SPACE_8, align: .Center }) { mut v =>
+                    v.row("told", ui.Box { w: .Fill }) { mut v => told_line(mut v, t, "told", one.state, one.text) }
+                    if k + 1 == lines.len() && open { action_button(mut v, t, f.action, Msg.LookAgain { at: i }) }
+                    if !one.menu.is_empty() && open { question_button(mut v, t, f, i, one.menu) }
+                }
+                question_menu(s, mut v, f, i, one.menu, 0.0)
+            }
+        }
+        if !s.keeping && f.result != "done" {
+            v.row("do", ui.Box { w: .Hug, gap: SPACE_10, align: .Center }) { mut v =>
+                if !several && open {
+                    action_button(mut v, t, f.action, Msg.LookAgain { at: i })
+                    if !lines[0].menu.is_empty() { question_button(mut v, t, f, i, lines[0].menu) }
+                }
+                icon_button(mut v, t, "drop", ICON_CLOSE, "Do not add", Msg.DropFolder { at: i })
+            }
+        }
+    }
+    if !several { question_menu(s, mut v, f, i, lines[0].menu, ICON_WIDTH + SPACE_10) }
+    thin_rule(mut v, t, "r$i")
+}
+
+fn draw_clone(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let dim = v.style(words(.Small, t.muted))
+    v.row("clone", ui.Box { gap: SPACE_12, align: .End, pad: ui.Insets { top: SPACE_16, bottom: SPACE_8 } }) { mut v =>
+        v.col("from", ui.Box { w: .Fill, gap: SPACE_4 }) { mut v =>
+            v.text("l", "SSH address", dim)
+            v.text_field("field", "git@github.com:acme/orders.git", s.address, ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL }, style: v.style(field_look(t, s.address.value.is_empty())) }) { move change => Msg.Address(move change) }
+            v.on_key(.Enter, ui.Mods {}, Msg.Clone)
+        }
+        v.col("into", ui.Box { w: .Fixed { pt: INTO }, gap: SPACE_4 }) { mut v =>
+            v.text("l", "Into folder", dim)
+            v.text_field("field", "~/Code", s.into, ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL }, style: v.style(field_look(t, s.into.value.is_empty())) }) { move change => Msg.Into(move change) }
+            v.on_key(.Enter, ui.Mods {}, Msg.Clone)
+        }
+        if s.cloning.is_empty() && !s.address.value.trim().is_empty() { button(mut v, t, "go", "Clone", Msg.Clone) } else { idle_button(mut v, t, "go", "Clone", .Hug, .Body) }
+    }
+    if !s.cloning.is_empty() { told_line(mut v, t, "told", "off", "Cloning ${s.cloning}… ${s.clone_seconds} s so far."); return }
+    if !s.clone_wrong.is_empty() { told_line(mut v, t, "told", "failed", s.clone_wrong); return }
+    if !s.address_text.is_empty() { told_line(mut v, t, "told", s.address_state, s.address_text) }
+}
+
+fn joined_names(names: Vec<str>) -> str {
+    if names.is_empty() { return "" }
+    let out = names[0].clone()
+    for i in 1..names.len() { out = if i + 1 == names.len() { "$out and ${names[i]}" } else { "$out, ${names[i]}" } }
+    out
+}
+
+fn searched(s: State) -> str {
+    let names: Vec<str> = []
+    for o in s.origins { if !names.any({ n => n == o.name }) { names.push(o.name.clone()) } }
+    joined_names(names)
+}
+
+fn draw_named(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    v.row("named", ui.Box { gap: SPACE_12, align: .End, pad: ui.Insets { top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+        v.col("from", ui.Box { w: .Fill, gap: SPACE_4 }) { mut v =>
+            v.text("l", "Name or web address", v.style(words(.Small, t.muted)))
+            v.text_field("field", "acme/orders, or an address starting with https://", s.new_repo, ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL }, style: v.style(field_look(t, s.new_repo.value.is_empty())) }) { move change => Msg.RepoName(move change) }
+            v.on_key(.Enter, ui.Mods {}, Msg.AddRepo)
+        }
+        if s.finding { idle_button(mut v, t, "go", "Finding…", .Hug, .Body) } else if s.new_repo.value.trim().is_empty() { idle_button(mut v, t, "go", "Find", .Hug, .Body) } else { button(mut v, t, "go", "Find", Msg.AddRepo) }
+    }
+    if s.finding { told_line(mut v, t, "told", CHECKING, "Looking on ${searched(s)}…"); return }
+    if s.found_text.is_empty() { return }
+    v.row("answer", ui.Box { min_h: QUESTION_ROW, gap: SPACE_12, align: .Center }) { mut v =>
+        v.row("told", ui.Box { w: .Fill }) { mut v => told_line(mut v, t, "told", s.found_state, s.found_text) }
+        action_button(mut v, t, s.found_action, Msg.AddRepo)
+    }
+}
+
+fn outcome(added: u64, failed: u64) -> str {
+    if added == 0 { return "No repository was added." }
+    let first = if added == 1 { "1 repository was added." } else { "$added repositories were added." }
+    if failed == 1 { "$first 1 was not." } else { "$first $failed were not." }
+}
+
+fn left_over(s: State) -> str {
+    let asks: u64 = 0
+    let checks: u64 = 0
+    for f in s.folders { if is_checking(f) { checks += 1 } else if needs_answer(f) { asks += 1 } }
+    let first = if asks == 0 { "" } else if asks == 1 { "1 repository needs an answer." } else { "$asks repositories need an answer." }
+    if checks == 0 { return first }
+    if asks == 0 { return if checks == 1 { "1 repository is being checked." } else { "$checks repositories are being checked." } }
+    if checks == 1 { "$first 1 is being checked." } else { "$first $checks are being checked." }
+}
+
+fn draw_ending(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let n = to_add(s)
+    let failed = with_result(s, "failed")
+    let label = if s.keeping { "Adding…" } else if failed > 0 { "Try again" } else if n == 0 { "Add repositories" } else if n == 1 { "Add 1 repository" } else { "Add $n repositories" }
+    v.row("end", ui.Box { gap: SPACE_8, align: .Center, pad: ui.Insets { top: SPACE_16 } }) { mut v =>
+        v.text_box("left", if s.keeping { "" } else { left_over(s) }, .Fill, .Fixed { pt: LINE }, v.style(words(.Small, t.muted)))
+        press_button(mut v, "cancel", if !s.keeping && with_result(s, "done") > 0 { "Done" } else { "Cancel" }, false, plain_look(t, t.muted), Msg.NameRepo { on: false })
+        if s.keeping || (failed == 0 && n == 0) { idle_button(mut v, t, "go", label, .Hug) } else { primary(mut v, t, "go", label, Msg.KeepFolders) }
+    }
+}
+
+fn draw_adding(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let edge = page_edge(s.width - SIDEBAR)
+    v.scroll("adding", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: SPACE_32, bottom: SPACE_32 } }) { mut v =>
+        if !s.picking.is_empty() { v.on_click(Msg.CloseMenus) }
+        v.text("t", "Add repository", v.style(words(.PageTitle, t.text)))
+        v.text_box("about", if s.adding_by == AddBy.Name { "For a repository that has no folder on this Mac." } else { "BReview reads the remote of each folder to find where its pull requests are." }, .Fill, .Hug, v.style(words(.Body, t.muted)))
+        if !s.notice.is_empty() { v.text_box("notice", s.notice, .Fill, .Hug, v.style(words(.Body, t.pending))) }
+        v.row("how", ui.Box { min_h: CONTROL, align: .Center, pad: ui.Insets { top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
+            v.row("by", track(SEGMENT, v.style(fill(t.control).with_radius(RADIUS)))) { mut v =>
+                segment(mut v, t, "local", "", "Folder on this Mac", s.adding_by == AddBy.Folder, SEGMENT, Msg.AddWith { by: .Folder })
+                segment(mut v, t, "clone", "", "Clone with SSH", s.adding_by == AddBy.Clone, SEGMENT, Msg.AddWith { by: .Clone })
+                segment(mut v, t, "name", "", "By name", s.adding_by == AddBy.Name, SEGMENT, Msg.AddWith { by: .Name })
+            }
+            v.row("room", ui.Box { w: .Fill }) { _v => }
+            if s.adding_by == AddBy.Folder { labelled(mut v, "choose", ICON_FOLDER_ADD, "Choose folders…", false, t.text, second_look(t), Msg.PickFolder { why: "add" }) }
+        }
+        if s.adding_by == AddBy.Clone { draw_clone(s, mut v) }
+        if s.adding_by == AddBy.Name { draw_named(s, mut v) }
+        let failed = with_result(s, "failed")
+        if failed > 0 && !s.keeping {
+            v.row("outcome", ui.Box { min_h: CONTROL, align: .Center, style: v.style(fill(t.surface).with_border(EDGE, rgb(t.border)).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_8, bottom: SPACE_8 }, gap: SPACE_8 }) { mut v =>
+                icon(mut v, "i", ICON_WARNING, GLYPH, t.danger)
+                v.text("t", outcome(with_result(s, "done"), failed), v.style(words(.BodyStrong, t.text)))
+            }
+        }
+        if s.adding_by == AddBy.Folder && s.folders.is_empty() {
+            v.col("empty", ui.Box { w: .Fill, align: .Center, gap: SPACE_2, style: v.style(ui.Style {}.with_border(EDGE, rgb(t.border)).with_radius(RADIUS_CARD)), pad: ui.Insets { left: SPACE_24, right: SPACE_24, top: EMPTY_TOP, bottom: EMPTY_TOP } }) { mut v =>
+                v.text("t", "No folders chosen yet", v.style(words(.BodyStrong, t.text)))
+                v.text("a", "Choose one or more folders that hold a Git repository.", v.style(words(.Body, t.muted)))
+            }
+        }
+        for i in 0..s.folders.len() { draw_folder(s, mut v, i) }
+        draw_ending(s, mut v)
+    }
+}
+
+fn place_row(mut v: ui.View<Msg>, t: Theme, key: str, label: str, about: (mut ui.View<Msg>) -> (), control: (mut ui.View<Msg>) -> ()) {
+    v.row(key, ui.Box { min_h: SETTING, gap: SPACE_24, align: .Center, pad: ui.Insets { top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+        v.col("words", ui.Box { w: .Fill }) { mut v => v.text("l", label, v.style(words(.BodyStrong, t.text))); about(mut v) }
+        v.row("control", ui.Box { w: .Hug, gap: SPACE_12, align: .Center }) { mut v => control(mut v) }
+    }
+}
+
+fn draw_place(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let p = s.place
+    let code = v.style(words(.Code, t.muted))
+    let dim = v.style(words(.Small, t.muted))
+    let waiting = p.state == CHECKING || p.repo != s.scope
+    v.row("place", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", "Repository", v.style(words(.Section, t.text))) }
+    let here = !p.folder.is_empty() && p.problem.is_empty()
+    place_row(mut v, t, "local", "Folder", { mut v =>
+        if !p.problem.is_empty() { told_line(mut v, t, "gone", "failed", p.problem) } else if here { v.text_box("p", p.folder, .Fill, .Fixed { pt: LINE }, code) } else { v.text("p", if waiting { "Checking…" } else { "No folder on this Mac. BReview keeps its own copy of the code." }, dim) }
+    }, { mut v =>
+        if waiting && p.folder.is_empty() { return }
+        if here { button(mut v, t, "show", "Show in Finder", Msg.Reveal { path: p.path.clone() }) }
+        button(mut v, t, "change", if here { "Change…" } else { "Choose folder…" }, Msg.PickFolder { why: s.scope.clone() })
+    })
+    thin_rule(mut v, t, "r1")
+    if !p.remote.is_empty() {
+        let several = p.remotes.len() > 1
+        place_row(mut v, t, "remote", "Remote", { mut v =>
+            v.text_box("a", if several { p.address.clone() } else { "${p.remote} · ${p.address}" }, .Fill, .Fixed { pt: LINE }, code)
+            if !p.alias.is_empty() { v.row("alias", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v => v.text("n", p.alias, code); v.text("t", "is ${p.server} in your SSH settings.", dim) } }
+            if p.last { v.text("last", "From the last time the folder was there.", dim) }
+        }, { mut v => if several { pick_button(mut v, t, "remote", p.remote, "Remote with the pull requests", PICK_ORIGIN) } })
+        if s.picking == "remote" { pick_menu(mut v, t, p.remotes, p.remote, PICK_ORIGIN, 0.0, { value => Msg.Move { what: "remote", value: value.clone() } }) }
+        thin_rule(mut v, t, "r2")
+    }
+    let account = chosen_label(p.connections, p.connection)
+    let asks_account = !p.connections.is_empty() && p.action != "add"
+    let checking = "Checking ${if p.connections.any({ c => c.value == p.connection }) { account.clone() } else { origin_name(s, s.scope) }}…"
+    place_row(mut v, t, "connection", "Connection", { mut v => told_line(mut v, t, "told", if waiting { CHECKING } else { p.state.clone() }, if waiting { checking } else { p.text.clone() }) }, { mut v =>
+        if !waiting { action_button(mut v, t, p.action, Msg.AskPlace) }
+        if asks_account { pick_button(mut v, t, "connection", account, "Account that reads and posts", PICK_CONNECTION) }
+        if !p.services.is_empty() { pick_button(mut v, t, "service", "Choose…", "What runs on this server", PICK_CONNECTION) }
+    })
+    if s.picking == "connection" { pick_menu(mut v, t, p.connections, p.connection, PICK_CONNECTION, 0.0, { value => Msg.Move { what: "connection", value: value.clone() } }, p.more) }
+    if s.picking == "service" { pick_menu(mut v, t, p.services, "", PICK_SERVICES, 0.0, { value => Msg.Move { what: "service", value: value.clone() } }) }
+    thin_rule(mut v, t, "r3")
+}

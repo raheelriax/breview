@@ -1,13 +1,14 @@
 """Where the code of a repository is: the remotes of a folder, and the real server behind an SSH name."""
 import re, subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import localgit
 
 SERVER = re.compile(r"(?=[^/]*[.:])[A-Za-z0-9][A-Za-z0-9.-]*(?::\d{1,5})?")
 PART = r"(?!\.\.?(?:/|$))[A-Za-z0-9._~-]+"
-PATH = re.compile(rf"{PART}(?:/{PART})+")
+PATH = re.compile(rf"{PART}(?:/{PART})*")
+PASSWORD = re.compile(r"^(https?://)[^/]*@")
 SSH_NAME = re.compile(r"(?:([A-Za-z0-9._-]+)@)?([A-Za-z0-9][A-Za-z0-9._-]*):(?!//)/?(.+)")
 ADDRESS = re.compile(r"(ssh|https)://(?:([A-Za-z0-9._-]+)(?::[^@/]*)?@)?([A-Za-z0-9][A-Za-z0-9._-]*)(?::(\d{1,5}))?/+(.+)")
 SAME = {"ssh.github.com": "github.com", "altssh.gitlab.com": "gitlab.com", "altssh.bitbucket.org": "bitbucket.org"}
@@ -25,6 +26,7 @@ class Remote:
     user: str = ""
     port: str = ""
     url: str = ""
+    name: str = ""
 
 
 def real(host: str) -> str:
@@ -65,4 +67,4 @@ def of(folder: Path) -> list[Remote]:
     except RuntimeError:
         chosen = []
     order = [name for name in (*chosen, *FIRST) if name in urls]
-    return [found for name in dict.fromkeys([*order, *urls]) if (found := read(urls[name]))]
+    return [replace(found, name=name) for name in dict.fromkeys([*order, *urls]) if (found := read(urls[name]))]
