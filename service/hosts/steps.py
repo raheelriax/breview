@@ -11,8 +11,8 @@ ACCEPTED = re.compile(r"Server accepts key: (.+?) [A-Z0-9-]+ SHA256:")
 SILENT = ("Could not resolve hostname", "timed out", "Connection refused", "No route to host", "Network is unreachable", "Network is down")
 
 
-def step(title: str, state: str, text: str = "", command: str = "", link: str = "") -> dict:
-    return {"title": title, "state": state, "text": text, "command": command, "link": link}
+def step(title: str, state: str, text: str = "", command: str = "", link: str = "", key: str = "") -> dict:
+    return {"title": title, "state": state, "text": text, "command": command, "link": link, "key": key}
 
 
 def told(remote: Remote, worked: bool, said: str) -> dict:
@@ -30,8 +30,18 @@ def told(remote: Remote, worked: bool, said: str) -> dict:
     if "Permission denied" in said or "Too many authentication failures" in said:
         if locked := ACCEPTED.search(said):
             return step(title, "attention", "Your key is locked. Add it to the Mac's Keychain once.", f"ssh-add --apple-use-keychain {short(locked[1])}")
-        return step(title, "failed", f"{host} did not accept your key. Add your public key to your account there, then test again.")
+        return step(title, "failed", f"{host} did not accept your key. Add your public key to your account there, then test again.", key=public_key(host))
     return step(title, "attention", f"Your key works for {host}, but it cannot read {remote.path}.")
+
+
+def public_key(host: str) -> str:
+    """The first public key that ssh would offer. The private one is never read."""
+    try:
+        told = localgit.run("ssh", "-G", "--", host, timeout=10)
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        return ""
+    files = [Path(f"{line.split(' ', 1)[1]}.pub").expanduser() for line in told.splitlines() if line.startswith("identityfile ")]
+    return next((str(file) for file in files if file.is_file()), "")
 
 
 def home_as_tilde(path: str) -> str:
@@ -66,7 +76,9 @@ def ssh(remote: Remote | None, folder: Path | None) -> dict:
 def listing(origin: Origin, repo: dict | None, remote: Remote | None = None) -> list[dict]:
     """The steps in order. The test needs the ones that the service itself asks for, and a repository to read."""
     folder = Path(repo["path"]).expanduser() if repo and repo.get("path") else None
-    own = [step(s["title"], "done" if s["check"]() else "todo", s["about"], s["command"], s["link"]) for s in origin.setup_steps()]
+    own = [asked(s) for s in origin.setup_steps()]
+    if origin.connection.account and own and own[-1]["state"] == "todo":
+        own[-1] |= {"state": "failed", "text": "You are signed out. Your pending comments are kept."}
     if any(s["state"] != "done" for s in own):
         last = step("Test", "todo", "Finish the steps above first.")
     elif not repo:
@@ -76,4 +88,9 @@ def listing(origin: Origin, repo: dict | None, remote: Remote | None = None) -> 
             last = step("Test", "done", origin.test(repo))
         except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
             last = step("Test", "attention", f"{origin.connection.account or 'Your account'} cannot read {origin.path(repo)} on {origin.connection.server}. {error}")
-    return [ssh(remote, folder), *own, last]
+    return [*([ssh(remote, folder)] if repo else []), *own, last]
+
+
+def asked(given: dict) -> dict:
+    done = given["check"]()
+    return step(given["title"], "done" if done else "todo", "" if done else given["about"], given["command"], given["link"])

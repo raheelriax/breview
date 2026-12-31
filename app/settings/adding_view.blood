@@ -26,16 +26,16 @@ fn pick_button(mut v: ui.View<Msg>, t: Theme, key: str, label: str, about: str, 
     }
 }
 
-fn pick_menu(mut v: ui.View<Msg>, t: Theme, choices: Vec<Choice>, chosen: str, wide: f32, right: f32, pick: (str) -> Msg, more: bool = false) {
-    let tall = choices.len().to_f32() * MENU_ROW + SPACE_12 + (if more { MENU_ROW + SPACE_12 + EDGE } else { 0.0 })
+fn pick_menu(mut v: ui.View<Msg>, t: Theme, choices: Vec<Choice>, chosen: str, wide: f32, right: f32, pick: (str) -> Msg, more: str = "") {
+    let tall = choices.len().to_f32() * MENU_ROW + SPACE_12 + (if more.is_empty() { 0.0 } else { MENU_ROW + SPACE_12 + EDGE })
     let look = v.style(ui.Style { overlay: true, ..arriving(floating(t), menu_motion()) })
     v.row("drop", ui.Box { h: .Fixed { pt: 0.0 }, justify: .End, pad: ui.Insets { right: right } }) { mut v =>
         v.col("menu", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: tall }, style: look, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
             v.on_click(Msg.Stay)
             for c in choices { menu_row(mut v, t, c.value, c.label, c.value == chosen, pick(c.value)) }
-            if more {
+            if !more.is_empty() {
                 v.row("rule", ui.Box { h: .Fixed { pt: SPACE_12 + EDGE }, align: .Center }) { mut v => thin_rule(mut v, t, "line") }
-                menu_row(mut v, t, "more", "Add account…", false, Msg.Guide)
+                menu_row(mut v, t, "more", "Add account…", false, Msg.NewLink { id: more.clone(), service: "" })
             }
         }
     }
@@ -78,10 +78,10 @@ fn told_of(f: Folder) -> Vec<FolderLine> {
     f.lines.clone()
 }
 
-fn action_button(mut v: ui.View<Msg>, t: Theme, action: str, move again: Msg) {
-    if action == "connect" { button(mut v, t, "connect", "Connect", Msg.Guide) }
-    if action == "sign in" { button(mut v, t, "sign", "Sign in", Msg.Guide) }
-    if action == "add" { button(mut v, t, "account", "Add account…", Msg.Guide) }
+fn action_button(mut v: ui.View<Msg>, t: Theme, action: str, server: str, service: str, move again: Msg) {
+    if action == "connect" { button(mut v, t, "connect", "Connect", Msg.OpenConnection { id: server.clone(), service: service.clone() }) }
+    if action == "sign in" { button(mut v, t, "sign", "Sign in", Msg.OpenConnection { id: server.clone(), service: service.clone() }) }
+    if action == "add" { button(mut v, t, "account", "Add account…", Msg.NewLink { id: server.clone(), service: service.clone() }) }
     if action == "again" { labelled(mut v, "again", ICON_REFRESH, "Try again", false, t.text, second_look(t), move again) }
 }
 
@@ -103,7 +103,7 @@ fn draw_folder(s: State, mut v: ui.View<Msg>, i: u64) {
                 if !several { told_line(mut v, t, "told", one.state, one.text); continue }
                 v.row("q$k", ui.Box { min_h: QUESTION_ROW, gap: SPACE_8, align: .Center }) { mut v =>
                     v.row("told", ui.Box { w: .Fill }) { mut v => told_line(mut v, t, "told", one.state, one.text) }
-                    if k + 1 == lines.len() && open { action_button(mut v, t, f.action, Msg.LookAgain { at: i }) }
+                    if k + 1 == lines.len() && open { action_button(mut v, t, f.action, f.server, f.service, Msg.LookAgain { at: i }) }
                     if !one.menu.is_empty() && open { question_button(mut v, t, f, i, one.menu) }
                 }
                 question_menu(s, mut v, f, i, one.menu, 0.0)
@@ -112,7 +112,7 @@ fn draw_folder(s: State, mut v: ui.View<Msg>, i: u64) {
         if !s.keeping && f.result != "done" {
             v.row("do", ui.Box { w: .Hug, gap: SPACE_10, align: .Center }) { mut v =>
                 if !several && open {
-                    action_button(mut v, t, f.action, Msg.LookAgain { at: i })
+                    action_button(mut v, t, f.action, f.server, f.service, Msg.LookAgain { at: i })
                     if !lines[0].menu.is_empty() { question_button(mut v, t, f, i, lines[0].menu) }
                 }
                 icon_button(mut v, t, "drop", ICON_CLOSE, "Do not add", Msg.DropFolder { at: i })
@@ -171,7 +171,7 @@ fn draw_named(s: State, mut v: ui.View<Msg>) {
     if s.found_text.is_empty() { return }
     v.row("answer", ui.Box { min_h: QUESTION_ROW, gap: SPACE_12, align: .Center }) { mut v =>
         v.row("told", ui.Box { w: .Fill }) { mut v => told_line(mut v, t, "told", s.found_state, s.found_text) }
-        action_button(mut v, t, s.found_action, Msg.AddRepo)
+        action_button(mut v, t, s.found_action, s.found_server, "", Msg.AddRepo)
     }
 }
 
@@ -277,11 +277,11 @@ fn draw_place(s: State, mut v: ui.View<Msg>) {
     let asks_account = !p.connections.is_empty() && p.action != "add"
     let checking = "Checking ${if p.connections.any({ c => c.value == p.connection }) { account.clone() } else { origin_name(s, s.scope) }}…"
     place_row(mut v, t, "connection", "Connection", { mut v => told_line(mut v, t, "told", if waiting { CHECKING } else { p.state.clone() }, if waiting { checking } else { p.text.clone() }) }, { mut v =>
-        if !waiting { action_button(mut v, t, p.action, Msg.AskPlace) }
+        if !waiting { action_button(mut v, t, p.action, if p.action == "sign in" { p.connection.clone() } else { p.server.clone() }, p.service, Msg.AskPlace) }
         if asks_account { pick_button(mut v, t, "connection", account, "Account that reads and posts", PICK_CONNECTION) }
         if !p.services.is_empty() { pick_button(mut v, t, "service", "Choose…", "What runs on this server", PICK_CONNECTION) }
     })
-    if s.picking == "connection" { pick_menu(mut v, t, p.connections, p.connection, PICK_CONNECTION, 0.0, { value => Msg.Move { what: "connection", value: value.clone() } }, p.more) }
+    if s.picking == "connection" { pick_menu(mut v, t, p.connections, p.connection, PICK_CONNECTION, 0.0, { value => Msg.Move { what: "connection", value: value.clone() } }, if p.more { p.server.clone() } else { "" }) }
     if s.picking == "service" { pick_menu(mut v, t, p.services, "", PICK_SERVICES, 0.0, { value => Msg.Move { what: "service", value: value.clone() } }) }
     thin_rule(mut v, t, "r3")
 }

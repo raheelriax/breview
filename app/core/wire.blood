@@ -78,14 +78,14 @@ namespace breview
     result: str = "", note: str = "", waited: u64 = 0
 }
 @derive(std.Json) struct FolderAsk { key: str, path: str, remote: str, service: str, connection: str }
-@derive(std.Json) struct FoundEvent { r#type: str, value: str, rows: Vec<Folder>, state: str, text: str, action: str }
+@derive(std.Json) struct FoundEvent { r#type: str, value: str, rows: Vec<Folder>, state: str, text: str, action: str, server: str = "" }
 @derive(std.Json) struct AddingEvent { r#type: str, key: str, state: str, text: str }
 @derive(std.Json) struct AddRequest { action: str, folders: Vec<FolderAsk>, address: str, into: str, repo: str, value: str, open_repo: str, open_number: u64 }
 @derive(std.Json) struct AddressEvent { r#type: str, address: str, state: str, text: str }
 @derive(std.Json) struct ClonedEvent { r#type: str, path: str, text: str }
 @derive(std.Json) pub struct PlaceEvent {
     r#type: str = "", repo: str = "", folder: str = "", path: str = "", problem: str = "", remote: str = "", address: str = "", alias: str = "", last: bool = false, server: str = ""
-    remotes: Vec<Choice> = [], connection: str = "", connections: Vec<Choice> = [], services: Vec<Choice> = [], state: str = "", text: str = "", action: str = "", more: bool = false
+    remotes: Vec<Choice> = [], connection: str = "", connections: Vec<Choice> = [], services: Vec<Choice> = [], state: str = "", text: str = "", action: str = "", service: str = "", more: bool = false
 }
 @derive(std.Json) struct SettingsRequest { action: str, repo: str, key: str, value: str, open_repo: str, open_number: u64 }
 @derive(std.Json) pub struct Step { title: str, about: str, command: str, link: str, state: str }

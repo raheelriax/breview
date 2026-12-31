@@ -80,6 +80,10 @@ in the config file, without tokens, and a repository names its own with `connect
 - `hosts/remotes.py` reads remotes and asks `ssh -G` which server an SSH name means. `hosts/steps.py` checks a connection. It never trusts a new server.
 - `api/adding.py` turns folders and SSH addresses into repositories. What it cannot tell from a remote it asks: which remote, and what runs on a server.
   A repository whose service is not connected or not supported is saved too, and is left out of every list of pull requests.
+- `api/connections.py` sends every connection with its steps to the Connections page and the setup guide. The steps come from the adapter's `setup_steps()`,
+  and `posting` and `kept` are its own words for that page. The app sends back only the number of a step, never a command.
+- A removed connection stays removed until the reviewer chooses an account again. Its repositories, notes and pending comments are kept.
+- Logos are official files in `assets/services`, named `SERVICE-light.rgba` and `SERVICE-dark.rgba` (64 x 64 RGBA). Without a file the tile shows letters.
 
 To add one: write the adapter, add one line to `SERVICES` in `hosts/__init__.py`, and give `neutral` in `tests/test_origins.py` its stored answers.
 

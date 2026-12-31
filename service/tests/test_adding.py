@@ -93,7 +93,7 @@ assert look(lab)["counted"] and lines(look(lab))[0][:2] == ("off", "Not supporte
 row = look(own)
 assert lines(row) == [("todo", "What runs on git.acme.example?", "service")] and not row["counted"]
 row = look(own, service="github")
-assert lines(row)[0][1] == "GitHub Enterprise · git.acme.example. Pull requests show after you connect it." and row["counted"] and not row["action"], "the setup guide only knows the first server"
+assert lines(row)[0][1] == "GitHub Enterprise · git.acme.example. Pull requests show after you connect it." and row["counted"] and row["action"] == "connect"
 two = folder("two", origin="git@git.acme.example:two.git", upstream="git@github.com:acme/refunds.git")
 assert lines(look(two)) == [("attention", "This folder has 2 remotes. Choose where its pull requests are.", "remote")] and look(two)["counted"]
 assert [one["menu"] for one in look(two, remote="origin")["lines"]] == ["remote", "service"]

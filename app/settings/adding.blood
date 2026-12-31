@@ -15,8 +15,7 @@ fn ask_adding(s: State, action: str, folders: Vec<FolderAsk>, repo: str, value: 
 fn asked_of(f: Folder) -> FolderAsk { FolderAsk { key: f.key.clone(), path: f.path.clone(), remote: f.remote.clone(), service: f.service.clone(), connection: f.connection.clone() } }
 
 fn open_adding(mut s: State) {
-    s.guiding = false; s.dressing = false; s.about = false
-    s.picking = ""; s.notice = ""
+    leave_pages(mut s)
     s.adding = true
     s.adding_by = .Folder
     s.folders = []
@@ -26,7 +25,7 @@ fn open_adding(mut s: State) {
     if s.into.value.is_empty() { s.into.set("~/Code") }
 }
 
-fn clear_found(mut s: State) { s.found_state = ""; s.found_text = ""; s.found_action = "" }
+fn clear_found(mut s: State) { s.found_state = ""; s.found_text = ""; s.found_action = ""; s.found_server = "" }
 
 fn stop_adding(mut s: State) {
     if s.keeping { let post = ask_adding(s, "stop", [], "", ""); s.add_posts.push(move post) }
@@ -168,10 +167,12 @@ fn adding_failed(mut s: State, text: str) {
     if !s.cloning.is_empty() { s.cloning = ""; s.clone_wrong = text.clone() }
     if s.finding { s.finding = false; s.found_state = "failed"; s.found_text = text.clone(); s.notice = "" }
     for i in 0..s.folders.len() { if is_checking(s.folders[i]) { s.folders[i].lines = [FolderLine { state: "failed", text: text.clone() }]; s.folders[i].action = "again" } }
+    links_failed(mut s)
     if s.place.state == CHECKING { s.place.state = "failed"; s.place.text = text.clone() }
 }
 
 fn add_event(mut s: State, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"connection") { return link_event(mut s, line)? }
     if line.starts_with("{\"type\": \"folder\"") {
         let e = std.json.decode<Folder>(line)?
         for i in 0..s.folders.len() { if s.folders[i].key == e.key { e.waited = s.folders[i].waited; s.folders[i] = move e; return } }
@@ -183,7 +184,7 @@ fn add_event(mut s: State, line: str) fails { std.json.Bad } {
         if e.value != s.new_repo.value.trim() { return }
         for f in e.rows { if !s.folders.any({ one => one.key == f.key }) { s.folders.push(f.clone()) } }
         if !e.rows.is_empty() { s.new_repo.set("") }
-        s.found_state = move e.state; s.found_text = move e.text; s.found_action = move e.action
+        s.found_state = move e.state; s.found_text = move e.text; s.found_action = move e.action; s.found_server = move e.server
         return
     }
     if line.starts_with("{\"type\": \"adding\"") {
@@ -208,6 +209,6 @@ fn add_event(mut s: State, line: str) fails { std.json.Bad } {
         if e.repo == s.scope { s.place = move e }
         return
     }
-    if line.starts_with("{\"type\": \"origins\"") { return take_origins(mut s, line)? }
+    if line.starts_with("{\"type\": \"origins\"") { s.want_list = true; return take_origins(mut s, line)? }
     if line.starts_with("{\"type\": \"error\"") { let text = std.json.decode<TextEvent>(line)?.text; adding_failed(mut s, text) }
 }

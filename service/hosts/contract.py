@@ -68,6 +68,8 @@ class Origin(ABC):
     name: str
     connection: Connection
     features = Features()
+    posting = "Yes"
+    kept = ""
 
     @staticmethod
     def accounts(server: str) -> list[str]:

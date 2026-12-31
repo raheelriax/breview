@@ -113,7 +113,7 @@ class Adding:
     def search(self, value: str) -> dict:
         """The answer under the field, or the row of what was found."""
         def answer(state, text, action="", server=hosts.FIRST):
-            return {"rows": [], "state": state, "text": text, "action": action if server == hosts.FIRST or action == "again" else ""}
+            return {"rows": [], "state": state, "text": text, "action": action, "server": server}
 
         link = hosts.parse_link(value)
         if link:
@@ -189,6 +189,9 @@ class Adding:
         path = hosts.short_name(name)
         waiting = isinstance(origin, hosts.Missing)
         found, told = connected(server, path, repo.get("service", ""), "", None if waiting else hosts.reach(server, path, origin.connection.id))
+        removed = bool(found and waiting and repo.get("connection"))
+        if removed:
+            found, told = None, {**told, "state": "attention", "why": "removed", "action": "", "text": "This connection was removed. Choose an account to see its pull requests."}
         if found and waiting:
             with self.changing:
                 config = settings.read(self.config)
@@ -217,7 +220,7 @@ class Adding:
         return {"type": "place", "repo": name, "folder": steps.home_as_tilde(str(folder)) if folder else "", "path": str(folder or ""), "problem": folder_problem(folder), "server": server,
                 "remote": remote.name if remote else last_name, "address": without_password(remote.url) if remote else last, "alias": alias(remote), "last": bool(last) and not remote,
                 "remotes": [{"value": r.name, "label": r.name} for r in different(there)], "connection": current.connection.id, "connections": choices, "services": [] if repo.get("service") else told["services"],
-                "state": "done" if found else "failed" if told["why"] == "signed out" and not waiting else told["state"], "text": text, "action": action, "more": server == hosts.FIRST}
+                "state": "done" if found else "failed" if told["why"] == "signed out" and not waiting else told["state"], "text": text, "action": action, "service": repo.get("service", ""), "more": hosts.service_of(server) in hosts.SERVICES}
 
     def move(self, action, name, value, args, emit):
         repo, fresh = self.repos[name], None
@@ -347,17 +350,16 @@ def connected(server: str, path: str, chosen: str = "", connection: str = "", sa
         return None, {**told, "menu": "service", "counted": False, "services": services, "text": f"What runs on {server}?"}
     if service not in hosts.SERVICES:
         return None, {**told, "state": "off", "menu": "service" if services else "", "services": services, "text": UNSUPPORTED}
-    first = server == hosts.FIRST
     title = hosts.title(service, server)
     if not hosts.signed_in(server):
-        return None, {**told, "why": "signed out", "menu": "service" if services else "", "services": services, "action": "connect" if first else "", "text": f"{title} · {server}. Pull requests show after you connect it."}
+        return None, {**told, "why": "signed out", "menu": "service" if services else "", "services": services, "action": "connect", "text": f"{title} · {server}. Pull requests show after you connect it."}
     said = said or hosts.reach(server, path)
     if not said.found:
         if said.silent:
             return None, {**told, "state": "attention", "why": "silent", "action": "again", "text": f"{server} did not answer. You can add it and check later."}
         who = said.asked
         text = f"{who[0]} cannot see this repository." if len(who) == 1 else f"Neither {who[0]} nor {who[1]} can see this repository." if len(who) == 2 else f"None of your {len(who)} {title} accounts can see this repository."
-        return None, {**told, "state": "failed", "why": "unseen", "action": "add" if first else "", "text": text}
+        return None, {**told, "state": "failed", "why": "unseen", "action": "add", "text": text}
     accounts = [{"value": one.origin.connection.id, "label": hosts.account_of(one.origin)} for one in said.found]
     many = f"{len(accounts)} accounts can read this repository."
     mine = next((one for one in said.found if one.origin.connection.id == connection), None)

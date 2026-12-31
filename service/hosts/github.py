@@ -92,6 +92,9 @@ class GitHub(Origin):
     features = Features(pulls=True, approve=True, request_changes=True, line_ranges=True, draft_state=True, decision=True, checks=True, required_checks=True,
                         merge_state=True, labels=True, resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, viewed=True, shared_notes=True)
 
+    posting = "All comments together"
+    kept = "Signed in with the GitHub CLI. BReview does not keep your password or token."
+
     def __init__(self, connection: Connection = Connection("github", HOME)):
         self.connection, self.login = connection, ""
         if connection.server != HOME:
@@ -155,10 +158,9 @@ class GitHub(Origin):
         return True
 
     def setup_steps(self) -> list[dict]:
-        where = "" if self.connection.server == HOME else f" --hostname {self.connection.server} --git-protocol ssh --skip-ssh-key --web"
         return [
-            {"title": "Install the GitHub CLI", "about": "BReview reads and posts reviews through it.", "command": "brew install gh", "check": lambda: bool(shutil.which("gh")), "link": "https://cli.github.com"},
-            {"title": f"Sign in to {self.name}", "about": "Opens your browser. BReview never sees your password.", "command": f"gh auth login{where}", "check": self.signed_in, "link": ""},
+            {"title": "Install the GitHub CLI", "about": "Run this in Terminal.", "command": "brew install gh", "check": lambda: bool(shutil.which("gh")), "link": "https://cli.github.com"},
+            {"title": f"Sign in to {self.name}", "about": "It opens your browser. Your SSH keys stay as they are.", "command": f"gh auth login --hostname {self.connection.server} --git-protocol ssh --skip-ssh-key --web", "check": self.signed_in, "link": ""},
         ]
 
     def viewer(self) -> str:

@@ -3,14 +3,24 @@
 The app shows these steps the first time it opens and checks each one for you. To see them again, open Settings and
 press Setup guide.
 
-## 1. GitHub
+## 1. Repositories
+
+Choose the folders you cloned. BReview reads their remotes and asks only for the services they use.
+
+## 2. Connections
+
+GitHub, on github.com or your own GitHub Enterprise server:
 
     brew install gh
-    gh auth login
+    gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web
 
-BReview reads and posts reviews through the GitHub CLI. It never sees your password.
+BReview reads and posts reviews through the GitHub CLI. It never sees your password, and your SSH keys stay as they are.
+Every connection has its own page in Settings, under Connections. It shows the steps that are left, what works there and
+which repositories use it. For a second account, press Use another account there. Your active account in Terminal stays the same.
 
-## 2. One agent
+Other services are listed as not supported yet. BReview can fetch their code but not review it.
+
+## 3. One agent
 
 Pick one in the guide, or later in Settings under Agent.
 
@@ -47,7 +57,7 @@ Open the Ollama app, then type the model's name in Settings. It must support too
 [list](https://ollama.com/search?c=tools). Set the context length to 64k or more in Ollama's settings. Code stays on
 your Mac unless the model's name contains `cloud`. The model above is a 19 GB download.
 
-## 3. Code index, optional
+## 4. Code index, optional
 
     npm install -g @colbymchenry/codegraph
 

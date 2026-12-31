@@ -121,6 +121,8 @@ class Pictures:
                 self.store.set_pref("agent_mark", value)
         if action == "start":
             emit({"type": "picture", "name": "app:logo", "path": str(LOGO)})
+            for file in sorted((LOGO.parent / "services").glob("*.rgba")):
+                emit({"type": "picture", "name": f"service:{file.stem.replace('-', ':')}", "path": str(file)})
         if action == "start" and not self.store.pref("login", ""):
             try:
                 self.store.set_pref("login", having("pulls")[0].viewer())
