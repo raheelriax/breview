@@ -91,7 +91,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             if s.picked is .None && s.menu == Menu.Closed && !s.drawer && !s.start_open && !asking_now(s) && !v.hover_within(frame("split").child("diff")) { v.key(.Char { ch: 'a' }, ui.Mods {}, Msg.OpenChat) }
             draw_arrived(s, mut v)
             if s.agent_on {
-                if agent_over(s) { v.row("beside", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { top: HEADER } }) { mut v => draw_agent(s, mut v) } }
+                if agent_over(s) { v.row("beside", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { top: header_tall(s) } }) { mut v => draw_agent(s, mut v) } }
                 if s.picked is .None && s.menu == Menu.Closed && !s.drawer && !s.start_open && !asking_now(s) { v.key(.Escape, ui.Mods {}, Msg.ToggleAgent) }
             }
         }

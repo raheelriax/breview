@@ -139,6 +139,10 @@ fn draw_settings(s: State, mut v: ui.View<Msg>) {
             v.text("t", if s.scope.is_empty() { "All repositories" } else { s.scope.clone() }, title)
             v.text("scope", if s.scope.is_empty() { "Used by every repository that does not set its own value." } else { "These values replace the ones in All repositories." }, dim)
             if !s.notice.is_empty() { v.text_box("notice", s.notice, .Fill, .Hug, warn) }
+            if origin_of(s, s.scope) is .Some(at) { if !s.origins[at].features.pulls {
+                v.row("later", ui.Box { pad: ui.Insets { top: SPACE_24 } }) { mut v => v.text("t", "No pull requests to show", dim) }
+                return
+            } }
             for i in 0..s.items.len() {
                 if s.items[i].section == "Appearance" || s.items[i].key == AUTO_UPDATE { continue }
                 if i == 0 || s.items[i - 1].section != s.items[i].section {

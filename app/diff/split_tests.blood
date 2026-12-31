@@ -72,7 +72,7 @@ test "clicking the right half picks the added line" {
     w.prefer(.Instant)
     let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    let y = HEADER + FILE_HEAD + HUNK_ROW + DIFF_ROW * 0.5
+    let y = header_tall(s) + FILE_HEAD + HUNK_ROW + DIFF_ROW * 0.5
     w.input_with(mut s, .Down { x: 1560.0 - half_width(s) / 2.0, y: y }, draw, routed)
     assert s.picked is .Some(a) && a.0 == 3
 }

@@ -13,7 +13,8 @@ fn label_text(mut v: ui.View<Msg>, name: str) -> f32 { std.num.min(v.measure_tex
 fn label_width(mut v: ui.View<Msg>, name: str) -> f32 { label_text(mut v, name) + LABEL_SIDE * 2.0 + LABEL_DOT + SPACE_4 }
 
 // What the checks button says, and "" for the state when it could not be loaded.
-fn checks_label(x: Standing) -> (str, bool) {
+fn checks_label(s: State, x: Standing) -> (str, bool) {
+    if !can(s, x.repo).checks { return ("", false) }
     if x.told is .Some(e) { return (e.text.clone(), !e.checks.is_empty()) }
     if x.loading { return ("Loading checks…", false) }
     ("Checks could not be loaded", true)
@@ -22,11 +23,12 @@ fn checks_label(x: Standing) -> (str, bool) {
 // Where the labels start and how many fit. Labels go first when the line is too narrow, then the word "Updated".
 fn labels_fit(s: State, mut v: ui.View<Msg>, x: Standing) -> (f32, u64, bool) {
     let gap = line_gap(s)
-    let (text, press) = checks_label(x)
+    let (text, press) = checks_label(s, x)
+    let first = text.is_empty()
     let at = line_left(s) + (if press { button_width(mut v, text) - SPACE_6 } else { v.measure_text(text, font_of(.Small)) })
     if x.told is .Some(e) {
-        for said in [merge_mark(s.theme, e).1, review_mark(s.theme, e).1] { if !said.is_empty() { at += gap + part_width(mut v, said) } }
-        at += gap
+        for said in [merge_mark(s.theme, e).1, review_mark(s.theme, e).1] { if !said.is_empty() { at += (if first { 0.0 } else { gap }) + part_width(mut v, said); first = false } }
+        if !first { at += gap }
         let side = if narrow(s) { SPACE_12 } else { SPACE_16 }
         let tail = CONTROL_SMALL + SPACE_6 + side + gap + (if updated_text(x, false).1 { GLYPH + GLYPH_ROOM + SPACE_4 } else { 0.0 })
         let room = main_width(s) - at - tail - v.measure_text(updated_text(x, false).0, font_of(.Small))
@@ -73,10 +75,11 @@ fn draw_updated(mut v: ui.View<Msg>, t: Theme, x: Standing, short: bool) {
 
 fn draw_status(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
+    if !has_status(can(s, s.repo)) { return }
     let at = standing_at(s, s.repo, s.number)
     if at is .None { v.row("status", ui.Box { h: .Fixed { pt: STATUS_LINE } }) { _v => }; return }
     let x = s.standings[at ?? 0]
-    let (text, press) = checks_label(x)
+    let (text, press) = checks_label(s, x)
     let (_, shown, short) = labels_fit(s, mut v, x)
     let side = if narrow(s) { SPACE_12 } else { SPACE_16 }
     v.row("status", ui.Box { h: .Fixed { pt: STATUS_LINE }, gap: line_gap(s), align: .Center, pad: ui.Insets { left: line_left(s) - (if press { SPACE_6 } else { 0.0 }), right: side } }) { mut v =>
@@ -90,7 +93,7 @@ fn draw_status(s: State, mut v: ui.View<Msg>) {
                 v.text("l", text, v.style(words(.Small, t.text)))
                 icon(mut v, "c", ICON_FOLD_OPEN, GLYPH_TINY, t.muted)
             }
-        } else { v.text("checks", text, v.style(words(.Small, t.muted))) }
+        } else if !text.is_empty() { v.text("checks", text, v.style(words(.Small, t.muted))) }
         if x.told is .Some(e) {
             draw_said(mut v, t, "merge", merge_mark(t, e))
             draw_said(mut v, t, "review", review_mark(t, e))
@@ -135,14 +138,14 @@ fn draw_labels_menu(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-fn link_width(mut v: ui.View<Msg>) -> f32 { v.measure_text("Open on GitHub", font_of(.Small)) + SPACE_4 + GLYPH_TINY + GLYPH_ROOM + SPACE_2 }
+fn link_width(mut v: ui.View<Msg>, on: str) -> f32 { v.measure_text("Open on $on", font_of(.Small)) + SPACE_4 + GLYPH_TINY + GLYPH_ROOM + SPACE_2 }
 
-fn name_room(mut v: ui.View<Msg>, c: Check) -> f32 {
+fn name_room(mut v: ui.View<Msg>, c: Check, on: str) -> f32 {
     let needed = if c.required { v.measure_text("Required", font_of(.Caption)) + SPACE_8 } else { 0.0 }
-    CHECKS_WIDE - SPACE_6 * 2.0 - SPACE_6 - SPACE_32 - GLYPH - GLYPH_ROOM - CHECK_NOTE - link_width(mut v) - needed - SPACE_12
+    CHECKS_WIDE - SPACE_6 * 2.0 - SPACE_6 - SPACE_32 - GLYPH - GLYPH_ROOM - CHECK_NOTE - link_width(mut v, on) - needed - SPACE_12
 }
 
-fn check_tall(mut v: ui.View<Msg>, c: Check) -> f32 { std.num.max(wrapped(c.title, name_room(mut v, c) - SPACE_8).to_f32() * LINE_BODY + SPACE_6 * 2.0, CHECK_ROW) }
+fn check_tall(mut v: ui.View<Msg>, c: Check, on: str) -> f32 { std.num.max(wrapped(c.title, name_room(mut v, c, on) - SPACE_8).to_f32() * LINE_BODY + SPACE_6 * 2.0, CHECK_ROW) }
 
 fn draw_link(mut v: ui.View<Msg>, t: Theme, key: str, label: str, arrow: bool, url: str) {
     let ink = v.style(words(.Small, t.accent))
@@ -153,17 +156,17 @@ fn draw_link(mut v: ui.View<Msg>, t: Theme, key: str, label: str, arrow: bool, u
     }
 }
 
-fn draw_check_row(mut v: ui.View<Msg>, t: Theme, key: str, c: Check) {
+fn draw_check_row(mut v: ui.View<Msg>, t: Theme, key: str, c: Check, on: str) {
     let (sign, ink) = checks_mark(t, c.kind)
-    let tall = check_tall(mut v, c)
+    let tall = check_tall(mut v, c, on)
     v.row(key, ui.Box { h: .Fixed { pt: tall }, gap: SPACE_8, pad: ui.Insets { left: SPACE_6, right: SPACE_8, top: SPACE_6 + EDGE, bottom: SPACE_6 } }) { mut v =>
         v.row("i", ui.Box { w: .Fixed { pt: GLYPH + GLYPH_ROOM }, h: .Fixed { pt: LINE_BODY }, align: .Center }) { mut v => icon(mut v, "s", sign, GLYPH, ink) }
         v.row("n", ui.Box { w: .Fill, h: .Fill, gap: SPACE_8 }) { mut v =>
-            v.text_box("t", c.title, .Fixed { pt: std.num.min(v.measure_text(c.title, font_of(.Body)) + SPACE_2, name_room(mut v, c)) }, .Fill, v.style(words(.Body, t.text)))
+            v.text_box("t", c.title, .Fixed { pt: std.num.min(v.measure_text(c.title, font_of(.Body)) + SPACE_2, name_room(mut v, c, on)) }, .Fill, v.style(words(.Body, t.text)))
             if c.required { v.text_box("r", "Required", .Hug, .Fixed { pt: LINE_BODY }, v.style(words(.Caption, t.muted))) }
         }
         v.text_box("o", c.note, .Fixed { pt: CHECK_NOTE }, .Fixed { pt: LINE_BODY }, v.style(words(.Small, t.muted)))
-        v.row("g", ui.Box { w: .Fixed { pt: link_width(mut v) }, h: .Fixed { pt: LINE_BODY }, justify: .End }) { mut v => if !c.url.is_empty() { draw_link(mut v, t, "a", "Open on GitHub", true, c.url) } }
+        v.row("g", ui.Box { w: .Fixed { pt: link_width(mut v, on) }, h: .Fixed { pt: LINE_BODY }, justify: .End }) { mut v => if !c.url.is_empty() { draw_link(mut v, t, "a", "Open on $on", true, c.url) } }
     }
 }
 
@@ -195,7 +198,7 @@ fn draw_checks(s: State, mut v: ui.View<Msg>) {
                 draw_updated(mut v, t, x, false)
                 refresh_button(mut v, t, x)
                 v.row("gap", ui.Box { w: .Fill, h: .Fill }) { _v => }
-                if x.told is .Some(e) { draw_link(mut v, t, "all", "Open all on GitHub", false, "${e.url}/checks") }
+                if x.told is .Some(e) { if !e.checks_url.is_empty() { draw_link(mut v, t, "all", "Open all on ${origin_name(s, s.repo)}", false, e.checks_url) } }
             }
         }
     }
@@ -203,12 +206,13 @@ fn draw_checks(s: State, mut v: ui.View<Msg>) {
 
 fn draw_sections(s: State, mut v: ui.View<Msg>, e: StandingEvent) {
     let t = s.theme
+    let on = origin_name(s, s.repo)
     let tall: f32 = 0.0
     for kind in ["failed", "running", "passed"] {
         let some = checks_of(e, kind)
         if some.is_empty() { continue }
         tall += CONTROL
-        if !s.folded_checks.contains(kind) { for c in some { tall += check_tall(mut v, c) } }
+        if !s.folded_checks.contains(kind) { for c in some { tall += check_tall(mut v, c, on) } }
     }
     let room = std.num.min(tall, std.num.max(std.num.min(CHECKS_TALL, s.height - CHECKS_ROOM), LIST_MIN))
     v.scroll("list", ui.Box { w: .Fill, h: .Fixed { pt: room } }) { mut v =>
@@ -222,7 +226,7 @@ fn draw_sections(s: State, mut v: ui.View<Msg>, e: StandingEvent) {
                 v.text("t", title, v.style(words(.SmallStrong, t.muted)))
                 v.text("n", "${some.len()}", v.style(words(.Small, t.muted)))
             }
-            if !shut { for i in 0..some.len() { draw_check_row(mut v, t, "$kind-$i", some[i]) } }
+            if !shut { for i in 0..some.len() { draw_check_row(mut v, t, "$kind-$i", some[i], on) } }
         }
     }
 }

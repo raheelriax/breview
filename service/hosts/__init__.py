@@ -1,4 +1,5 @@
 """The origins BReview is connected to. A new one is an adapter in this folder and one line in CONNECTIONS."""
+from dataclasses import asdict
 from pathlib import Path
 
 from hosts.contract import Origin, mismatches
@@ -26,6 +27,12 @@ def grouped(repos: list[dict]) -> list[tuple[Origin, list[dict]]]:
     for repo in repos:
         groups.setdefault(repo.get("connection", FIRST), []).append(repo)
     return [(CONNECTIONS[key], group) for key, group in groups.items()]
+
+
+def described(repos: list[dict]) -> dict:
+    """What the app needs to show only what each repository's origin supports."""
+    return {"type": "origins", "origins": [{"id": key, "name": origin.name, "features": asdict(origin.features),
+                                            "repos": [r["name"] for r in repos if r.get("connection", FIRST) == key]} for key, origin in CONNECTIONS.items()]}
 
 
 def identify(folder: Path) -> tuple[str, bool]:

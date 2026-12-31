@@ -72,7 +72,7 @@ class Full(Bare):
     features = Features(**{f.name: True for f in fields(Features)})
 
     def status(self, repo, number):
-        return {"phase": "open", "state": "failed", "text": "1 of 1 check failed", "merge": "conflicts", "base": "base", "url": PULL["url"], "review": "approved",
+        return {"phase": "open", "state": "failed", "text": "1 of 1 check failed", "merge": "conflicts", "base": "base", "url": PULL["url"], "checks_url": "", "review": "approved",
                 "labels": [{"name": "bug", "color": 1}], "checks": [{"title": "build", "kind": "failed", "note": "Failed", "required": True, "url": ""}]}, SEEN
 
     def statuses(self, repo):

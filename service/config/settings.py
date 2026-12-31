@@ -23,7 +23,7 @@ ALL = (
     setting("share", "Notes", "Share notes with your team", "Pushes review notes to a hidden ref in this repository and shows your teammates' notes. Needs saved notes. Turning it off does not remove what was already shared.", False, repo_only=True),
     setting("auto_review", "Agent", "Start an agent review when a tab opens", "Ask shows the prompt first. On starts at once with the saved prompt, but asks when findings are posted or shared without a check. A pull request that was already reviewed is left alone.", "off",
             (("off", "Off"), ("ask", "Ask"), ("on", "On"))),
-    setting("after_review", "Agent", "After an agent review", "Notes only, a draft for you to check, or posted to GitHub as comments that nobody has checked.", "draft",
+    setting("after_review", "Agent", "After an agent review", "Notes only, a draft for you to check, or posted as comments that nobody has checked.", "draft",
             (("notes", "Notes only"), ("draft", "Draft"), ("post", "Post"))),
     setting("prompt", "Agent", "Review prompt", "What the agent is told when a review starts. A repository can have its own.", "", ()),
     setting("skills", "Agent", "Skills", "Files or skill folders the agent follows while reviewing, separated by commas. Leave empty for none.", (), ()),

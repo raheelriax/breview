@@ -6,7 +6,7 @@ const LOOK_IDLE: u64 = 120
 const TRIES: u64 = 6
 const LOST: str = "The review service did not answer, so the result is not known."
 
-// The status of one pull request on GitHub. Ages are in seconds, counted while the app runs.
+// The status of one pull request. Ages are in seconds, counted while the app runs.
 pub struct Standing { repo: str, number: u64, told: Option<StandingEvent> = .None, error: str = "", loading: bool = false, age: u64 = 0, tried: u64 = 0, tries: u64 = 0 }
 
 fn standing_at(s: State, repo: str, number: u64) -> Option<u64> {
@@ -15,7 +15,7 @@ fn standing_at(s: State, repo: str, number: u64) -> Option<u64> {
 }
 
 fn ask_status(mut s: State) {
-    if s.number == 0 { return }
+    if s.number == 0 || !has_status(can(s, s.repo)) { return }
     for x in mut s.standings { x.loading = false }
     let at = standing_at(s, s.repo, s.number) ?? s.standings.len()
     if at == s.standings.len() { s.standings.push(Standing { repo: s.repo.clone(), number: s.number }) }
@@ -24,7 +24,9 @@ fn ask_status(mut s: State) {
     s.want_status = true
 }
 
-fn take_standing(mut s: State, move e: StandingEvent) {
+fn take_standing(mut s: State, move told: StandingEvent) {
+    let e = move told
+    only_supported(s, mut e)
     if pr_at(s, e.repo, e.number) is .Some(i) {
         s.prs[i].checks = e.seen.checks.clone()
         s.prs[i].checks_text = e.seen.checks_text.clone()
@@ -119,7 +121,7 @@ fn review_mark(t: Theme, e: StandingEvent) -> (str, str, u32, bool) {
 
 // What to say before approving. Nothing when all is well, still running or not known.
 fn approve_warning(s: State) -> str {
-    if s.verdict != "approve" { return "" }
+    if verdict_of(s) != "approve" { return "" }
     if standing_at(s, s.repo, s.number) is .Some(i) {
         if s.standings[i].told is .Some(e) {
             let failed = e.state == "failed"

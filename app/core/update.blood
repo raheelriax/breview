@@ -4,6 +4,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
     if line.starts_with("{\"type\": \"chat\"") { return take_talks(mut s, line)? }
     if line.starts_with("{\"type\": \"prs\"") { return list_event(mut s, line)? }
+    if line.starts_with("{\"type\": \"origins\"") { return take_origins(mut s, line)? }
     if line.starts_with("{\"type\": \"prompt\"") { return prompt_event(mut s, line)? }
     if line.starts_with("{\"type\": \"settings\"") {
         let e = std.json.decode<SettingsEvent>(line)?

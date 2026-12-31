@@ -209,7 +209,7 @@ fn draw_person(s: State, mut v: ui.View<Msg>, e: Entry, line: u64) {
         v.col("said", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             v.row("head", ui.Box { h: .Fixed { pt: CARD_ROW }, gap: SPACE_4, align: .Center }) { mut v =>
                 v.text("who", e.who, name)
-                v.text_box("when", "commented on GitHub · ${e.when}${if e.tag.is_empty() { "" } else { " · " }}${e.tag}", .Fill, .Fixed { pt: LINE_BODY }, dim)
+                v.text_box("when", "commented on ${origin_name(s, s.repo)} · ${e.when}${if e.tag.is_empty() { "" } else { " · " }}${e.tag}", .Fill, .Fixed { pt: LINE_BODY }, dim)
             }
             said_rows(s, mut v, e, line)
         }

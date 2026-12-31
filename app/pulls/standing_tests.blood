@@ -26,7 +26,7 @@ test "the status reaches the header and the list, and a failed refresh keeps it"
     assert updated_text(s.standings[0], false).0 == "Updated 40 s ago" && updated_text(s.standings[0], true).0 == "40 s ago"
     ask_status(mut s)
     status_event(mut s, "{\"type\": \"status_failed\", \"repo\": \"fe\", \"number\": 1, \"text\": \"no network\"}")?
-    assert updated_text(s.standings[0], false).0 == "Could not refresh · from 40 s ago" && checks_label(s.standings[0]).0 == "2 of 14 checks failed"
+    assert updated_text(s.standings[0], false).0 == "Could not refresh · from 40 s ago" && checks_label(s, s.standings[0]).0 == "2 of 14 checks failed"
 }
 
 test "ages are told in words" {
@@ -67,9 +67,9 @@ test "news waits while the pointer is over the open checks" {
     press(mut s, Msg.OverChecks { on: true })
     let news = std.json.encode(told_status("passed", "14 checks passed", "clean")).replace("\"type\":\"standing\"", "\"type\": \"standing\"")
     status_event(mut s, news)?
-    assert checks_label(s.standings[0]).0 == "3 of 14 checks running"
+    assert checks_label(s, s.standings[0]).0 == "3 of 14 checks running"
     press(mut s, Msg.OverChecks { on: false })
-    assert checks_label(s.standings[0]).0 == "14 checks passed"
+    assert checks_label(s, s.standings[0]).0 == "14 checks passed"
 }
 
 test "the checks open from the header, fold, and close with Escape and by a click outside" {
@@ -93,7 +93,7 @@ test "the checks open from the header, fold, and close with Escape and by a clic
     assert s.menu == Menu.Closed
 }
 
-test "a check opens on GitHub" {
+test "a check opens in the browser" {
     let s = with_status("failed", "1 of 3 checks failed", "clean")
     press(mut s, Msg.OpenLink { url: "https://github.com/x/y" })
     let sent = std.json.decode<StatusRequest>(s.outbox[s.outbox.len() - 1].body)?

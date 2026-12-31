@@ -181,7 +181,6 @@ const SETTING: f32 = 52.0
 const AGENT_CARD: f32 = 48.0
 const COMMAND: f32 = 30.0
 const SKELETON: f32 = 10.0
-const VERDICTS: f32 = LINE_BODY * 6.0 + SPACE_4 * 2.0
 const PANEL_GAPS: f32 = SPACE_12 * 5.0
 const PANEL_WIDTH: f32 = 460.0
 const PANEL_TOP: f32 = 96.0

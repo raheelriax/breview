@@ -30,7 +30,7 @@ fn draw_app(s: State, mut v: ui.View<Msg>) {
         if image_of(s, "app:logo") is .Some(p) { v.image("logo", ui.Size { w: LOGO, h: LOGO }, p) } else { v.row("logo", ui.Box { w: .Fixed { pt: LOGO }, h: .Fixed { pt: LOGO } }) { _v => } }
         v.col("words", ui.Box { w: .Fill }) { mut v =>
             v.text("n", "BReview", v.style(words(.Title, t.text)))
-            v.text_box("a", "Review GitHub pull requests with an agent beside you.", .Fill, .Hug, v.style(words(.Body, t.muted)))
+            v.text_box("a", "Review pull requests with an agent beside you.", .Fill, .Hug, v.style(words(.Body, t.muted)))
         }
     }
 }

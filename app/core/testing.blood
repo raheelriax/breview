@@ -5,6 +5,12 @@ priv fn pr(number: u64, repo: str, author: str, tickets: Vec<str>, state: str) -
         state: state.clone(), draft: false, review: "", updated: "", url: "", session: "", custom: "", mode: "draft", notes: true, confirm: true, fold: true }
 }
 
+priv fn everything() -> Features {
+    Features { pulls: true, approve: true, request_changes: true, draft_state: true, decision: true, checks: true, merge_state: true, labels: true, waiting: true, reviewed: true, pictures: true }
+}
+
+priv fn hosted(mut s: State, name: str, features: Features, repos: Vec<str>) { s.origins.push(Origin { id: name.lower(), name: name.clone(), features: features, repos: repos.clone() }) }
+
 priv fn outline(nav: Vec<Nav>, prs: Vec<Pr>) -> str {
     let out = ""
     for n in nav {
@@ -32,6 +38,7 @@ priv fn routed(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<
 
 priv fn reviewed() -> State {
     let s = new_state()
+    hosted(mut s, "GitHub", everything(), ["fe", "be"])
     s.prs = sample_prs()
     rebuild_nav(mut s)
     select(mut s, 0)
