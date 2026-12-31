@@ -12,6 +12,8 @@ def git(*args):
 
 
 ON_THIS_MAC = hosts.GitLab.accounts, hosts.GitLab.runs_on
+IN_KEYCHAIN = hosts.Bitbucket.accounts
+hosts.Bitbucket.accounts = staticmethod(lambda server: [])
 hosts.GitLab.accounts = hosts.GitLab.runs_on = staticmethod(lambda server: [])
 work, origin = Path(tempfile.mkdtemp()), hosts.get({})
 git("init", "-q")
@@ -56,7 +58,7 @@ def neutral(adapter, repo):
     about, text = adapter.read_pr(repo, 7)
     assert isinstance(about, RecentPull) and isinstance(text, str)
     assert not adapter.features.viewed or all(isinstance(path, str) for path in adapter.viewed(repo, 7)[1])
-    assert adapter.parse_link(adapter.pull_url(repo, 7)) == (repo["name"], 7) and len(adapter.refs(pr.number, pr.base)) == 2
+    assert adapter.parse_link(adapter.pull_url(repo, 7)) == (repo["name"], 7) and adapter.head_ref(pr.number, pr.head)
     assert adapter.lookup(adapter.path(repo)) == (adapter.path(repo), False)
 
 

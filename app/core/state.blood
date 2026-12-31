@@ -167,6 +167,7 @@ pub struct State {
     clone_wrong: str = ""
     place: PlaceEvent = PlaceEvent {}
     add_posts: Vec<Post> = []
+    form: TokenForm = TokenForm {}
     add_in: std.bytes.Bytes
     want_folder: str = ""
     want_reveal: str = ""

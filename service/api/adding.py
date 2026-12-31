@@ -242,7 +242,7 @@ class Adding:
             if told["state"] == "failed" and not told["counted"]:
                 raise ValueError(told["text"])
         elif action == "service":
-            if value not in hosts.TITLES:
+            if value not in [one["value"] for one in hosts.choices()]:
                 raise ValueError(f"BReview does not know the service {value}")
         else:
             origin = next((o for o in hosts.candidates(hosts.server_of(name)) if o.connection.id == value), None)
@@ -344,8 +344,8 @@ def connected(server: str, path: str, chosen: str = "", connection: str = "", sa
     if not remotes.SERVER.fullmatch(server):
         return None, {**told, "state": "failed", "counted": False, "text": f"BReview needs the full name of the server {server}."}
     known = hosts.service_of(server)
-    service = known or chosen
-    services = [] if known else [{"value": key, "label": title} for key, title in hosts.TITLES.items()]
+    service = known or hosts.chosen(chosen)
+    services = [] if known else hosts.choices()
     if not service:
         return None, {**told, "menu": "service", "counted": False, "services": services, "text": f"What runs on {server}?"}
     if service not in hosts.SERVICES:

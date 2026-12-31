@@ -53,7 +53,7 @@ def folder(name, **urls):
 one = folder("orders", origin="git@github-work:acme/orders.git")
 fork = folder("fork", origin="git@github.com:rr-home/orders.git", upstream="https://me:hunter2-pass@github.com/acme/orders.git")
 notes = folder("notes", origin="git@github.com:rr-home/notes.git")
-lab = folder("payments", origin="git@bitbucket.org:acme/payments.git")
+lab = folder("payments", origin="git@git.old.example:acme/payments.git")
 own = folder("billing", origin="git@git.acme.example:billing.git")
 lone, plain = folder("lone"), str(place / "plain")
 Path(plain).mkdir()
@@ -89,7 +89,7 @@ row = look(fork)
 assert [one["menu"] for one in row["lines"]] == ["remote", "account"] and row["remote"] == "upstream" and "hunter2-pass" not in json.dumps(row), row
 row = look(fork, remote="origin")
 assert lines(row) == [("done", "GitHub · github.com. This folder has 2 remotes.", "remote")] and row["counted"]
-assert look(lab)["counted"] and lines(look(lab))[0][:2] == ("off", "Not supported yet. It is added, but shows no pull requests.")
+assert look(lab, service="other")["counted"] and lines(look(lab, service="other"))[0][:2] == ("off", "Not supported yet. It is added, but shows no pull requests.")
 row = look(own)
 assert lines(row) == [("todo", "What runs on git.acme.example?", "service")] and not row["counted"]
 row = look(own, service="github")
@@ -164,9 +164,9 @@ else:
     raise AssertionError("it was not stopped")
 settings.save({}, app.config); app.load()
 
-said = send("keep", folders=[asks(one, connection="github.com"), asks(fork, "origin"), asks(notes), asks(lab), asks(own, service="bitbucket"), asks(lone), asks(plain)])
+said = send("keep", folders=[asks(one, connection="github.com"), asks(fork, "origin"), asks(notes), asks(lab, service="other"), asks(own, service="bitbucket"), asks(lone), asks(plain)])
 config = settings.read(app.config)
-assert [r["name"] for r in config["repos"]] == ["acme/orders", "rr-home/orders", "rr-home/notes", "bitbucket.org/acme/payments", "git.acme.example/billing"]
+assert [r["name"] for r in config["repos"]] == ["acme/orders", "rr-home/orders", "rr-home/notes", "git.old.example/acme/payments", "git.acme.example/billing"]
 assert config["repos"][0] == {"name": "acme/orders", "path": one, "remote": "origin · git@github-work:acme/orders.git"} and config["repos"][2]["connection"] == "rr-home@github.com" and config["repos"][4]["service"] == "bitbucket" and "secret" not in json.dumps(config)
 assert [e for e in said if e["type"] == "settings"][0]["repo"] == "", "with more than one, All repositories opens"
 assert look(one)["lines"][0]["text"] == "Already in BReview." and not look(one)["counted"]
@@ -180,7 +180,7 @@ def shown(name):
 first = shown("acme/orders")
 assert (first["remote"], first["alias"], first["connection"], first["state"]) == ("origin", "github-work", "github.com", "done")
 assert first["connections"] == [{"value": "github.com", "label": "GitHub · rr-acme"}, {"value": "rr-home@github.com", "label": "GitHub · rr-home"}]
-assert shown("rr-home/orders")["remotes"][0]["value"] == "upstream" and shown("bitbucket.org/acme/payments")["state"] == "off" and shown("git.acme.example/billing")["state"] == "off"
+assert shown("rr-home/orders")["remotes"][0]["value"] == "upstream" and shown("git.old.example/acme/payments")["state"] == "off" and shown("git.acme.example/billing")["state"] == "off"
 send("connection", repo="acme/orders", value="rr-home@github.com")
 assert settings.entry(settings.read(app.config), "acme/orders")["connection"] == "rr-home@github.com" and shown("acme/orders")["connection"] == "rr-home@github.com"
 send("connection", repo="acme/orders", value="github.com")

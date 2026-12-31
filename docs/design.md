@@ -13,7 +13,7 @@ If it is ever offered as a product, it needs API keys or provider approval.
 - Reuse earlier answers instead of evaluating the same code again.
 - Resume a review where it was left.
 
-Not goals for now: editing code, Bitbucket, Windows and Linux, team-shared sessions.
+Not goals for now: editing code, Bitbucket Data Center, Windows and Linux, team-shared sessions.
 
 It has failed if diffs scroll badly, if a cached answer is shown as current after its code changed,
 or if anything reaches GitHub that the reviewer did not choose to send.
@@ -95,6 +95,16 @@ GitLab (`hosts/gitlab.py`, `hosts/gitlab_review.py`) differs from GitHub in ways
 - GitLab runs a line that starts with `/merge` as a command. `safe` makes such lines plain text, and `neutral` undoes it for comparing.
 - A comment needs the line on both sides of the diff. `posting.build` gives it as `start` and `end`.
 - `glab` refuses a port in `--hostname`, so the server goes in `GITLAB_HOST`. Tokens in the environment are left out, because they would go to every server.
+
+Bitbucket Cloud (`hosts/bitbucket.py`) has no command-line tool, so BReview signs in itself:
+
+- The token is only in the Keychain (`hosts/tokens.py`). `security` gets it through stdin and git through the environment, so it is never on a command line.
+  The app shows dots from a second text field (`app/settings/token.blood`), so the token cannot be copied out of it.
+- Comments are posted one after another, then the summary, then the verdict. After a refused comment the rest still goes out, but no summary and no verdict.
+  After a lost answer nothing more is sent. What did not arrive stays in the draft.
+- An approval does not say which commit it is for, so the head is read again right before it.
+- There is no ref for a pull request. BReview fetches its commit, which fails when the source branch is gone.
+- The list shows no checks, because Bitbucket would need a request for each pull request and allows about 1000 in an hour.
 
 To add one: write the adapter, add one line to `SERVICES` in `hosts/__init__.py`, and give `neutral` in `tests/helpers.py` its stored answers.
 

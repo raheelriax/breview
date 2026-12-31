@@ -1,5 +1,7 @@
 namespace breview
 
+fn panel_submit_width(s: State) -> f32 { if origin_name(s, s.repo) == "Bitbucket" { PANEL_SUBMIT_WIDE } else { PANEL_SUBMIT } }
+
 fn choice(mut v: ui.View<Msg>, s: State, key: str, label: str, about: str) {
     let t = s.theme
     let on = verdict_of(s) == key
@@ -88,9 +90,9 @@ fn draw_panel(s: State, mut v: ui.View<Msg>) {
         }
         v.row("foot", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_8, align: .Center, justify: .End }) { mut v =>
             press_button(mut v, "cancel", "Cancel", false, plain_look(t, t.muted), Msg.TogglePanel)
-            if s.sending { idle_button(mut v, t, "posting", "Posting…", .Fixed { pt: PANEL_SUBMIT }) } else {
+            if s.sending { idle_button(mut v, t, "posting", "Posting…", .Fixed { pt: panel_submit_width(s) }) } else {
                 let ink = v.style(arriving(words(.BodyStrong, t.on_fill), swap_motion()))
-                v.row("submit", ui.Box { w: .Fixed { pt: PANEL_SUBMIT }, h: .Fixed { pt: CONTROL }, align: .Center, justify: .Center, style: v.style(primary_look(t)) }) { mut v =>
+                v.row("submit", ui.Box { w: .Fixed { pt: panel_submit_width(s) }, h: .Fixed { pt: CONTROL }, align: .Center, justify: .Center, style: v.style(primary_look(t)) }) { mut v =>
                     v.on_click(Msg.Submit)
                     if s.confirm { v.text("sure", "Post to ${origin_name(s, s.repo)} now?", ink) } else { v.text("l", "Submit review", ink) }
                 }

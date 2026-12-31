@@ -229,8 +229,8 @@ class GitLab(Origin):
         self.login = self.login or json.loads(self.api("user"))["username"]
         return self.login
 
-    def refs(self, number: int, base: str) -> tuple[str, str]:
-        return f"refs/merge-requests/{number}/head", f"refs/heads/{base}"
+    def head_ref(self, number: int, head: str) -> str:
+        return f"refs/merge-requests/{number}/head"
 
     def parse_link(self, link: str) -> tuple[str, int] | None:
         found = LINK.match(link.removeprefix(self.site)) if link.startswith(f"{self.site}/") else None
