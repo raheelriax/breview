@@ -123,6 +123,14 @@ send("remote", repo="acme/orders", value="origin")
 moved = settings.entry(settings.read(app.config), "rr-home/orders")
 assert moved["path"] == fork and moved["show_notes"] is False and "share" not in moved and "after_review" not in moved and not settings.entry(settings.read(app.config), "acme/orders")
 
+config = settings.read(app.config)
+config["defaults"] = {"after_review": "post"}
+settings.entry(config, "rr-home/orders")["after_review"] = "notes"
+settings.save(config, app.config); app.load()
+send("remote", repo="rr-home/orders", value="upstream"); send("remote", repo="acme/orders", value="origin")
+assert app.repos["rr-home/orders"]["after_review"] == "notes", "a stricter choice is never loosened"
+settings.save({k: v for k, v in settings.read(app.config).items() if k != "defaults"}, app.config); app.load()
+
 late = folder("build", origin="git@ghe.acme.example:tools/build.git")
 send("keep", folders=[asks(late, service="github")])
 assert shown("ghe.acme.example/tools/build")["state"] == "todo" and not hosts.get(app.repos["ghe.acme.example/tools/build"]).features.pulls

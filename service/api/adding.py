@@ -130,8 +130,9 @@ class Adding:
                 if (other := settings.entry(config, renamed)) and other is not entry:
                     raise ValueError(f"{renamed} is already in BReview")
                 if renamed.lower() != name.lower():
-                    for consent in ("share", "after_review"):
-                        entry.pop(consent, None)
+                    entry.pop("share", None)
+                    if entry.get("after_review") == "post":
+                        del entry["after_review"]
                 entry["name"] = renamed
                 entry.pop("connection", None); entry.pop("service", None)
                 if fresh:
