@@ -46,6 +46,8 @@ class Adding:
         remote = next((r for r in there if r.name == chosen), there[0])
         row |= {"remote": remote.name, "address": without_password(remote.url), "remotes": [r.name for r in there]}
         found, told = connected(remote, service)
+        if told["state"] == "failed":
+            return None, {**row, "text": told["text"]}
         name = found.name if found else hosts.full_name(remote.server, remote.path)
         if name.lower() in (r["name"].lower() for r in settings.read(self.config).get("repos", [])):
             return None, {**row, "state": "off", "text": "Already in BReview."}
@@ -107,7 +109,9 @@ class Adding:
             remote = next((r for r in remotes_in(Path(repo["path"]).expanduser()) if r.name == value), None)
             if not remote:
                 raise ValueError(f"The folder has no remote {value}")
-            fresh, _ = connected(remote, "")
+            fresh, told = connected(remote, "")
+            if told["state"] == "failed":
+                raise ValueError(told["text"])
         else:
             origin = next((o for o in hosts.candidates(hosts.server_of(name)) if o.connection.id == value), None)
             if not origin:
@@ -125,6 +129,9 @@ class Adding:
                 renamed = fresh.name if fresh else hosts.full_name(remote.server, remote.path)
                 if (other := settings.entry(config, renamed)) and other is not entry:
                     raise ValueError(f"{renamed} is already in BReview")
+                if renamed.lower() != name.lower():
+                    for consent in ("share", "after_review"):
+                        entry.pop(consent, None)
                 entry["name"] = renamed
                 entry.pop("connection", None); entry.pop("service", None)
                 if fresh:
@@ -217,6 +224,8 @@ def cloned(address: str, into: str) -> dict:
     if not parent.is_absolute():
         return failed("Type the whole path of the folder, such as ~/Code.")
     target = parent / remote.path.rsplit("/", 1)[-1]
+    if target.name.lower() == ".git":
+        return failed("A folder cannot have the name of this repository.")
     if target.exists():
         return failed(f"{steps.home_as_tilde(str(target))} is already there.")
     try:

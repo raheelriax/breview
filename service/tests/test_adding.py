@@ -81,7 +81,9 @@ assert (row["ask"], row["text"], row["counted"]) == ("service", "What runs on gi
 assert look(own, service="github")["text"] == "GitHub Enterprise · git.acme.example. Pull requests show after you connect it." and not look(own, service="github")["connect"], "the setup guide only knows the first server"
 assert "Not supported yet" in look(own, service="other")["text"]
 assert "no remote" in look(lone)["text"] and look(plain)["text"] == "This is not a Git repository." and not look(lone)["counted"] and not look(plain)["counted"]
-assert "full name" in look(folder("nas", origin="git@nas:tools/build.git"))["text"], "a short server name is never mistaken for an owner on github.com"
+nas = folder("nas", origin="git@nas:build.git", second="git@github.com:acme/orders.git")
+assert "full name" in look(nas)["text"] and not look(nas)["counted"], "a short server name is never mistaken for an owner on github.com"
+refused(lambda: send("keep", folders=[asks(nas)]), "None of these")
 
 said = send("keep", folders=[asks(one), asks(fork, "origin"), asks(notes), asks(lab), asks(own, service="gitlab"), asks(lone), asks(plain)])
 kept = settings.read(app.config)
@@ -108,13 +110,18 @@ assert "connection" not in settings.entry(settings.read(app.config), "acme/order
 refused(lambda: send("connection", repo="acme/orders", value="x@github.com"), "no connection")
 refused(lambda: send("remote", repo="rr-home/orders", value="upstream"), "already in BReview")
 refused(lambda: send("path", repo="acme/orders", value=notes), "No remote of this folder is acme/orders")
+send("path", repo="acme/orders", value=nas)
+refused(lambda: send("remote", repo="acme/orders", value="origin"), "full name")
 send("path", repo="acme/orders", value=fork)
 assert settings.entry(settings.read(app.config), "acme/orders")["path"] == fork
 app.settings({"action": "remove", "repo": "rr-home/orders", "key": "", "value": "", "open_repo": "", "open_number": 0}, lambda _: None)
 app.settings({"action": "set", "repo": "acme/orders", "key": "show_notes", "value": "off", "open_repo": "", "open_number": 0}, lambda _: None)
+config = settings.read(app.config)
+settings.entry(config, "acme/orders").update(share=True, after_review="post")
+settings.save(config, app.config); app.load()
 send("remote", repo="acme/orders", value="origin")
 moved = settings.entry(settings.read(app.config), "rr-home/orders")
-assert moved["path"] == fork and moved["show_notes"] is False and not settings.entry(settings.read(app.config), "acme/orders")
+assert moved["path"] == fork and moved["show_notes"] is False and "share" not in moved and "after_review" not in moved and not settings.entry(settings.read(app.config), "acme/orders")
 
 late = folder("build", origin="git@ghe.acme.example:tools/build.git")
 send("keep", folders=[asks(late, service="github")])
@@ -138,6 +145,7 @@ done = cloned("git@git.acme.example:acme/catalog.git", str(into))
 assert done == {"type": "cloned", "path": str(into / "catalog"), "text": ""} and look(done["path"])["address"] == "git@git.acme.example:acme/catalog.git"
 assert "already there" in cloned("git@git.acme.example:acme/catalog.git", str(into))["text"]
 assert "did not accept your key" in cloned("git@git.acme.example:acme/refuse.git", str(into))["text"] and "whole path" in cloned("git@h.example:a/b.git", "Code")["text"]
+assert "cannot have the name" in cloned("git@git.acme.example:acme/.GIT.git", str(into))["text"]
 assert os.listdir(into) == ["catalog"], "a failed clone leaves nothing behind"
 del os.environ["GIT_SSH_COMMAND"]
 localgit.run = real
