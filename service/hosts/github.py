@@ -14,6 +14,7 @@ from pulls import diff
 HOME = "github.com"
 LINK = re.compile(r"/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)(?:#|/pull/)(\d{1,9})\b")
 PICTURES = "https://avatars.githubusercontent.com/"
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*/[A-Za-z0-9._-]+")
 LARGEST_PICTURE = 10 * 1024 * 1024
 EVENTS = {"comment": "COMMENT", "approve": "APPROVE", "request_changes": "REQUEST_CHANGES"}
 FIELDS = "number,title,author,headRefName,headRefOid,baseRefName,state,isDraft,updatedAt,createdAt,reviewDecision,body,url,additions,deletions"
@@ -117,9 +118,18 @@ class GitHub(Origin):
     def gh(self, *args, **more) -> str:
         return localgit.run("gh", *args, env=self.env(), **more)
 
+    def checked(self, path: str) -> str:
+        """gh takes a third part as another server and would send it the token of this one."""
+        if not NAME.fullmatch(path):
+            raise RuntimeError(f"{path} is not a repository on {self.name}")
+        return path
+
+    def path(self, repo: dict) -> str:
+        return self.checked(super().path(repo))
+
     def lookup(self, path: str) -> tuple[str, bool]:
-        found = json.loads(self.gh("repo", "view", path, "--json", "nameWithOwner,visibility"))
-        return found["nameWithOwner"], found["visibility"] == "PUBLIC"
+        found = json.loads(self.gh("repo", "view", self.checked(path), "--json", "nameWithOwner,visibility"))
+        return self.checked(found["nameWithOwner"]), found["visibility"] == "PUBLIC"
 
     def clone_url(self, repo: dict) -> str:
         return f"{self.site}/{self.path(repo)}.git"

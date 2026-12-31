@@ -4,6 +4,7 @@ from pathlib import Path
 
 import hosts, localgit
 from api.connections import remote_of
+from api.elsewhere import Elsewhere
 from api.service import ASKED, Service
 from config import settings
 from hosts import remotes, steps
@@ -81,6 +82,16 @@ assert hosts.get(repo) is work.origin and work.origin.path(repo) == "tools/build
 assert hosts.parse_link(work.origin.pull_url(repo, 7)) == (work.name, 7) and hosts.parse_link("https://github.com/acme/orders/pull/7") == ("acme/orders", 7) and hosts.parse_link("https://github.community/a/b/pull/1") is None
 assert work.origin.env()["GH_ENTERPRISE_TOKEN"] == "secret-rr-work" and home.origin.env()["GH_TOKEN"] == "secret-rr-home" and "secret" not in str(origin.env())
 assert ASKED.fullmatch("ghe.acme.example/tools/build#7")[1] == work.name and not settings.REPO.fullmatch("acme/..") and not settings.REPO.fullmatch("a.example/x/../y")
+before = len(asked)
+refused_run(lambda: work.origin.lookup("evil.example/tools/build"), "is not a repository on GitHub Enterprise")
+refused_run(lambda: work.origin.open_prs({"name": "evil.example/tools/build", "connection": "rr-work@ghe.acme.example"}), "is not a repository")
+assert not [c for c, _ in asked[before:] if c[0] == "gh"], "the token of one server never goes to another"
+both = Elsewhere()
+both.repos = {"ghe.acme.example/acme/orders": {}, "acme/web": {}}
+assert both.named({"name": "acme/web"}, "https://github.com/acme/orders/pull/7") == ([], ["acme/orders#7"]), "a link means its own server"
+assert both.named({"name": "acme/web"}, "acme/orders#7")[0] == [("ghe.acme.example/acme/orders", 7)]
+both.repos["acme/orders"] = {}
+assert both.named({"name": "acme/web"}, "acme/orders#7")[0] == [("acme/orders", 7)], "the exact name wins"
 gone = hosts.get({"name": "acme/orders", "connection": "old@github.com"})
 assert not gone.features.pulls and hosts.get({"name": "git.acme.example/a/b"}).name == "git.acme.example"
 

@@ -19,7 +19,7 @@ class Elsewhere:
                 name, number = hosts.parse_link(link) or ("", 0)
                 if not name:
                     continue
-            full = [n for n in self.repos if f"/{n}".lower().endswith(f"/{name}".lower())]
+            full = [n for n in self.repos if n.lower() == name.lower()] or [n for n in self.repos if not link and n.lower().endswith(f"/{name}".lower())]
             if len(full) != 1:
                 unknown.append(f"{name}#{number}")
             elif full[0] != repo["name"] and (full[0], int(number)) not in found:
