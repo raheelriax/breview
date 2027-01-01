@@ -12,7 +12,7 @@ from tests.helpers import origin
 
 now = datetime(2026, 12, 29, 15, 0, tzinfo=timezone.utc)
 at = lambda *when: datetime(2026, 12, *when, tzinfo=timezone.utc).timestamp()
-assert [home.when(t, now) for t in (at(29, 14, 55), at(29, 13, 0), at(28, 9, 0), at(25, 9, 0), at(2, 9, 0))] == ["5 min ago", "2 h ago", "yesterday", "Friday", "2 Dec"]
+assert [tuple(home.when(t, now).values()) for t in (at(29, 14, 55), at(29, 13, 0), at(28, 9, 0), at(25, 9, 0), at(2, 9, 0))] == [("minutes", 5, "", ""), ("hours", 2, "", ""), ("yesterday", 0, "", ""), ("weekday", 0, "fri", ""), ("date", 2, "", "dec")]
 monday, sunday = home.starts(datetime(2026, 12, 29, 15), 0), home.starts(datetime(2026, 12, 29, 15), 6)
 assert [datetime.fromtimestamp(d["week"]).day for d in (monday, sunday)] == [28, 27] and datetime.fromtimestamp(monday["month"]).day == 1
 assert home.first_line("\n**Bold** words\nmore") == "Bold** words"
@@ -50,8 +50,10 @@ try:
     service.home.show({}, events.append)
     assert [e["reach"] for e in events] == ["loading", "loading", "ok"] and not events[0]["waiting"]
     last = events[-1]
-    assert "1 pending comment · edited just now" in last["ready"][0]["about"] and last["feedback"][0]["line"] == "Wrong total" and (last["feedback"][0]["bugs"], last["feedback"][0]["checks"], last["feedback"][0]["unread"]) == (1, 1, 2)
-    assert "sam asked" in last["waiting"][0]["about"] and last["recent"][0]["icon"] == "approved" and last["recent"][0]["about"].endswith("merged")
+    said = lambda row: [(f["key"], f["n"], f["who"], f["when"]["unit"]) for f in row["facts"]]
+    assert said(last["ready"][0]) == [("drafts", 1, "", ""), ("edited", 0, "", "now")] and said(last["feedback"][0]) == [("finished", 0, "", "now"), ("notes", 2, "", "")]
+    assert last["feedback"][0]["line"] == "Wrong total" and (last["feedback"][0]["bugs"], last["feedback"][0]["checks"], last["feedback"][0]["unread"]) == (1, 1, 2)
+    assert said(last["waiting"][0])[0][:3] == ("asked", 0, "sam") and last["recent"][0]["icon"] == "approved" and [f[0] for f in said(last["recent"][0])] == ["approved", "at", "merged"]
     assert last["counts"] == [{"repo": "acme/orders", "today": 1, "week": 1, "month": 1}]
     service.home.see({"repo": "acme/orders", "number": 7}, None)
 

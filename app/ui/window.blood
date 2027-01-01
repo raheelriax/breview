@@ -7,15 +7,15 @@ fn draw_side(s: State, mut v: ui.View<Msg>, over: bool) {
     v.col("side", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill, style: side, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
         v.row("top", ui.Box { h: .Fixed { pt: LIST_BAR }, gap: SPACE_4, align: .Center, pad: ui.Insets { left: CONTROLS_ROOM } }) { mut v =>
             v.text_box("status", if s.list_status.ends_with("pull requests") { "" } else { s.list_status.clone() }, .Fill, .Fixed { pt: LINE }, dim)
-            icon_button(mut v, t, "hide", ICON_SIDE, "Hide the list", Msg.ToggleList)
-            icon_button(mut v, t, "refresh", ICON_REFRESH, if s.list_age is .Some(n) { "Refresh · updated ${ago(n)}" } else { "Refresh" }, Msg.Refresh)
-            icon_button(mut v, t, "settings", ICON_SETTINGS, "Settings", Msg.Settings)
+            icon_button(mut v, t, "hide", ICON_SIDE, tr.list_hide(spoken(s)), Msg.ToggleList)
+            icon_button(mut v, t, "refresh", ICON_REFRESH, if s.list_age is .Some(n) { tr.list_refresh_updated(spoken(s), tr.ListRefreshUpdatedArgs { when: ago(spoken(s), n) }) } else { tr.list_refresh(spoken(s)) }, Msg.Refresh)
+            icon_button(mut v, t, "settings", ICON_SETTINGS, tr.settings_title(spoken(s)), Msg.Settings)
         }
         draw_search(s, mut v)
         draw_list_buttons(s, mut v)
         let over = s.over
         v.col("body", ui.Box { h: .Fill }) { mut v =>
-            if !s.prs.is_empty() && s.nav.is_empty() && s.search.value.trim().is_empty() { nothing_here(mut v, t, ICON_FILTER, "No pull requests match", hidden_all(s), "Clear filters", Msg.ClearFilters) } else if !s.prs.is_empty() && s.nav.is_empty() { nothing_found(mut v, t, "Nothing matches “${s.search.value.trim()}”", "Try a title, number, author, ticket or branch.", Msg.ClearSearch) } else if s.prs.is_empty() { draw_no_prs(s, mut v) } else { draw_prs(s, mut v) }
+            if !s.prs.is_empty() && s.nav.is_empty() && s.search.value.trim().is_empty() { nothing_here(mut v, t, ICON_FILTER, tr.list_no_match(spoken(s)), hidden_all(s), tr.filter_clear(spoken(s)), Msg.ClearFilters) } else if !s.prs.is_empty() && s.nav.is_empty() { nothing_found(mut v, spoken(s), t, tr.list_no_words(spoken(s), tr.ListNoWordsArgs { text: s.search.value.trim() }), tr.list_no_words_about(spoken(s)), Msg.ClearSearch) } else if s.prs.is_empty() { draw_no_prs(s, mut v) } else { draw_prs(s, mut v) }
         }
         v.on_input_masked(ui.InputMask.of(.Move).with(.Leave)) { move e => match move e.kind { .Leave => .Send(Msg.OverList { on: false }), _ => if over { .Pass } else { .Send(Msg.OverList { on: true }) } } }
     }
@@ -25,7 +25,7 @@ fn draw_side(s: State, mut v: ui.View<Msg>, over: bool) {
 fn draw_no_prs(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     if !locked(s).is_empty() { return }
-    if s.list_status == "0 pull requests" { nothing_here(mut v, t, ICON_NO_PRS, "No pull requests found", "Nothing is waiting in your repositories.", "Refresh", Msg.Refresh) } else if s.list_status != OFFLINE { empty_state(mut v, t, ICON_NO_PRS, s.list_status, "") }
+    if s.list_status == "0 pull requests" { nothing_here(mut v, t, ICON_NO_PRS, tr.list_none(spoken(s)), tr.list_none_about(spoken(s)), tr.list_refresh(spoken(s)), Msg.Refresh) } else if s.list_status != OFFLINE { empty_state(mut v, t, ICON_NO_PRS, s.list_status, "") }
 }
 
 fn draw_waiting(s: State, mut v: ui.View<Msg>) {
@@ -49,12 +49,12 @@ fn draw_main(s: State, mut v: ui.View<Msg>) {
     v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         draw_tabs(s, mut v)
         if s.list_status == OFFLINE && (s.prs.is_empty() || s.number == 0) {
-            problem(mut v, t, ICON_OFFLINE, t.danger, OFFLINE, "It may still be starting. Your pending comments are kept.", { mut v => labelled(mut v, "again", ICON_REFRESH, "Try again", false, t.text, second_look(t), Msg.Refresh) })
+            problem(mut v, t, ICON_OFFLINE, t.danger, tr.window_offline(spoken(s)), tr.window_offline_about(spoken(s)), { mut v => labelled(mut v, "again", ICON_REFRESH, tr.home_again(spoken(s)), false, t.text, second_look(t), Msg.Refresh) })
             return
         }
         if s.number == 0 && all_locked(s) {
             let o = locked(s)[0]
-            problem(mut v, t, ICON_SIGN_IN, t.pending, "${o.name} needs you to sign in again", "Pull requests from ${o.server} are from the last update. Your pending comments are kept.", { mut v => primary(mut v, t, "open", "Open connection", Msg.OpenConnection { id: o.id.clone(), service: "" }) })
+            problem(mut v, t, ICON_SIGN_IN, t.pending, tr.window_signed_out(spoken(s), tr.WindowSignedOutArgs { name: o.name.clone() }), tr.window_signed_out_about(spoken(s), tr.WindowSignedOutAboutArgs { server: o.server.clone() }), { mut v => primary(mut v, t, "open", tr.home_open_connection(spoken(s)), Msg.OpenConnection { id: o.id.clone(), service: "" }) })
             return
         }
         if s.number == 0 { draw_home(s, mut v); return }

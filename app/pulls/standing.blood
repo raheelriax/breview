@@ -83,19 +83,12 @@ fn grow_older(mut s: State) {
     }
 }
 
-fn ago(seconds: u64) -> str {
-    if seconds < AGE_EVERY { return "just now" }
-    if seconds < 60 { return "$seconds s ago" }
-    if seconds < 3600 { return "${seconds / 60} min ago" }
-    "${seconds / 3600} h ago"
-}
-
 // When the status was loaded, and whether that needs attention.
-fn updated_text(x: Standing, short: bool) -> (str, bool) {
-    if x.loading { return (if x.told is .None { "Loading…" } else { "Refreshing…" }, false) }
-    if x.told is .None { return ("Not updated yet", false) }
-    if !x.error.is_empty() { return ("Could not refresh · from ${ago(x.age)}", true) }
-    (if short { ago(x.age) } else { "Updated ${ago(x.age)}" }, false)
+fn updated_text(l: i18n.Translator, x: Standing, short: bool) -> (str, bool) {
+    if x.loading { return (if x.told is .None { tr.status_loading(l) } else { tr.status_refreshing(l) }, false) }
+    if x.told is .None { return (tr.status_never(l), false) }
+    if !x.error.is_empty() { return (tr.status_stale(l, tr.StatusStaleArgs { when: ago(l, x.age) }), true) }
+    (if short { ago(l, x.age) } else { tr.status_updated(l, tr.StatusUpdatedArgs { when: ago(l, x.age) }) }, false)
 }
 
 fn checks_mark(t: Theme, state: str) -> (str, u32) {
@@ -106,28 +99,29 @@ fn checks_mark(t: Theme, state: str) -> (str, u32) {
 }
 
 // Icon, words, colour of the icon and whether it needs attention.
-fn merge_mark(t: Theme, e: StandingEvent) -> (str, str, u32, bool) {
-    if e.merge == "conflicts" { return (ICON_CONFLICT, "Conflicts with ${e.base}", t.danger, true) }
-    if e.merge == "behind" { return (ICON_DOWN, "Behind ${e.base}", t.muted, false) }
-    if e.merge == "clean" { return (ICON_PR_MERGED, "No conflicts", t.muted, false) }
-    if e.merge == "unknown" { (ICON_STEP_OPTIONAL, "Checking for conflicts…", t.muted, false) } else { ("", "", t.muted, false) }
+fn merge_mark(l: i18n.Translator, t: Theme, e: StandingEvent) -> (str, str, u32, bool) {
+    if e.merge == "conflicts" { return (ICON_CONFLICT, tr.status_conflicts(l, tr.StatusConflictsArgs { base: e.base.clone() }), t.danger, true) }
+    if e.merge == "behind" { return (ICON_DOWN, tr.status_behind(l, tr.StatusBehindArgs { base: e.base.clone() }), t.muted, false) }
+    if e.merge == "clean" { return (ICON_PR_MERGED, tr.status_clean(l), t.muted, false) }
+    if e.merge == "unknown" { (ICON_STEP_OPTIONAL, tr.status_checking(l), t.muted, false) } else { ("", "", t.muted, false) }
 }
 
-fn review_mark(t: Theme, e: StandingEvent) -> (str, str, u32, bool) {
-    if e.review == "approved" { return (ICON_DONE, "Approved", t.success, true) }
-    if e.review == "changes_requested" { return (ICON_WARNING, "Changes requested", t.danger, true) }
-    if e.review == "review_required" { (ICON_PERSON, "Review required", t.muted, false) } else { ("", "", t.muted, false) }
+fn review_mark(l: i18n.Translator, t: Theme, e: StandingEvent) -> (str, str, u32, bool) {
+    if e.review == "approved" { return (ICON_DONE, tr.list_approved(l), t.success, true) }
+    if e.review == "changes_requested" { return (ICON_WARNING, tr.list_changes(l), t.danger, true) }
+    if e.review == "review_required" { (ICON_PERSON, tr.status_required_review(l), t.muted, false) } else { ("", "", t.muted, false) }
 }
 
 // What to say before approving. Nothing when all is well, still running or not known.
 fn approve_warning(s: State) -> str {
     if verdict_of(s) != "approve" { return "" }
+    let l = spoken(s)
     if standing_at(s, s.repo, s.number) is .Some(i) {
         if s.standings[i].told is .Some(e) {
             let failed = e.state == "failed"
-            if failed && e.merge == "conflicts" { return "${e.text}, and this branch has conflicts with ${e.base}. You can still approve." }
-            if failed { return "${e.text}. You can still approve." }
-            if e.merge == "conflicts" { return "This branch has conflicts with ${e.base}. You can still approve." }
+            if failed && e.merge == "conflicts" { return tr.status_warn_both(l, tr.StatusWarnBothArgs { text: e.text.clone(), base: e.base.clone() }) }
+            if failed { return tr.status_warn_checks(l, tr.StatusWarnChecksArgs { text: e.text.clone() }) }
+            if e.merge == "conflicts" { return tr.status_warn_conflicts(l, tr.StatusWarnConflictsArgs { base: e.base.clone() }) }
         }
     }
     ""

@@ -1,0 +1,47 @@
+namespace breview
+
+fn ago(l: i18n.Translator, seconds: u64) -> str {
+    if seconds < AGE_EVERY { return tr.time_now(l) }
+    if seconds < 60 { return tr.time_seconds(l, tr.TimeSecondsArgs { n: "$seconds" }) }
+    if seconds < 3600 { return tr.time_minutes(l, tr.TimeMinutesArgs { n: "${seconds / 60}" }) }
+    tr.time_hours(l, tr.TimeHoursArgs { n: "${seconds / 3600}" })
+}
+
+fn moment_words(l: i18n.Translator, m: Moment) -> str {
+    if m.unit == "now" { return tr.time_now(l) }
+    if m.unit == "minutes" { return tr.time_minutes(l, tr.TimeMinutesArgs { n: "${m.n}" }) }
+    if m.unit == "hours" { return tr.time_hours(l, tr.TimeHoursArgs { n: "${m.n}" }) }
+    if m.unit == "yesterday" { return tr.time_yesterday(l) }
+    if m.unit == "weekday" { return tr.time_weekday(l, tr.TimeWeekdayArgs { day: m.day.clone() }) }
+    if m.unit == "date" { return tr.time_date(l, tr.TimeDateArgs { n: "${m.n}", month: m.month.clone() }) }
+    ""
+}
+
+fn today_words(l: i18n.Translator, m: Moment) -> str {
+    if m.day.is_empty() { "" } else { tr.time_today(l, tr.TimeTodayArgs { day: m.day.clone(), month: m.month.clone(), n: "${m.n}" }) }
+}
+
+fn fact_words(l: i18n.Translator, f: Fact, unread: u64) -> str {
+    let when = moment_words(l, f.when)
+    let n = f.n.to_i64()
+    if f.key == "drafts" { return tr.said_drafts(l, tr.SaidDraftsArgs { n: n }) }
+    if f.key == "edited" { return tr.said_edited(l, tr.SaidEditedArgs { when: when }) }
+    if f.key == "finished" { return tr.said_finished(l, tr.SaidFinishedArgs { when: when }) }
+    if f.key == "notes" { return if unread == f.n { tr.said_notes_new(l, tr.SaidNotesNewArgs { n: n }) } else { tr.said_notes_unread(l, tr.SaidNotesUnreadArgs { n: n, unread: "$unread" }) } }
+    if f.key == "asked" { return if f.who.is_empty() { tr.said_asked(l, tr.SaidAskedArgs { when: when }) } else { tr.said_asked_by(l, tr.SaidAskedByArgs { who: f.who.clone(), when: when }) } }
+    if f.key == "commits" { return tr.said_commits(l, tr.SaidCommitsArgs { n: n, when: when }) }
+    if f.key == "approved" { return tr.said_approved(l) }
+    if f.key == "changes" { return tr.said_changes(l) }
+    if f.key == "commented" { return tr.said_commented(l) }
+    if f.key == "reviewed" { return tr.said_reviewed(l) }
+    if f.key == "merged" { return tr.said_merged(l) }
+    if f.key == "closed" { return tr.said_closed(l) }
+    when
+}
+
+fn row_about(l: i18n.Translator, r: HomeRow) -> str {
+    if !r.about.is_empty() { return r.about.clone() }
+    let out = "${short_name(r.pr.repo)} #${r.pr.number}"
+    for f in r.facts { out.push(" · "); out.push(fact_words(l, f, r.unread)) }
+    out
+}

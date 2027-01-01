@@ -1,6 +1,6 @@
 namespace breview
 
-priv fn in_settings(language: str) -> str {
+fn in_settings(language: str) -> str {
     "{\"type\": \"settings\", \"repo\": \"\", \"repos\": [], \"items\": [{\"key\": \"theme\", \"section\": \"Appearance\", \"label\": \"Theme\", \"about\": \"\", \"value\": \"dark\", \"own\": false, \"options\": []}, {\"key\": \"language\", \"section\": \"Appearance\", \"label\": \"Language\", \"about\": \"\", \"value\": \"$language\", \"own\": true, \"options\": [{\"value\": \"en\", \"label\": \"English\"}]}]}"
 }
 

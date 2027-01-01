@@ -15,8 +15,8 @@ fn menu_head(mut v: ui.View<Msg>, t: Theme, key: str, label: str) {
     v.row(key, ui.Box { h: .Fixed { pt: MENU_ROW }, align: .Center, pad: ui.Insets { left: SPACE_8 } }) { mut v => v.text("l", label, st) }
 }
 
-fn group_title(g: Group) -> str {
-    match g { Group.Repo => "Repository", Group.Author => "Author", Group.Ticket => "Ticket", Group.Custom => "Custom group", Group.None => "None" }
+fn group_title(l: i18n.Translator, g: Group) -> str {
+    match g { Group.Repo => tr.group_repo(l), Group.Author => tr.group_author(l), Group.Ticket => tr.group_ticket(l), Group.Custom => tr.group_custom(l), Group.None => tr.group_none(l) }
 }
 
 fn list_button(mut v: ui.View<Msg>, t: Theme, key: str, name: str, label: str, wide: ui.Sizing, on: bool, open: bool, move msg: Msg) {
@@ -32,14 +32,14 @@ fn list_button(mut v: ui.View<Msg>, t: Theme, key: str, name: str, label: str, w
 fn draw_list_buttons(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let kinds = picks(s).len()
-    let by = if s.sort == Sort.Updated { "Updated" } else { sort_title(s.sort) }
+    let by = if s.sort == Sort.Updated { tr.sort_updated_short(spoken(s)) } else { sort_title(spoken(s), s.sort) }
     v.row("buttons", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_6 }) { mut v =>
-        list_button(mut v, t, "filter", ICON_FILTER, if kinds == 0 { "Filter" } else { "Filter · $kinds" }, .Hug, kinds > 0, s.menu == Menu.Filter, Msg.OpenMenu { menu: .Filter })
-        list_button(mut v, t, "grouping", ICON_GROUP, group_title(s.group), .Fill, false, s.menu == Menu.Grouping, Msg.OpenMenu { menu: .Grouping })
+        list_button(mut v, t, "filter", ICON_FILTER, if kinds == 0 { tr.filter_button(spoken(s)) } else { tr.filter_button_on(spoken(s), tr.FilterButtonOnArgs { n: "$kinds" }) }, .Hug, kinds > 0, s.menu == Menu.Filter, Msg.OpenMenu { menu: .Filter })
+        list_button(mut v, t, "grouping", ICON_GROUP, group_title(spoken(s), s.group), .Fill, false, s.menu == Menu.Grouping, Msg.OpenMenu { menu: .Grouping })
         let wide = v.measure_text(by, font_of(.Body)) + SPACE_8 * 2.0 + SPACE_2 + GLYPH + GLYPH_ROOM + SPACE_2
         v.stack("sorting", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: CONTROL } }) { mut v =>
             list_button(mut v, t, "b", ICON_SORT, by, .Fill, false, s.menu == Menu.Sorting, Msg.OpenMenu { menu: .Sorting })
-            tip(mut v, t, "${sort_title(s.sort)}, ${order_title(s.sort, s.flip).lower()}", wide, CONTROL, true)
+            tip(mut v, t, "${sort_title(spoken(s), s.sort)}, ${order_title(spoken(s), s.sort, s.flip).lower()}", wide, CONTROL, true)
         }
     }
     v.row("under", ui.Box { h: .Fixed { pt: SPACE_8 } }) { _v => }
@@ -67,23 +67,23 @@ fn draw_group_menu(s: State, mut v: ui.View<Msg>) {
     let first: Vec<Group> = [.Repo, .Author, .Ticket, .Custom, .None]
     let then: Vec<Group> = [.None, .Repo, .Author, .Ticket]
     draw_side_menu(s, mut v) { mut v =>
-        menu_head(mut v, t, "by", "Group by")
-        for g in first { menu_row(mut v, t, "by-${group_name(g)}", group_title(g), s.group == g, Msg.GroupBy { group: g }) }
+        menu_head(mut v, t, "by", tr.group_by(spoken(s)))
+        for g in first { menu_row(mut v, t, "by-${group_name(g)}", group_title(spoken(s), g), s.group == g, Msg.GroupBy { group: g }) }
         if s.group == Group.None { return }
         menu_rule(mut v, t, "r1")
-        menu_head(mut v, t, "then", "Then by")
-        for g in then { if g != s.group { menu_row(mut v, t, "then-${group_name(g)}", group_title(g), s.then == g || (g == Group.None && s.then == s.group), Msg.ThenBy { group: g }) } }
+        menu_head(mut v, t, "then", tr.group_then(spoken(s)))
+        for g in then { if g != s.group { menu_row(mut v, t, "then-${group_name(g)}", group_title(spoken(s), g), s.then == g || (g == Group.None && s.then == s.group), Msg.ThenBy { group: g }) } }
     }
 }
 
 fn draw_sort_menu(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     draw_side_menu(s, mut v) { mut v =>
-        menu_head(mut v, t, "sort", "Sort by")
-        for by in sorts() { menu_row(mut v, t, "sort-${sort_name(by)}", sort_title(by), s.sort == by, Msg.SortBy { by: by }) }
+        menu_head(mut v, t, "sort", tr.sort_by(spoken(s)))
+        for by in sorts() { menu_row(mut v, t, "sort-${sort_name(by)}", sort_title(spoken(s), by), s.sort == by, Msg.SortBy { by: by }) }
         menu_rule(mut v, t, "r")
-        menu_head(mut v, t, "order", "Order")
-        for flip in [false, true] { menu_row(mut v, t, "order-$flip", order_title(s.sort, flip), s.flip == flip, Msg.Order { flip: flip }) }
+        menu_head(mut v, t, "order", tr.sort_order(spoken(s)))
+        for flip in [false, true] { menu_row(mut v, t, "order-$flip", order_title(spoken(s), s.sort, flip), s.flip == flip, Msg.Order { flip: flip }) }
     }
 }
 
@@ -97,11 +97,11 @@ fn draw_name_menu(s: State, mut v: ui.View<Msg>) {
     v.row("menu", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { right: HEADER_TOOLS - MENU_WIDTH, top: HEADER_UNDER } }) { mut v =>
         v.col("box", ui.Box { w: .Fixed { pt: MENU_WIDTH }, style: box, gap: SPACE_2, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
             v.on_click(Msg.Stay)
-            v.text_field("name", "Name a group", s.name, ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL }, style: field }) { move change => Msg.Naming(move change) }
+            v.text_field("name", tr.group_name(spoken(s)), s.name, ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL }, style: field }) { move change => Msg.Naming(move change) }
             v.on_key(.Enter, ui.Mods {}, Msg.SaveName)
             v.on_key(.Escape, ui.Mods {}, Msg.CloseMenus)
             for n in names { menu_row(mut v, t, "n-$n", n, n == now, Msg.PickName { name: n.clone() }) }
-            menu_row(mut v, t, "none", "No custom group", now.is_empty(), Msg.PickName { name: "" })
+            menu_row(mut v, t, "none", tr.group_no_custom(spoken(s)), now.is_empty(), Msg.PickName { name: "" })
         }
     }
 }

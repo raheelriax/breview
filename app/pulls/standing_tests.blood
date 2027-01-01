@@ -23,14 +23,15 @@ test "the status reaches the header and the list, and a failed refresh keeps it"
     let i = pr_at(s, "fe", 1) ?? 99
     assert s.prs[i].checks == "failed" && s.prs[i].conflict && !s.standings[0].loading
     for _n in 0..4 { grow_older(mut s) }
-    assert updated_text(s.standings[0], false).0 == "Updated 40 s ago" && updated_text(s.standings[0], true).0 == "40 s ago"
+    assert updated_text(spoken(s), s.standings[0], false).0 == "Updated 40 s ago" && updated_text(spoken(s), s.standings[0], true).0 == "40 s ago"
     ask_status(mut s)
     status_event(mut s, "{\"type\": \"status_failed\", \"repo\": \"fe\", \"number\": 1, \"text\": \"no network\"}")?
-    assert updated_text(s.standings[0], false).0 == "Could not refresh · from 40 s ago" && checks_label(s, s.standings[0]).0 == "2 of 14 checks failed"
+    assert updated_text(spoken(s), s.standings[0], false).0 == "Could not refresh · from 40 s ago" && checks_label(s, s.standings[0]).0 == "2 of 14 checks failed"
 }
 
 test "ages are told in words" {
-    assert ago(0) == "just now" && ago(20) == "20 s ago" && ago(130) == "2 min ago" && ago(7300) == "2 h ago"
+    let l = i18n.Translator.for_locale(language_named("en"))
+    assert ago(l, 0) == "just now" && ago(l, 20) == "20 s ago" && ago(l, 130) == "2 min ago" && ago(l, 7300) == "2 h ago"
 }
 
 test "approving warns about failed checks and conflicts, and only then" {

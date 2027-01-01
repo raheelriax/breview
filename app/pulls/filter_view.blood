@@ -20,7 +20,7 @@ fn draw_chips(s: State, mut v: ui.View<Msg>) {
                         v.text("l", text, ink)
                         v.row("x", ui.Box { w: .Fixed { pt: CHIP_CROSS }, h: .Fixed { pt: CHIP_CROSS }, align: .Center, justify: .Center, style: v.style(row_look(t).with_hover_bg(rgb(t.control_pressed)).with_radius(RADIUS_SMALL)) }) { mut v =>
                             v.on_click(Msg.DropFilter { kind: kind.clone() })
-                            v.describe_label("Remove this filter")
+                            v.describe_label(tr.filter_remove(spoken(s)))
                             icon(mut v, "i", ICON_CLOSE, GLYPH_TINY, t.muted)
                         }
                     }
@@ -58,7 +58,7 @@ fn draw_find(s: State, mut v: ui.View<Msg>, kind: str) {
     v.row("find", ui.Box { style: look, ..search_box(t) }) { mut v =>
         icon(mut v, "i", ICON_SEARCH, GLYPH, t.muted)
         let spec = ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL }, style: bare }
-        if kind == "repo" { v.text_field("field", "Find a repository", field, spec) { move change => Msg.FindRepo(move change) } } else { v.text_field("field", "Find an author", field, spec) { move change => Msg.FindAuthor(move change) } }
+        if kind == "repo" { v.text_field("field", tr.filter_find_repo(spoken(s)), field, spec) { move change => Msg.FindRepo(move change) } } else { v.text_field("field", tr.filter_find_author(spoken(s)), field, spec) { move change => Msg.FindAuthor(move change) } }
         v.on_key(.Escape, ui.Mods {}, Msg.CloseMenus)
         v.on_key(.Down, ui.Mods {}, Msg.StepTick { across: 0, down: 1 })
         v.on_key(.Up, ui.Mods {}, Msg.StepTick { across: 0, down: -1 })
@@ -68,7 +68,7 @@ fn draw_find(s: State, mut v: ui.View<Msg>, kind: str) {
 
 fn draw_kind(s: State, mut v: ui.View<Msg>, kind: str) {
     let t = s.theme
-    menu_head(mut v, t, "head", kind_title(kind))
+    menu_head(mut v, t, "head", kind_title(spoken(s), kind))
     let rows: Vec<Tick> = []
     for k in s.ticks { if k.kind == kind { rows.push(k.clone()) } }
     if !is_long(s, kind) { for k in rows { draw_tick(s, mut v, "o-${k.value}", k) }; return }
@@ -86,8 +86,9 @@ fn draw_kind(s: State, mut v: ui.View<Msg>, kind: str) {
 fn draw_filters(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let box = v.style(arriving(floating(t), menu_motion()))
-    let all = s.prs.len()
-    let told = if s.filters.is_empty() { counted(all, "pull request") } else { "${shown_count(s)} of ${counted(all, "pull request")}" }
+    let l = spoken(s)
+    let all = s.prs.len().to_i64()
+    let told = if s.filters.is_empty() { tr.filter_shown(l, tr.FilterShownArgs { n: all }) } else { tr.filter_shown_of(l, tr.FilterShownOfArgs { n: "${shown_count(s)}", total: all }) }
     v.col("menu", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: SPACE_8, top: MENU_TOP } }) { mut v =>
         v.col("box", ui.Box { w: .Fixed { pt: FILTER_PANEL }, style: box, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
             v.on_click(Msg.Stay)
@@ -101,7 +102,7 @@ fn draw_filters(s: State, mut v: ui.View<Msg>) {
             v.row("foot", ui.Box { h: .Fixed { pt: CONTROL }, align: .Center, pad: ui.Insets { left: SPACE_8 } }) { mut v =>
                 v.text("n", told, v.style(words(.Small, t.muted)))
                 v.row("room", ui.Box { w: .Fill }) { _v => }
-                if !s.filters.is_empty() { link_button(mut v, t, "clear", "Clear filters", LINE_BODY, Msg.ClearFilters) }
+                if !s.filters.is_empty() { link_button(mut v, t, "clear", tr.filter_clear(l), LINE_BODY, Msg.ClearFilters) }
             }
             v.key(.Down, ui.Mods {}, Msg.StepTick { across: 0, down: 1 })
             v.key(.Up, ui.Mods {}, Msg.StepTick { across: 0, down: -1 })

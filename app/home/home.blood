@@ -11,8 +11,8 @@ const RECENT_SHORT: u64 = 2
 const RECENT_MORE: u64 = 10
 
 fn part_key(part: Part) -> str { match part { Part.Ready => "ready", Part.Reviewing => "reviewing", Part.Waiting => "waiting", Part.Feedback => "feedback", Part.Fresh => "fresh", Part.Recent => "recent" } }
-fn part_title(part: Part) -> str {
-    match part { Part.Ready => "Ready to submit", Part.Reviewing => "Agent reviewing", Part.Waiting => "Waiting for you", Part.Feedback => "Agent feedback", Part.Fresh => "New commits since your review", Part.Recent => "Recently reviewed" }
+fn part_title(l: i18n.Translator, part: Part) -> str {
+    match part { Part.Ready => tr.home_ready(l), Part.Reviewing => tr.home_reviewing(l), Part.Waiting => tr.home_waiting(l), Part.Feedback => tr.home_feedback(l), Part.Fresh => tr.home_fresh(l), Part.Recent => tr.home_recent(l) }
 }
 
 fn home_event(mut s: State, line: str) fails { std.json.Bad } {
@@ -31,10 +31,11 @@ fn job_row(s: State, j: u64) -> Option<HomeRow> {
     let job = s.jobs[j]
     if pr_at(s, job.repo, job.number) is .Some(i) {
         let place = "${short_name(job.repo)} #${job.number}"
-        let about = if job.running {
-            if job.total == 0 { "$place · starting" } else { "$place · ${job.done} of ${counted(job.total, "file")} · ${counted(job.notes, "note")} so far" }
-        } else { "$place · ${if job.total == 0 { "could not start" } else { "failed after ${job.done} of ${counted(job.total, "file")} · ${counted(job.notes, "note")} kept" }}" }
-        return .Some(HomeRow { pr: s.prs[i].clone(), about: about, icon: if job.running { "" } else { "failed" }, bugs: 0, checks: 0, line: "", unread: 0 })
+        let (l, done, total, notes) = (spoken(s), "${job.done}", job.total.to_i64(), job.notes.to_i64())
+        let told = if job.running {
+            if total == 0 { tr.home_job_starting(l) } else { tr.home_job_running(l, tr.HomeJobRunningArgs { done: done, total: total, notes: notes }) }
+        } else if total == 0 { tr.home_job_lost(l) } else { tr.home_job_failed(l, tr.HomeJobFailedArgs { done: done, total: total, notes: notes }) }
+        return .Some(HomeRow { pr: s.prs[i].clone(), about: "$place · $told", icon: if job.running { "" } else { "failed" }, bugs: 0, checks: 0, line: "", unread: 0 })
     }
     .None
 }

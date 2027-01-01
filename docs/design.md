@@ -142,6 +142,9 @@ makes `texts.blood` from them with the library [blood-i18n](https://github.com/F
 - A text with a number holds a whole sentence for each form, never a word with an "s" added.
 - Logic never looks at a translated text. It compares keys.
 - Code, branch names, output of git, pull requests and prompts for agents are not translated.
+- Make the file before the code uses a new key, because the generator is compiled together with the app.
+- For Home the service sends facts and times as keys and numbers. `moments.blood` has the words.
+- Headings such as `TABS_AREA` are also the keys that folding is saved under. `heading_words` translates them on the screen only.
 - The service knows the names of settings in English. `setting_words` in `languages.blood` has the translated ones.
 
 To add a language, add its JSON file, its key in `LANGUAGES` in `make.blood`, and its name in the `language` setting in `service/config/settings.py`.

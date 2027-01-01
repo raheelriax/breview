@@ -3,6 +3,15 @@ namespace breview
 @derive(Copy, Eq) pub enum Group { None, Repo, Author, Ticket, Custom }
 pub enum Nav { Area { label: str, count: u64 }, Head { label: str, count: u64, depth: u64 }, Item { pr: u64, depth: u64 }, Rule, Say { text: str, act: str } }
 
+const NO_GROUP: str = "No group"
+const NO_TICKET: str = "No ticket"
+
+fn heading_words(l: i18n.Translator, label: str) -> str {
+    let named: Vec<(str, fn(i18n.Translator) -> str)> = [(TABS_AREA, tr.list_open_tabs), (REST_AREA, tr.list_not_open), (ARCHIVED, tr.list_archived), (NO_GROUP, tr.list_no_group), (NO_TICKET, tr.list_no_ticket)]
+    for (key, name) in named { if key == label { return name(l).clone() } }
+    label.clone()
+}
+
 fn group_named(name: str) -> Group {
     if name == "repo" { return .Repo }
     if name == "author" { return .Author }
@@ -20,8 +29,8 @@ fn keys_of(p: Pr, g: Group) -> Vec<str> {
         Group.None => [""],
         Group.Repo => [p.repo.clone()],
         Group.Author => [p.author.clone()],
-        Group.Custom => if p.custom.is_empty() { ["No group"] } else { [p.custom.clone()] },
-        Group.Ticket => if p.tickets.is_empty() { ["No ticket"] } else { p.tickets.clone() },
+        Group.Custom => if p.custom.is_empty() { [NO_GROUP] } else { [p.custom.clone()] },
+        Group.Ticket => if p.tickets.is_empty() { [NO_TICKET] } else { p.tickets.clone() },
     }
 }
 

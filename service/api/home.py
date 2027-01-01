@@ -11,7 +11,9 @@ from hosts import grouped
 from hosts.answers import PullRequest
 from notes.store import Store
 
-DECIDED = {"APPROVED": ("approved", "you approved"), "CHANGES_REQUESTED": ("changes", "you requested changes"), "COMMENTED": ("commented", "you commented")}
+DECIDED = {"APPROVED": "approved", "CHANGES_REQUESTED": "changes", "COMMENTED": "commented"}
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 KEPT = 54
 NONE = Future()
 NONE.set_result([])
@@ -39,41 +41,40 @@ class Home:
     def event(self, remote: dict | None, reach: str) -> dict:
         repos, known = self.repos, {(p["repo"], p["number"]): p for p in self.store.prs()}
 
-        def row(key, about, pr=None, **more):
+        def row(key, facts, pr=None, **more):
             settings = repos.get(key[0])
             pr = {"session": "", "custom": "", **(pr or {}), **known.get(key, {})}
             if not settings or "title" not in pr:
                 return None
             pr |= {"mode": settings["after_review"], "notes": settings["show_notes"], "confirm": settings["confirm_submit"], "fold": settings["fold_viewed"], "split": settings["diff_view"] == "split"}
-            return {"pr": pr, "about": f"{key[0].split('/')[-1]} #{key[1]} · {about}", "icon": "", "bugs": 0, "checks": 0, "line": "", "unread": 0, **more}
+            return {"pr": pr, "facts": facts, "icon": "", "bugs": 0, "checks": 0, "line": "", "unread": 0, **more}
 
-        ready = [row(key, f"{plural(count, 'pending comment')} · edited {when(edited)}") for key, count, edited in self.store.waiting_drafts()]
+        ready = [row(key, [fact("drafts", count), fact("edited", at=edited)]) for key, count, edited in self.store.waiting_drafts()]
         feedback = []
         for key, notes, seen in self.store.finished_notes():
             fresh = [n for n in notes if n["created"] > seen]
             if fresh and known.get(key, {}).get("state") == "open":
                 worst = min(fresh, key=lambda n: ("bug", "concern").index(n["kind"]) if n["kind"] in ("bug", "concern") else 2)
-                unread = "none read" if len(fresh) == len(notes) else f"{len(fresh)} unread"
-                feedback.append(row(key, f"finished {when(max(n['created'] for n in notes))} · {plural(len(notes), 'note')}, {unread}",
+                feedback.append(row(key, [fact("finished", at=max(n["created"] for n in notes)), fact("notes", len(notes))],
                                     bugs=sum(n["kind"] == "bug" for n in notes), checks=sum(n["kind"] == "concern" for n in notes),
                                     line=diff.shown(first_line(worst["text"])), unread=len(fresh)))
         found = remote or {"waiting": [], "reviewed": []}
-        waiting = [row(key_of(w.pr), f"{w.asked_by} asked {when(w.asked_at)}" if w.asked_by else f"asked {when(w.asked_at)}", asdict(w.pr)) for w in found["waiting"]]
+        waiting = [row(key_of(w.pr), [fact("asked", at=w.asked_at, who=w.asked_by or "")], asdict(w.pr)) for w in found["waiting"]]
         fresh, recent, counts = [], [], {name: {"repo": name, "today": 0, "week": 0, "month": 0} for name in repos}
         days = starts(datetime.now().astimezone())
         for r in found["reviewed"]:
             pr = r.pr
-            icon, said = DECIDED.get(r.decision, ("commented", "you reviewed"))
+            said = DECIDED.get(r.decision, "reviewed")
             for name, start in days.items():
                 if pr.repo in counts and r.times[-1] >= start:
                     counts[pr.repo][name] += 1
             if r.commits and pr.state == "open":
-                fresh.append(row(key_of(pr), f"{plural(r.commits, 'new commit')}, {when(r.pushed)} · {said}", asdict(pr)))
+                fresh.append(row(key_of(pr), [fact("commits", r.commits, r.pushed), fact(said)], asdict(pr)))
             else:
-                ended = f" · {pr.state}" if pr.state != "open" else ""
-                recent.append(row(key_of(pr), f"{said} · {when(r.times[-1])}{ended}", asdict(pr), icon=icon))
+                ended = [fact(pr.state)] if pr.state != "open" else []
+                recent.append(row(key_of(pr), [fact(said), fact("at", at=r.times[-1]), *ended], asdict(pr), icon="commented" if said == "reviewed" else said))
         now = datetime.now()
-        return {"type": "home", "reach": reach, "known": "" if remote is None else "all" if remote["whole"] else "open", "date": f"{now:%A}, {now.day} {now:%B}", "counts": list(counts.values()), "ready": real(ready),
+        return {"type": "home", "reach": reach, "known": "" if remote is None else "all" if remote["whole"] else "open", "date": {"day": DAYS[now.weekday()], "n": now.day, "month": MONTHS[now.month - 1]}, "counts": list(counts.values()), "ready": real(ready),
                 "feedback": real(feedback), "waiting": real(waiting), "fresh": real(fresh), "recent": real(recent)[:KEPT]}
 
 
@@ -85,27 +86,32 @@ def real(rows: list) -> list[dict]:
     return [r for r in rows if r]
 
 
-def plural(count: int, word: str) -> str:
-    return f"{count} {word}{'' if count == 1 else 's'}"
+def fact(key: str, n: int = 0, at: float | None = None, who: str = "") -> dict:
+    """One thing to say about a pull request. The app has the words for it."""
+    return {"key": key, "n": n, "who": who, "when": when(at) if at is not None else moment("")}
+
+
+def moment(unit: str, n: int = 0, day: str = "", month: str = "") -> dict:
+    return {"unit": unit, "n": n, "day": day, "month": month}
 
 
 def first_line(text: str) -> str:
     return next((line.strip("*# ") for line in text.splitlines() if line.strip("*# ")), "")[:200]
 
 
-def when(at: float, now: datetime | None = None) -> str:
+def when(at: float, now: datetime | None = None) -> dict:
     now = now or datetime.now().astimezone()
     then = datetime.fromtimestamp(at, now.tzinfo)
     seconds, days = (now - then).total_seconds(), (now.date() - then.date()).days
     if seconds < 60:
-        return "just now"
+        return moment("now")
     if seconds < 3600:
-        return f"{int(seconds // 60)} min ago"
+        return moment("minutes", int(seconds // 60))
     if days == 0 or seconds < 6 * 3600:
-        return f"{int(seconds // 3600)} h ago"
+        return moment("hours", int(seconds // 3600))
     if days == 1:
-        return "yesterday"
-    return f"{then:%A}" if days < 7 else f"{then.day} {then:%b}"
+        return moment("yesterday")
+    return moment("weekday", day=DAYS[then.weekday()]) if days < 7 else moment("date", then.day, month=MONTHS[then.month - 1])
 
 
 @cache
