@@ -1,17 +1,27 @@
 """The reviewer's draft, and posting it."""
 
-import subprocess
+import subprocess, threading
+from pathlib import Path
 
 import localgit
+from api.answers import Answers
+from api.chats import Chats
+from api.overview import Overview
+from api.pulls import Pulls
+from api.repos import Repos
 from pulls import diff, posting
 from hosts import get
-from notes.store import taken
+from notes.store import Store, taken
 
 
 DECISIONS = {"comment": "COMMENTED", "approve": "APPROVED", "request_changes": "CHANGES_REQUESTED"}
 
 
 class Drafts:
+    def __init__(self, store: Store, cache: Path, repos: Repos, answers: Answers, chats: Chats, pulls: Pulls, overview: Overview):
+        self.store, self.cache, self.repos, self.posting = store, cache, repos, threading.Lock()
+        self.answers, self.chats, self.pulls, self.overview = answers, chats, pulls, overview
+
     def draft(self, args, emit):
         repo, number, action = self.repos[args["repo"]], int(args["number"]), args["action"]
         name, body = repo["name"], str(args["body"]).strip()

@@ -29,9 +29,9 @@ def submit(_repo, _number, payload):
 
 
 host.submit, host.own_comments = submit, lambda *_: github
-finish = lambda: app.after_review(app.repos["o/r"], 1, {"a.ts": "1"}, "h1", True, 0, lambda _: None, "Report")
+finish = lambda: app.drafts.after_review(app.repos["o/r"], 1, {"a.ts": "1"}, "h1", True, 0, lambda _: None, "Report")
 drafts = lambda: app.store.drafts("o/r", 1)
-change = lambda action, **more: app.draft({"repo": "o/r", "number": 1, "action": action, "id": "", "body": "", **more}, events.append)
+change = lambda action, **more: app.drafts.draft({"repo": "o/r", "number": 1, "action": action, "id": "", "body": "", **more}, events.append)
 
 
 def shown():
@@ -40,7 +40,7 @@ def shown():
 
 
 def post(summary=""):
-    app.submit({"repo": "o/r", "number": 1, "summary": summary, "verdict": "comment", "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
+    app.drafts.submit({"repo": "o/r", "number": 1, "summary": summary, "verdict": "comment", "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
     return events[-1]["text"]
 
 

@@ -56,7 +56,7 @@ def started(adapter):
 def post(app, verdict, last=3):
     app.store.add_draft("acme/orders", 7, {**{k: note[k] for k in ("path", "side", "code")}, "first": 2, "last": last, "code": "same\n++new\u27e8U+202E\u27e9\n", "body": f"for {verdict}", "origin": ""}, own=True)
     said = []
-    app.submit({"repo": "acme/orders", "number": 7, "summary": "", "verdict": verdict, "head": git_head(), "ids": [f"d{d['id']}" for d in app.store.drafts("acme/orders", 7)]}, said.append)
+    app.drafts.submit({"repo": "acme/orders", "number": 7, "summary": "", "verdict": verdict, "head": git_head(), "ids": [f"d{d['id']}" for d in app.store.drafts("acme/orders", 7)]}, said.append)
     return said[-1]["text"]
 
 

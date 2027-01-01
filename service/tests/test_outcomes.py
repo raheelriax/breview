@@ -38,7 +38,7 @@ def post(choice="comment", summary="", **answers):
     """The text the reviewer sees, and whether it came as an error."""
     answer.clear(); answer.update({"rest": "posted", "verdict": "posted", "error": "", **answers}); events.clear()
     try:
-        app.submit({"repo": "o/r", "number": 1, "summary": summary, "verdict": choice, "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
+        app.drafts.submit({"repo": "o/r", "number": 1, "summary": summary, "verdict": choice, "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
     except RuntimeError as error:
         assert not [e for e in events if e["type"] == "posted"] and [e for e in events if e["type"] == "answers"], "the draft is shown again as it is now"
         return str(error), True

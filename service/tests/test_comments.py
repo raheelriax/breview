@@ -61,7 +61,7 @@ chats.sdk.ask, service.workspaces.prepare, chats.others.gather = answer, lambda 
 service.answers.emit = lambda *_: heard.append({"type": "answers"})
 ask = lambda: service.chats.chat({"repo": "acme/orders", "number": 7, "question": "Post it", "again": 0}, hear)
 cards = lambda: [[(c["id"], c["state"], c["body"]) for c in t["comments"]] for t in [e for e in heard if e["type"] == "chat"][-1]["talks"]]
-act = lambda action, id, body="", head="h1": service.draft({"repo": "acme/orders", "number": 7, "action": action, "id": id, "body": body, "verdict": "comment", "head": head}, hear)
+act = lambda action, id, body="", head="h1": service.drafts.draft({"repo": "acme/orders", "number": 7, "action": action, "id": id, "body": body, "verdict": "comment", "head": head}, hear)
 
 store.set_summary("acme/orders", 7, "My own summary", "approve")
 ask()

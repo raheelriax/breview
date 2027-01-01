@@ -25,12 +25,12 @@ PLACE = {k: note[k] for k in ("path", "side", "first", "last")}
 
 def draft(action, **more):
     events.clear()
-    app.draft({"repo": "o/r", "number": 1, "action": action, "id": "", "body": "", "thread": "", "resolve": False, "head": "h1", **PLACE, **more}, events.append)
+    app.drafts.draft({"repo": "o/r", "number": 1, "action": action, "id": "", "body": "", "thread": "", "resolve": False, "head": "h1", **PLACE, **more}, events.append)
 
 
 def post(verdict="comment"):
     events.clear()
-    app.submit({"repo": "o/r", "number": 1, "summary": "", "verdict": verdict, "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
+    app.drafts.submit({"repo": "o/r", "number": 1, "summary": "", "verdict": verdict, "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
     return events[-1]["text"]
 
 

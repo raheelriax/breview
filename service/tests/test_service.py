@@ -23,24 +23,24 @@ origin.own_comments = lambda *_: []
 origin.submit = lambda _repo, _number, review: sent.append(review) or all_posted(review)
 app.store.add_note("o/r", 1, note)
 told = []
-finish = lambda mode, complete=True, since=0: (fake.update(after_review=mode), app.after_review(fake, 1, {"a.ts": "1"}, "h1", complete, since, told.append))[1]
+finish = lambda mode, complete=True, since=0: (fake.update(after_review=mode), app.drafts.after_review(fake, 1, {"a.ts": "1"}, "h1", complete, since, told.append))[1]
 bodies = lambda: [x["body"] for x in app.store.drafts("o/r", 1)]
 finish("notes"); assert bodies() == []
 finish("draft"); finish("draft"); assert bodies() == ["Possible bug: wrong @sam"] and app.store.summary("o/r", 1)[0] == "Found 1 possible bug." and not sent
-app.draft({"repo": "o/r", "number": 1, "action": "remove", "id": "d1", "body": ""}, events.append)
+app.drafts.draft({"repo": "o/r", "number": 1, "action": "remove", "id": "d1", "body": ""}, events.append)
 finish("draft"); assert bodies() == [], "a removed comment must stay removed"
 manual = {"repo": "o/r", "number": 1, "action": "add", "id": "", "path": "a.ts", "side": "new", "first": 1, "last": 1, "code": "one\n", "body": "mine", "origin": ""}
-app.draft(manual, events.append); app.store.add_note("o/r", 1, {**note, "text": "second"})
+app.drafts.draft(manual, events.append); app.store.add_note("o/r", 1, {**note, "text": "second"})
 finish("post"); assert not sent and bodies() == ["mine", "Possible bug: second"], "own comments are never posted automatically"
 
 
 submit = {"repo": "o/r", "number": 1, "summary": "Hi", "verdict": "approve", "head": "h1", "ids": [f"d{x['id']}" for x in app.store.drafts("o/r", 1)]}
-refused(lambda: app.submit({**submit, "ids": submit["ids"] + ["d99"]}, events.append), "draft changed")
-refused(lambda: app.submit(submit, events.append), "your own pull request")
-remote["head"] = "h2"; refused(lambda: app.submit({**submit, "verdict": "comment"}, events.append), "New commits"); remote["head"] = "h1"
-refused(lambda: app.submit({**submit, "verdict": "comment", "head": "h0"}, events.append), "New commits")
+refused(lambda: app.drafts.submit({**submit, "ids": submit["ids"] + ["d99"]}, events.append), "draft changed")
+refused(lambda: app.drafts.submit(submit, events.append), "your own pull request")
+remote["head"] = "h2"; refused(lambda: app.drafts.submit({**submit, "verdict": "comment"}, events.append), "New commits"); remote["head"] = "h1"
+refused(lambda: app.drafts.submit({**submit, "verdict": "comment", "head": "h0"}, events.append), "New commits")
 assert not sent and len(bodies()) == 2
-app.submit({**submit, "verdict": "comment"}, events.append)
+app.drafts.submit({**submit, "verdict": "comment"}, events.append)
 assert [(c["last"], c["body"]) for c in sent[0]["comments"]] == [(1, "mine"), (3, "Possible bug: second")] and sent[0]["verdict"] == "comment"
 assert bodies() == [] and events[-1]["text"] == "Posted 2 comments to GitHub"
 app.store.add_note("o/r", 1, {**note, "text": "third"})
