@@ -1,0 +1,80 @@
+{
+  "settings": {
+    "title": "Réglages",
+    "back": "Retour",
+    "appearance": "Apparence",
+    "connections": "Connexions",
+    "guide": "Guide de configuration",
+    "about": "À propos",
+    "all_repositories": "Tous les dépôts",
+    "add_repository": "Ajouter un dépôt",
+    "remove_repository": "Retirer de BReview",
+    "use_default": "Rétablir"
+  },
+  "language": {
+    "label": "Langue",
+    "about": "La langue de BReview. Ce qui n'est pas encore traduit reste en anglais."
+  },
+  "theme": {
+    "label": "Thème",
+    "about": "Les couleurs de l'application.",
+    "dark": "Sombre",
+    "light": "Clair"
+  },
+  "tint": {
+    "label": "Couleur de l'agent",
+    "about": "Marque ce que l'agent écrit et les boutons pour l'interroger.",
+    "violet": "Violet",
+    "blue": "Bleu",
+    "teal": "Bleu canard",
+    "green": "Vert",
+    "orange": "Orange",
+    "pink": "Rose",
+    "grey": "Gris"
+  },
+  "appearance": {
+    "about": "L'aspect de BReview sur ce Mac.",
+    "colours": "Couleurs",
+    "pictures": "Images",
+    "preview": "Aperçu"
+  },
+  "picture": {
+    "mine": "Mon image",
+    "mine_about": "Affichée à côté de vos commentaires, dans BReview uniquement.",
+    "mine_about_service": "Affichée à côté de vos commentaires, dans BReview uniquement. {service} garde votre image {service}.",
+    "agent": "Image de l'agent",
+    "agent_about": "Affichée à côté de tout ce que l'agent écrit. Vous seul voyez votre choix.",
+    "change": "Modifier",
+    "from_service": "Image {service}",
+    "icons": "Icônes intégrées",
+    "choose": "Choisir une image",
+    "choose_another": "Choisir une autre image"
+  },
+  "look": {
+    "initials": "Initiales",
+    "image": "Votre image",
+    "person": "Personne",
+    "sparkle": "Étincelle",
+    "wand": "Baguette",
+    "star": "Étoile",
+    "bolt": "Éclair",
+    "flame": "Flamme",
+    "leaf": "Feuille",
+    "moon": "Lune",
+    "eye": "Œil",
+    "cube": "Cube",
+    "hexagon": "Hexagone",
+    "chip": "Puce",
+    "terminal": "Terminal"
+  },
+  "sample": {
+    "agent": "Agent",
+    "bug": "Bug possible",
+    "lines": "lignes 44–46 · visible par vous seul",
+    "note": "Une nouvelle tentative peut rembourser deux fois. Si la première requête atteint le prestataire mais que la réponse expire, le même remboursement est renvoyé.",
+    "you_asked": "Vous avez demandé",
+    "question": "Le prestataire accepte-t-il une clé d'idempotence ?",
+    "private": "privé",
+    "answer": "Oui, pour les paiements, mais pas encore pour les remboursements."
+  }
+}

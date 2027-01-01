@@ -4,17 +4,17 @@ const TINT_SETTING: str = "agent_color"
 
 @derive(Copy) pub struct Paint { agent: u32, soft: u32, control: u32 }
 
-pub struct Tint { key: str, label: str, dark: Paint, light: Paint }
+pub struct Tint { key: str, label: fn(i18n.Translator) -> str, dark: Paint, light: Paint }
 
 // The agent's colours to choose from. Red is left out, as it marks problems. The first one is the themes' own.
 fn tints() -> Vec<Tint> { [
-    Tint { key: "violet", label: "Violet", dark: Paint { agent: 0xb69cff, soft: 0x1a1730, control: 0x2b2645 }, light: Paint { agent: 0x6639ba, soft: 0xf4effd, control: 0xe8defa } },
-    Tint { key: "blue", label: "Blue", dark: Paint { agent: 0x79b8ff, soft: 0x0f1d30, control: 0x1b3352 }, light: Paint { agent: 0x0550ae, soft: 0xeaf3ff, control: 0xd3e6ff } },
-    Tint { key: "teal", label: "Teal", dark: Paint { agent: 0x4fd1c5, soft: 0x0d2422, control: 0x173f3b }, light: Paint { agent: 0x0b5a62, soft: 0xe3f6f5, control: 0xc9ecea } },
-    Tint { key: "green", label: "Green", dark: Paint { agent: 0x7ee787, soft: 0x10241a, control: 0x1c4028 }, light: Paint { agent: 0x116329, soft: 0xe8f7ec, control: 0xcfeed7 } },
-    Tint { key: "orange", label: "Orange", dark: Paint { agent: 0xffa657, soft: 0x2a1a0d, control: 0x4a2e15 }, light: Paint { agent: 0x853d00, soft: 0xfff1e5, control: 0xffdfc7 } },
-    Tint { key: "pink", label: "Pink", dark: Paint { agent: 0xff9bce, soft: 0x2b1524, control: 0x4a2440 }, light: Paint { agent: 0x99286e, soft: 0xfdeef6, control: 0xf9d9ea } },
-    Tint { key: "grey", label: "Grey", dark: Paint { agent: 0xb7bfc9, soft: 0x1b2027, control: 0x2f363f }, light: Paint { agent: 0x424a53, soft: 0xeef1f4, control: 0xdde2e7 } },
+    Tint { key: "violet", label: tr.tint_violet, dark: Paint { agent: 0xb69cff, soft: 0x1a1730, control: 0x2b2645 }, light: Paint { agent: 0x6639ba, soft: 0xf4effd, control: 0xe8defa } },
+    Tint { key: "blue", label: tr.tint_blue, dark: Paint { agent: 0x79b8ff, soft: 0x0f1d30, control: 0x1b3352 }, light: Paint { agent: 0x0550ae, soft: 0xeaf3ff, control: 0xd3e6ff } },
+    Tint { key: "teal", label: tr.tint_teal, dark: Paint { agent: 0x4fd1c5, soft: 0x0d2422, control: 0x173f3b }, light: Paint { agent: 0x0b5a62, soft: 0xe3f6f5, control: 0xc9ecea } },
+    Tint { key: "green", label: tr.tint_green, dark: Paint { agent: 0x7ee787, soft: 0x10241a, control: 0x1c4028 }, light: Paint { agent: 0x116329, soft: 0xe8f7ec, control: 0xcfeed7 } },
+    Tint { key: "orange", label: tr.tint_orange, dark: Paint { agent: 0xffa657, soft: 0x2a1a0d, control: 0x4a2e15 }, light: Paint { agent: 0x853d00, soft: 0xfff1e5, control: 0xffdfc7 } },
+    Tint { key: "pink", label: tr.tint_pink, dark: Paint { agent: 0xff9bce, soft: 0x2b1524, control: 0x4a2440 }, light: Paint { agent: 0x99286e, soft: 0xfdeef6, control: 0xf9d9ea } },
+    Tint { key: "grey", label: tr.tint_grey, dark: Paint { agent: 0xb7bfc9, soft: 0x1b2027, control: 0x2f363f }, light: Paint { agent: 0x424a53, soft: 0xeef1f4, control: 0xdde2e7 } },
 ] }
 
 fn tinted(t: Theme, key: str) -> Theme {
@@ -27,8 +27,8 @@ fn tinted(t: Theme, key: str) -> Theme {
     t
 }
 
-fn tint_choices() -> Vec<Choice> {
+fn tint_choices(l: i18n.Translator) -> Vec<Choice> {
     let out: Vec<Choice> = []
-    for x in tints() { out.push(Choice { value: x.key.clone(), label: x.label.clone() }) }
+    for x in tints() { out.push(Choice { value: x.key.clone(), label: (x.label)(l).clone() }) }
     out
 }

@@ -42,6 +42,7 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 | `app/review` | Running agent reviews, the draft and the submit window |
 | `app/settings` | The settings screen and the setup guide |
 | `app/theme` | Colours, text styles, sizes, icon names and animation timings |
+| `app/languages` | The texts in each language, and the file that is made from them |
 | `app/ui` | The window, its layout and menus, the header and shared widgets |
 | `service/api` | The HTTP server, and one file per group of requests |
 | `service/agents` | Running each agent, what it may read, prompts, checkouts and reviews |
@@ -130,6 +131,20 @@ Views never contain a colour, size, font, icon name or animation timing. They us
 To add a theme, copy `dark.blood`, rename its function, change the colours and add one line to `themes.blood`. It then appears
 under Settings, Appearance. A missing colour does not compile. `python -m tests design` fails when a view has a value of its
 own, or when text in any theme has a contrast below 4.5:1.
+
+## Languages
+
+Texts of the app are in `app/languages`, one JSON file per language with the same keys. `blood run breview.languages.main`, started in `app`,
+makes `texts.blood` from them with the library [blood-i18n](https://github.com/FernandoX7/blood-i18n). Never edit that file by hand.
+
+- The key `theme.dark` becomes the function `tr.theme_dark(spoken(s))`, so a wrong key does not compile.
+- A key that is missing in one language is refused, and a test fails when `texts.blood` is older than the JSON files.
+- A text with a number holds a whole sentence for each form, never a word with an "s" added.
+- Logic never looks at a translated text. It compares keys.
+- Code, branch names, output of git, pull requests and prompts for agents are not translated.
+- The service knows the names of settings in English. `setting_words` in `languages.blood` has the translated ones.
+
+To add a language, add its JSON file, its key in `LANGUAGES` in `make.blood`, and its name in the `language` setting in `service/config/settings.py`.
 
 ## Approaches considered
 

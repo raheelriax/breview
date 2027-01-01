@@ -1,0 +1,80 @@
+{
+  "settings": {
+    "title": "Settings",
+    "back": "Back",
+    "appearance": "Appearance",
+    "connections": "Connections",
+    "guide": "Setup guide",
+    "about": "About",
+    "all_repositories": "All repositories",
+    "add_repository": "Add repository",
+    "remove_repository": "Remove from BReview",
+    "use_default": "Use default"
+  },
+  "language": {
+    "label": "Language",
+    "about": "The language of BReview. Parts that are not translated yet stay in English."
+  },
+  "theme": {
+    "label": "Theme",
+    "about": "The colours of the app.",
+    "dark": "Dark",
+    "light": "Light"
+  },
+  "tint": {
+    "label": "Agent colour",
+    "about": "Marks everything the agent writes, and the buttons that ask it something.",
+    "violet": "Violet",
+    "blue": "Blue",
+    "teal": "Teal",
+    "green": "Green",
+    "orange": "Orange",
+    "pink": "Pink",
+    "grey": "Grey"
+  },
+  "appearance": {
+    "about": "How BReview looks on this Mac.",
+    "colours": "Colours",
+    "pictures": "Pictures",
+    "preview": "Preview"
+  },
+  "picture": {
+    "mine": "My picture",
+    "mine_about": "Shown beside your comments in BReview only.",
+    "mine_about_service": "Shown beside your comments in BReview only. {service} keeps your {service} picture.",
+    "agent": "Agent picture",
+    "agent_about": "Shown beside everything the agent writes. Only you see your choice.",
+    "change": "Change",
+    "from_service": "{service} picture",
+    "icons": "Built-in icons",
+    "choose": "Choose image",
+    "choose_another": "Choose another image"
+  },
+  "look": {
+    "initials": "Initials",
+    "image": "Your image",
+    "person": "Person",
+    "sparkle": "Sparkle",
+    "wand": "Wand",
+    "star": "Star",
+    "bolt": "Bolt",
+    "flame": "Flame",
+    "leaf": "Leaf",
+    "moon": "Moon",
+    "eye": "Eye",
+    "cube": "Cube",
+    "hexagon": "Hexagon",
+    "chip": "Chip",
+    "terminal": "Terminal"
+  },
+  "sample": {
+    "agent": "Agent",
+    "bug": "Possible bug",
+    "lines": "lines 44–46 · only you see this",
+    "note": "A retry can refund twice. If the first request reaches the provider but the response times out, the same refund is sent again.",
+    "you_asked": "You asked",
+    "question": "Does the provider accept an idempotency key?",
+    "private": "private",
+    "answer": "Yes, for charges, but not yet for refunds."
+  }
+}

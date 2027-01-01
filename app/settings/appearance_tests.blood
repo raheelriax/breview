@@ -36,7 +36,7 @@ test "a chosen icon becomes the mark everywhere, and an image keeps the last ico
     press(mut s, Msg.StepMark { by: 6 })
     assert marks_for("agent")[s.mark_at] == ICON_HEXAGON
     press(mut s, Msg.ChooseLook { who: "agent", look: ICON_BOLT })
-    assert s.picking == "" && s.mark == ICON_BOLT && look_name(s.looks.agent) == "Bolt"
+    assert s.picking == "" && s.mark == ICON_BOLT && look_name(spoken(s), s.looks.agent) == "Bolt"
     press(mut s, Msg.ChooseLook { who: "agent", look: "image" })
     assert s.mark == ICON_BOLT && s.looks.agent == "image"
     press(mut s, Msg.PickImage { who: "me" })

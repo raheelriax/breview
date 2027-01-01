@@ -41,7 +41,16 @@ for where, bad in (("a/b", "dark"), ("", "../x"), ("", "")):
         pass
 assert whole["defaults"]["theme"] == "light"
 settings.change(whole, "", "agent_color", "teal")
-assert [i["value"] for i in settings.listing(whole, None) if i["section"] == "Appearance"] == ["light", "teal"]
+assert [i["value"] for i in settings.listing(whole, None) if i["section"] == "Appearance"] == ["en", "light", "teal"]
+settings.change(whole, "", "language", "es")
+assert whole["defaults"]["language"] == "es"
+for where, bad in (("a/b", "fr"), ("", "de"), ("", "")):
+    try:
+        settings.change(whole, where, "language", bad)
+        raise AssertionError((where, bad))
+    except ValueError:
+        pass
+assert whole["defaults"]["language"] == "es"
 
 with tempfile.TemporaryDirectory() as folder:
     ours = Path(folder) / ".claude"

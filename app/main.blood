@@ -82,10 +82,11 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             if s.want_fill { s.want_fill = false; Native.fill_screen() }
             if auth.is_empty() {
                 let lines = std.sys.Fs.read_text(std.os.args()[0])?.lines()
-                if lines.len() < 5 { r.set_idle_wait_ms(8); continue }
+                if lines.len() < 6 { r.set_idle_wait_ms(8); continue }
                 port = std.num.parse_u64(lines[0])?.to_u16()
                 s.theme = tinted(theme_named(lines[2]), lines[4])
                 s.still = lines[3] == "still"
+                s.language = language_named(lines[5])
                 auth = move lines
                 r.invalidate(Win.Main)
             }

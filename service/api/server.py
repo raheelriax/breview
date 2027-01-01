@@ -68,6 +68,6 @@ def main():
     store.forget_unsaved()
     server.service = Service(store, settings.CACHE, settings.CONFIG, *sys.argv[2:4])
     with os.fdopen(os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
-        theme, tint = (settings.read(settings.CONFIG).get("defaults", {}).get(key, settings.BY_KEY[key]["default"]) for key in ("theme", "agent_color"))
-        out.write(f"{server.server_port}\n{server.token}\n{theme}\n{motion()}\n{tint}\n")
+        theme, tint, language = (settings.read(settings.CONFIG).get("defaults", {}).get(key, settings.BY_KEY[key]["default"]) for key in ("theme", "agent_color", "language"))
+        out.write(f"{server.server_port}\n{server.token}\n{theme}\n{motion()}\n{tint}\n{language}\n")
     server.serve_forever()
