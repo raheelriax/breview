@@ -1,17 +1,27 @@
 """The reviewer's draft, and posting it."""
 
-import subprocess
+import subprocess, threading
+from pathlib import Path
 
 import localgit
+from api.answers import Answers
+from api.chats import Chats
+from api.overview import Overview
+from api.pulls import Pulls
+from api.repos import Repos
 from pulls import diff, posting
 from hosts import get
-from notes.store import taken
+from notes.store import Store, taken
 
 
 DECISIONS = {"comment": "COMMENTED", "approve": "APPROVED", "request_changes": "CHANGES_REQUESTED"}
 
 
 class Drafts:
+    def __init__(self, store: Store, cache: Path, repos: Repos, answers: Answers, chats: Chats, pulls: Pulls, overview: Overview):
+        self.store, self.cache, self.repos, self.posting = store, cache, repos, threading.Lock()
+        self.answers, self.chats, self.pulls, self.overview = answers, chats, pulls, overview
+
     def draft(self, args, emit):
         repo, number, action = self.repos[args["repo"]], int(args["number"]), args["action"]
         name, body = repo["name"], str(args["body"]).strip()
@@ -45,7 +55,7 @@ class Drafts:
             raise ValueError("Your draft changed. Check it, then submit again")
         text = self.send(repo, number, args["summary"], args["verdict"], drafts, args["head"], emit)
         self.show_draft(repo, number, emit)
-        self.emit_prs(emit)
+        self.pulls.emit_prs(emit)
         emit({"type": "posted", "text": text})
 
     def send(self, repo, number, summary, verdict, drafts, head, emit) -> str:
@@ -74,9 +84,9 @@ class Drafts:
 
     def show_draft(self, repo, number, emit):
         name, clone = repo["name"], get(repo).bare_clone(repo, self.cache)
-        self.emit_answers(clone, name, number, emit)
+        self.answers.emit(clone, name, number, emit)
         if self.store.chat_drafts(name, number):
-            self.emit_chat(clone, name, number, emit)
+            self.chats.emit_chat(clone, name, number, emit)
 
     def post(self, repo, number, summary, verdict, drafts, head) -> str:
         """Without a summary, the one in the draft is left alone."""

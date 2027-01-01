@@ -7,6 +7,7 @@ import hosts, localgit
 from hosts import github
 from api import home
 from api.service import Service
+from notes import share
 from hosts.answers import Seen
 from hosts.contract import Features, mismatches
 from notes.store import Store
@@ -44,8 +45,8 @@ def started(adapter):
     folder, events = Path(tempfile.mkdtemp()), []
     (folder / "config.json").write_text(json.dumps({"guided": True, "repos": [{"name": "acme/orders", "connection": "test", "share": True}]}))
     app = Service(Store(folder / "s.sqlite"), folder, folder / "config.json")
-    app.list_prs({}, events.append)
-    app.open_pr({"repo": "acme/orders", "number": 7}, events.append)
+    app.pulls.list_prs({}, events.append)
+    app.pulls.open_pr({"repo": "acme/orders", "number": 7}, events.append)
     app.standing.status({"action": "load", "repo": "acme/orders", "number": 7, "url": ""}, events.append)
     app.home.show({}, events.append)
     assert not [e for e in events if e["type"] in ("error", "status_failed")], events
@@ -55,7 +56,7 @@ def started(adapter):
 def post(app, verdict, last=3):
     app.store.add_draft("acme/orders", 7, {**{k: note[k] for k in ("path", "side", "code")}, "first": 2, "last": last, "code": "same\n++new\u27e8U+202E\u27e9\n", "body": f"for {verdict}", "origin": ""}, own=True)
     said = []
-    app.submit({"repo": "acme/orders", "number": 7, "summary": "", "verdict": verdict, "head": git_head(), "ids": [f"d{d['id']}" for d in app.store.drafts("acme/orders", 7)]}, said.append)
+    app.drafts.submit({"repo": "acme/orders", "number": 7, "summary": "", "verdict": verdict, "head": git_head(), "ids": [f"d{d['id']}" for d in app.store.drafts("acme/orders", 7)]}, said.append)
     return said[-1]["text"]
 
 
@@ -86,22 +87,22 @@ assert [e["type"] for e in events].index("origins") < [e["type"] for e in events
 
 def keys(app):
     said = []
-    app.settings({"action": "show", "repo": "acme/orders", "key": "", "value": ""}, said.append)
+    app.options.settings({"action": "show", "repo": "acme/orders", "key": "", "value": ""}, said.append)
     return {item["key"] for item in said[-1]["items"]}
 
 
 assert "share" not in keys(bare_app) and "save_notes" in keys(bare_app)
-refused(lambda: bare_app.settings({"action": "set", "repo": "acme/orders", "key": "share", "value": "on"}, events.append), "Plainhub does not support team notes")
-assert lookups.state(repo, 7) == {} and not bare_app.shares(repo) and others.read_one(repo, 7).startswith("acme/orders#7 Retry orders\nopen, by bo")
+refused(lambda: bare_app.options.settings({"action": "set", "repo": "acme/orders", "key": "share", "value": "on"}, events.append), "Plainhub does not support team notes")
+assert lookups.state(repo, 7) == {} and not share.on(repo) and others.read_one(repo, 7).startswith("acme/orders#7 Retry orders\nopen, by bo")
 assert hosts.parse_link("https://code.example/acme/orders/7") == ("acme/orders", 7) and hosts.parse_link("https://elsewhere.example/7") is None
 
 nothing = type("Nothing", (Bare,), {"name": "Codeonly", "features": Features()})()
 hosts.CONNECTIONS["test"], before = nothing, len(bare_app.store.prs())
-bare_app.refresh(repo); bare_app.refresh_mine(); bare_app.standing.refresh()
-refused(lambda: bare_app.open_pr({"repo": "acme/orders", "number": 7}, events.append), "Codeonly does not support pull requests")
+bare_app.pulls.refresh(repo); bare_app.pulls.refresh_mine(); bare_app.standing.refresh()
+refused(lambda: bare_app.pulls.open_pr({"repo": "acme/orders", "number": 7}, events.append), "Codeonly does not support pull requests")
 assert len(bare_app.store.prs()) == before
 listed = []
-bare_app.emit_prs(listed.append)
+bare_app.pulls.emit_prs(listed.append)
 assert before and listed[0]["prs"] == [], "without pull requests nothing is listed"
 
 for lacks in ("waiting", "reviewed"):
@@ -112,11 +113,11 @@ for lacks in ("waiting", "reviewed"):
     assert [len(found["waiting"]) for found in home.from_hosts([repo])] == ([0, 0] if lacks == "waiting" else [1, 1]), "only what it can answer is asked"
 
 full = Full()
-real, Service.shares = Service.shares, lambda *_: False
+real, share.on = share.on, lambda *_: False
 full_app, events = started(full)
-Service.shares = real
+share.on = real
 assert of("prs")[-1]["prs"][0]["checks"] == "failed" and of("prs")[-1]["prs"][0]["mine"] == "approved" and of("standing")[0]["merge"] == "conflicts"
-assert len(of("home")[-1]["waiting"]) == 1 and full_app.shares(full_app.repos["acme/orders"])
+assert len(of("home")[-1]["waiting"]) == 1 and share.on(full_app.repos["acme/orders"])
 assert "share" in keys(full_app)
 full.author = "me"
 assert post(full_app, "approve") == "Posted 1 comment to Fullhub" and [(c["first"], c["last"]) for c in full.sent[0]["comments"]] == [(2, 3)]
@@ -126,13 +127,13 @@ assert lookups.state(full_app.repos["acme/orders"], 7) == {"state": "open", "mer
 
 def ticked(app):
     said = []
-    app.open_pr({"repo": "acme/orders", "number": 7}, said.append)
+    app.pulls.open_pr({"repo": "acme/orders", "number": 7}, said.append)
     return {f["path"] for e in said if e["type"] == "files" for f in e["files"] if f["viewed"]}, [e["text"] for e in said if e["type"] == "error"]
 
 
 def tick(app, on):
     digest = next(f["digest"] for e in events if e["type"] == "files" for f in e["files"] if f["path"] == "a.ts")
-    app.set_viewed({"repo": "acme/orders", "number": 7, "path": "a.ts", "digest": digest, "head": git_head(), "on": on}, events.append)
+    app.pulls.set_viewed({"repo": "acme/orders", "number": 7, "path": "a.ts", "digest": digest, "head": git_head(), "on": on}, events.append)
 
 
 def down(*_):
@@ -220,7 +221,7 @@ def told(**state):
     away = Away()
     vars(away).update(state)
     hosts.CONNECTIONS["test"], events = away, []
-    bare_app.list_prs({}, events.append)
+    bare_app.pulls.list_prs({}, events.append)
     return next(e["ids"] for e in events if e["type"] == "signed_out")
 
 

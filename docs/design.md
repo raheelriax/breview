@@ -51,6 +51,8 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 | `service/notes` | The local store, and sharing notes through git |
 | `service/config` | Settings, the setup guide and `breview init` |
 
+- `service/api/service.py` makes one object per group of requests and hands it only what it needs. The repositories and the config file belong to
+  `repos.py`; every group shares that one object and none of them keeps a list of its own.
 - Files ending in `_view.blood` only draw. The logic sits beside them in the same folder.
 - App tests are next to the code as `*_tests.blood`. Service tests are in `service/tests`, one file per area.
 - Folders in `app` share one namespace, which is how Blood's own apps are laid out.

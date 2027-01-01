@@ -13,12 +13,12 @@ from notes.store import Store
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         service, token = self.server.service, self.server.token
-        routes = {"/prs": service.list_prs, "/open": service.open_pr, "/viewed": service.set_viewed, "/overview": service.overview.show, "/resolve": service.overview.resolve, "/reply": service.overview.reply,
-                  "/prefs": service.set_prefs, "/custom": service.set_custom, "/prepare": service.prepare,
-                  "/ask": service.ask, "/chat": service.chat, "/chats": service.chats, "/review": service.review, "/prompt": service.prompt,
-                  "/draft": service.draft, "/settings": service.settings, "/guide": service.guide, "/submit": service.submit,
+        routes = {"/prs": service.pulls.list_prs, "/open": service.pulls.open_pr, "/viewed": service.pulls.set_viewed, "/overview": service.overview.show, "/resolve": service.overview.resolve, "/reply": service.overview.reply,
+                  "/prefs": service.pulls.set_prefs, "/custom": service.pulls.set_custom, "/prepare": service.reviews.prepare,
+                  "/ask": service.questions.ask, "/chat": service.chats.chat, "/chats": service.chats.show, "/review": service.reviews.review, "/prompt": service.reviews.prompt,
+                  "/draft": service.drafts.draft, "/settings": service.options.settings, "/guide": service.options.guide, "/submit": service.drafts.submit,
                   "/home": service.home.show, "/see": service.home.see, "/pictures": service.pictures.show, "/status": service.standing.status, "/update": service.updates.update, "/keep": service.updates.keep,
-                  "/connections": service.connections, "/add": service.add}
+                  "/connections": service.connections.show, "/add": service.adding.add}
         if not hmac.compare_digest(self.headers.get("Authorization", ""), f"Bearer {token}") or self.path not in routes:
             self.send_error(403)
             return

@@ -1,15 +1,24 @@
 """Private questions about a whole pull request. They are never shared or posted."""
 import asyncio, subprocess
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import localgit
 from agents import cli, comments, prompts, review, sdk
+from agents.workspace import Workspaces
+from api.answers import Answers
+from api.elsewhere import Elsewhere
+from api.repos import Repos
 from config import settings
 from pulls import diff, others
 from hosts import get
+from notes.store import Store
 
 
 class Chats:
+    def __init__(self, store: Store, cache: Path, repos: Repos, workspaces: Workspaces, answers: Answers, elsewhere: Elsewhere):
+        self.store, self.cache, self.repos, self.workspaces, self.answers, self.elsewhere = store, cache, repos, workspaces, answers, elsewhere
+
     def chat(self, args, emit):
         repo, number = self.repos[args["repo"]], int(args["number"])
         name, question = repo["name"], args["question"].strip()
@@ -27,7 +36,7 @@ class Chats:
             about, rest = about.result(), rest.result()
         more, *tools = self.elsewhere.offer(repo, question, emit)
         names, _ = localgit.changes(clone, number, [])
-        notes = [prompts.recall(a) for a in self.notes(repo, number, tree, head, set()) if not a["source"] and a["kind"] in ("bug", "concern")]
+        notes = [prompts.recall(a) for a in self.answers.notes(repo, number, tree, head, set()) if not a["source"] and a["kind"] in ("bug", "concern")]
         root, indexed = self.workspaces.prepare(clone, name, number, emit, cli.indexable(repo))
         emit({"type": "status", "text": "Thinking"})
 
@@ -38,7 +47,7 @@ class Chats:
         answer, _, _ = asyncio.run(sdk.until_stopped(sdk.ask(root, indexed, prompt, tell, settings.brain(repo), prompts.CHAT, 30, rest[1], *tools), emit.closed))
         if comments.BLOCK.search(answer):
             answer = self.place_comments(clone, name, number, answer, f"chat{id}")
-            self.emit_answers(clone, name, number, emit)
+            self.answers.emit(clone, name, number, emit)
         self.store.answer_chat(id, answer)
         self.emit_chat(clone, name, number, emit)
 
@@ -50,7 +59,7 @@ class Chats:
             self.store.draft_from_chat(name, number, {**one, "origin": origin})
         return answer
 
-    def chats(self, args, emit):
+    def show(self, args, emit):
         repo, number = self.repos[args["repo"]], int(args["number"])
         if args["action"] == "copy":
             answer = next((c["answer"] for c in self.store.chat(repo["name"], number) if c["id"] == int(args["id"])), "")

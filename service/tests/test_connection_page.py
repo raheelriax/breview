@@ -47,7 +47,7 @@ try:
 
     def ask(**args):
         said.clear()
-        app.connections(args, said.append)
+        app.connections.show(args, said.append)
         return {e["id"]: e for e in said if e["type"] == "connection" and e["state"] != "checking"}
 
     shown = ask()
@@ -62,13 +62,13 @@ try:
     wanted = shown["ghe.acme.example"]
     assert (wanted["name"], wanted["state"]) == ("GitHub Enterprise", "todo") and wanted["steps"][2]["command"] == "gh auth login --hostname ghe.acme.example --git-protocol ssh --skip-ssh-key --web"
 
-    app.connections({"action": "copy", "id": "ghe.acme.example", "step": 2}, said.append)
+    app.connections.show({"action": "copy", "id": "ghe.acme.example", "step": 2}, said.append)
     assert copied == [wanted["steps"][2]["command"]]
     (place / "id_test.pub").write_text("ssh-ed25519 PUBLIC")
     (place / "id_test").write_text("PRIVATE")
     refused = 128
-    assert ask(id="github.com")["github.com"]["state"] == "failed" and len(app.steps_told) == 5
-    app.connections({"action": "public", "id": "github.com", "step": 0}, said.append)
+    assert ask(id="github.com")["github.com"]["state"] == "failed" and len(app.connections.steps_told) == 5
+    app.connections.show({"action": "public", "id": "github.com", "step": 0}, said.append)
     assert copied[-1] == "ssh-ed25519 PUBLIC", "never the private key"
     refused = 0
 
@@ -78,7 +78,7 @@ try:
     SIGNED["github.com"] = ["rr-acme", "rr-home"]
 
     gone = ask(action="remove", id="rr-home@github.com")
-    kept = settings.read(app.config)
+    kept = settings.read(app.repos.config)
     assert kept["connections"] == [] and "rr-home/notes" in [r["name"] for r in kept["repos"]] and not hosts.get(app.repos["rr-home/notes"]).features.pulls
     assert gone["rr-home@github.com"]["state"] == "todo" and gone["github.com"]["spare"] == ["rr-home"], "signed in is not the same as connected"
     assert gone["rr-home@github.com"]["account"] == "" and gone["rr-home@github.com"]["spare"] == ["rr-home"]
@@ -89,13 +89,13 @@ try:
         return path, True
 
     GitHub.lookup = lookup
-    assert "was removed" in app.place("rr-home/notes")["text"] and settings.read(app.config)["connections"] == [], "looking does not bring it back"
-    assert app.place("ghe.acme.example/acme/api")["action"] == "connect"
+    assert "was removed" in app.adding.place("rr-home/notes")["text"] and settings.read(app.repos.config)["connections"] == [], "looking does not bring it back"
+    assert app.adding.place("ghe.acme.example/acme/api")["action"] == "connect"
     back = ask(action="use", server="github.com", account="rr-home")
     assert back["rr-home@github.com"]["state"] == "done" and hosts.get(app.repos["rr-home/notes"]).connection.account == "rr-home"
     for wrong in ({"action": "remove", "id": "github.com"}, {"action": "use", "server": "github.com", "account": "stranger"}):
         try:
-            app.connections(wrong, said.append)
+            app.connections.show(wrong, said.append)
             raise SystemExit(f"accepted {wrong}")
         except RuntimeError:
             pass

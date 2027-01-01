@@ -100,7 +100,7 @@ service, listing, events = Service(Store(folder / "s.sqlite"), folder, place), g
 state = {"codex": "todo", "claude": "done"}
 try:
     guide.listing = lambda name, model: [{"title": name, "state": state[name]}]
-    ask = lambda action, agent="": (events.clear(), service.guide({"action": action, "agent": agent, "step": 0}, events.append))
+    ask = lambda action, agent="": (events.clear(), service.options.guide({"action": action, "agent": agent, "step": 0}, events.append))
     agent = lambda: _json.loads(place.read_text()).get("defaults", {}).get("agent", "claude")
     ask("start")
     assert events == [{"type": "ready", "ready": True}]
@@ -115,6 +115,6 @@ finally:
 place.write_text('{"repos": [{"name": "a/b"}, {"name": "c/d", "diff_view": "unified"}]}')
 service = Service(Store(folder / "s.sqlite"), folder, place)
 for name in ("a/b", "c/d"):
-    service.settings({"action": "choose", "repo": name, "key": "diff_view", "value": "split", "open_repo": "", "open_number": 0}, lambda event: None)
+    service.options.settings({"action": "choose", "repo": name, "key": "diff_view", "value": "split", "open_repo": "", "open_number": 0}, lambda event: None)
 saved = _json.loads(place.read_text())
 assert saved["defaults"]["diff_view"] == "split" and "diff_view" not in saved["repos"][0] and saved["repos"][1]["diff_view"] == "split"

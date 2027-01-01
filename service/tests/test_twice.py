@@ -19,7 +19,7 @@ app = service.Service(Store(Path(tempfile.mkdtemp()) / "s.sqlite"), Path(tempfil
 host.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
 host.one_pr, host.viewer = lambda *_: pull(), lambda: "me"
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
-app.emit_prs = lambda *_: None
+app.pulls.emit_prs = lambda *_: None
 
 
 def submit(_repo, _number, payload):
@@ -29,18 +29,18 @@ def submit(_repo, _number, payload):
 
 
 host.submit, host.own_comments = submit, lambda *_: github
-finish = lambda: app.after_review(app.repos["o/r"], 1, {"a.ts": "1"}, "h1", True, 0, lambda _: None, "Report")
+finish = lambda: app.drafts.after_review(app.repos["o/r"], 1, {"a.ts": "1"}, "h1", True, 0, lambda _: None, "Report")
 drafts = lambda: app.store.drafts("o/r", 1)
-change = lambda action, **more: app.draft({"repo": "o/r", "number": 1, "action": action, "id": "", "body": "", **more}, events.append)
+change = lambda action, **more: app.drafts.draft({"repo": "o/r", "number": 1, "action": action, "id": "", "body": "", **more}, events.append)
 
 
 def shown():
-    app.emit_answers(None, "o/r", 1, events.append)
+    app.answers.emit(None, "o/r", 1, events.append)
     return {a["id"]: a["taken"] for a in events[-1]["answers"] if a["kind"] != "draft"}
 
 
 def post(summary=""):
-    app.submit({"repo": "o/r", "number": 1, "summary": summary, "verdict": "comment", "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
+    app.drafts.submit({"repo": "o/r", "number": 1, "summary": summary, "verdict": "comment", "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
     return events[-1]["text"]
 
 

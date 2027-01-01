@@ -3,13 +3,19 @@ import json, subprocess
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime
+from pathlib import Path
 
 import localgit
+from agents.workspace import Workspaces
 from api import home, trouble
+from api.answers import Answers
+from api.repos import Repos
+from api.standing import Standing
 from config import settings
 from pulls import diff
 from hosts import described, get, grouped, signed_out
 from notes import share
+from notes.store import Store
 
 BATCH = 400
 OLD_SORTS = {"newest": "created", "oldest": "created"}
@@ -27,6 +33,9 @@ def about(pr: dict, facts: dict, now: datetime) -> dict:
 
 
 class Pulls:
+    def __init__(self, store: Store, cache: Path, repos: Repos, workspaces: Workspaces, answers: Answers, standing: Standing):
+        self.store, self.cache, self.repos, self.workspaces, self.answers, self.standing = store, cache, repos, workspaces, answers, standing
+
     def list_prs(self, _args, emit):
         sort = self.store.pref("sort", "updated")
         emit(described(list(self.repos.values())))
@@ -35,7 +44,7 @@ class Pulls:
               "zoom": int(self.store.pref("zoom", "100")), "sort": OLD_SORTS.get(sort, sort),
               "flip": bool(self.store.pref("flip", "yes" if sort == "oldest" else "")), "filters": self.filters(), "repos": list(self.repos), "shut": json.loads(self.store.pref("shut", "[]")), "opened": bool(self.store.pref("opened", "")), "agent": bool(self.store.pref("agent", "")), "notify": bool(self.store.pref("notify", "")), "mute": json.loads(self.store.pref("mute", "[]")), "offered": bool(self.store.pref("offered", ""))})
         self.emit_prs(emit)
-        self.visit_folder()
+        self.repos.visit_folder()
         with ThreadPoolExecutor(8) as pool:
             jobs = {name: pool.submit(self.refresh, repo) for name, repo in self.repos.items()}
             jobs["Your reviews"] = pool.submit(self.refresh_mine)
@@ -109,11 +118,11 @@ class Pulls:
         emit({"type": "files", "head": pr["head"], "files": listed, "total": len(rows), "start": self.auto_start(repo, pr)})
         for at in range(0, len(rows), BATCH):
             emit({"type": "rows", "rows": rows[at:at + BATCH]})
-        self.emit_answers(clone, repo["name"], number, emit)
-        if self.shares(repo):
+        self.answers.emit(clone, repo["name"], number, emit)
+        if share.on(repo):
             try:
                 if share.sync(self.store, repo, clone, number):
-                    self.emit_answers(clone, repo["name"], number, emit)
+                    self.answers.emit(clone, repo["name"], number, emit)
             except (RuntimeError, OSError, subprocess.SubprocessError) as error:
                 emit({"type": "status", "text": f"Team notes not updated: {error}"})
         if total > len(threads):

@@ -17,7 +17,7 @@ app = service.Service(Store(folder / "s.sqlite"), folder, folder / "config.json"
 host.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
 host.one_pr, host.viewer, host.own_comments = lambda *_: pull(), lambda: "me", lambda *_: []
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
-app.emit_prs = lambda *_: None
+app.pulls.emit_prs = lambda *_: None
 app.store.keep_review = lambda _repo, _number, decision, _head: kept.append(decision)
 drafts = lambda: app.store.drafts("o/r", 1)
 bodies = lambda: [d["body"] for d in drafts()]
@@ -38,7 +38,7 @@ def post(choice="comment", summary="", **answers):
     """The text the reviewer sees, and whether it came as an error."""
     answer.clear(); answer.update({"rest": "posted", "verdict": "posted", "error": "", **answers}); events.clear()
     try:
-        app.submit({"repo": "o/r", "number": 1, "summary": summary, "verdict": choice, "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
+        app.drafts.submit({"repo": "o/r", "number": 1, "summary": summary, "verdict": choice, "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
     except RuntimeError as error:
         assert not [e for e in events if e["type"] == "posted"] and [e for e in events if e["type"] == "answers"], "the draft is shown again as it is now"
         return str(error), True

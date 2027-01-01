@@ -16,7 +16,7 @@ app = service.Service(Store(folder / "s.sqlite"), folder, folder / "config.json"
 host.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
 host.one_pr, host.viewer, host.own_comments, host.threads = lambda *_: pull(), lambda: "me", lambda *_: [], lambda *_: (threads, len(threads))
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
-app.emit_prs = lambda *_: None
+app.pulls.emit_prs = lambda *_: None
 host.submit = lambda _repo, _number, review: sent.append(review) or all_posted(review)
 host.set_resolved = lambda _repo, _number, thread, on: changed.append((thread, on))
 drafts = lambda: app.store.drafts("o/r", 1)
@@ -25,12 +25,12 @@ PLACE = {k: note[k] for k in ("path", "side", "first", "last")}
 
 def draft(action, **more):
     events.clear()
-    app.draft({"repo": "o/r", "number": 1, "action": action, "id": "", "body": "", "thread": "", "resolve": False, "head": "h1", **PLACE, **more}, events.append)
+    app.drafts.draft({"repo": "o/r", "number": 1, "action": action, "id": "", "body": "", "thread": "", "resolve": False, "head": "h1", **PLACE, **more}, events.append)
 
 
 def post(verdict="comment"):
     events.clear()
-    app.submit({"repo": "o/r", "number": 1, "summary": "", "verdict": verdict, "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
+    app.drafts.submit({"repo": "o/r", "number": 1, "summary": "", "verdict": verdict, "head": "h1", "ids": [f"d{d['id']}" for d in drafts()]}, events.append)
     return events[-1]["text"]
 
 

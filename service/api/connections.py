@@ -5,6 +5,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import hosts
+from api.repos import Repos
 from config import settings
 from hosts import Connection, Origin, remotes, steps
 
@@ -12,7 +13,10 @@ ALONE = "BReview can fetch this code, but SSH alone has no pull requests or comm
 
 
 class Connections:
-    def connections(self, args, emit):
+    def __init__(self, repos: Repos):
+        self.repos, self.steps_told = repos, {}
+
+    def show(self, args, emit):
         action, key = args.get("action", "show"), args.get("id", "")
         if action in ("copy", "open", "public"):
             return use_step(self.steps_told[key][int(args["step"])], action)
@@ -75,12 +79,12 @@ class Connections:
         origin = next((o for o, name in hosts.signed_accounts(server) if name == account), None)
         if not origin:
             raise RuntimeError(f"{account} is not signed in to {server}")
-        with self.changing:
-            config = settings.read(self.config)
+        with self.repos.changing:
+            config = settings.read(self.repos.config)
             hosts.CONNECTIONS.setdefault(origin.connection.id, origin)
             hosts.save_connection(config, origin.connection)
-            settings.save(config, self.config)
-            self.load()
+            settings.save(config, self.repos.config)
+            self.repos.load()
 
     def take_token(self, args: dict) -> str:
         """For a service without a tool of its own. The connection starts with the first token, and a later one replaces it."""
@@ -94,19 +98,19 @@ class Connections:
 
     def drop_connection(self, key: str, emit):
         """The repositories stay, and so do their notes and pending comments. The service's own tool stays signed in."""
-        with self.changing:
-            config = settings.read(self.config)
+        with self.repos.changing:
+            config = settings.read(self.repos.config)
             saved = config.get("connections", [])
             left = [one for one in saved if Connection(**one).id != key]
             if len(left) == len(saved):
                 raise RuntimeError(f"There is no saved connection {key}")
             config["connections"] = left
-            settings.save(config, self.config)
+            settings.save(config, self.repos.config)
             if gone := hosts.CONNECTIONS.pop(key, None):
                 gone.sign_out()
-            self.load()
+            self.repos.load()
         emit(hosts.described(list(self.repos.values())))
-        self.connections({}, emit)
+        self.show({}, emit)
 
 
 def stand_in(server: str, service: str) -> Origin:
