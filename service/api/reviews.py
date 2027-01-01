@@ -3,18 +3,27 @@ import asyncio, hashlib, json, subprocess, threading, time
 from pathlib import Path
 
 from agents import cli, review, sdk, setup, whole
+from agents.workspace import Workspaces
+from api.answers import Answers
+from api.chats import Chats
+from api.drafts import Drafts
+from api.repos import Repos
 from config import commands, settings
 import localgit
 from pulls import diff, lookups, material, others
 from hosts import get
 from notes import share
-from notes.store import taken
+from notes.store import Store, taken
 
 
 RULES = "Report each note as soon as you find it, with file, line and type. Do not post to {name}. Do not change files."
 
 
 class Reviews:
+    def __init__(self, store: Store, cache: Path, repos: Repos, workspaces: Workspaces, answers: Answers, chats: Chats, drafts: Drafts):
+        self.store, self.cache, self.repos, self.workspaces = store, cache, repos, workspaces
+        self.answers, self.chats, self.drafts = answers, chats, drafts
+
     def values(self, repo, number) -> dict:
         """What {link} and the others stand for. With no number, an example. The author of a pull request picks its title and
         branches, so the prompt only points to them and the agent gets the text itself as data."""

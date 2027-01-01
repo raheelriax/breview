@@ -23,7 +23,7 @@ from config import settings
 from notes.store import Store
 
 
-class Service(Options, Reviews, Adding):
+class Service(Options, Adding):
     def __init__(self, store: Store, cache: Path, config: Path = settings.CONFIG, folder: str = "", asked: str = ""):
         self.store, self.cache, self.repos = store, cache, Repos(config, folder, asked)
         self.workspaces = workspace.Workspaces(cache)
@@ -40,3 +40,4 @@ class Service(Options, Reviews, Adding):
         self.questions = Questions(store, cache, self.repos, self.workspaces, self.answers, self.elsewhere, self.chats)
         self.pulls = Pulls(store, cache, self.repos, self.workspaces, self.answers, self.standing)
         self.drafts = Drafts(store, cache, self.repos, self.answers, self.chats, self.pulls, self.overview)
+        self.reviews = Reviews(store, cache, self.repos, self.workspaces, self.answers, self.chats, self.drafts)
