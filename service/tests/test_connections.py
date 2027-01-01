@@ -86,11 +86,11 @@ before = len(asked)
 refused_run(lambda: work.origin.lookup("evil.example/tools/build"), "is not a repository on GitHub Enterprise")
 refused_run(lambda: work.origin.open_prs({"name": "evil.example/tools/build", "connection": "rr-work@ghe.acme.example"}), "is not a repository")
 assert not [c for c, _ in asked[before:] if c[0] == "gh"], "the token of one server never goes to another"
-both = Elsewhere()
-both.repos = {"ghe.acme.example/acme/orders": {}, "acme/web": {}}
+listed = {"ghe.acme.example/acme/orders": {}, "acme/web": {}}
+both = Elsewhere(None, lambda: listed)
 assert both.named({"name": "acme/web"}, "https://github.com/acme/orders/pull/7") == ([], ["acme/orders#7"]), "a link means its own server"
 assert both.named({"name": "acme/web"}, "acme/orders#7")[0] == [("ghe.acme.example/acme/orders", 7)]
-both.repos["acme/orders"] = {}
+listed["acme/orders"] = {}
 assert both.named({"name": "acme/web"}, "acme/orders#7")[0] == [("acme/orders", 7)], "the exact name wins"
 gone = hosts.get({"name": "acme/orders", "connection": "old@github.com"})
 assert not gone.features.pulls and hosts.get({"name": "git.acme.example/a/b"}).name == "git.acme.example"

@@ -33,7 +33,7 @@ class Questions:
                 rest = rest.result()
             emit({"type": "status", "text": "Thinking" if indexed else "Thinking, without the code index"})
             earlier = [a for a in thread if same_question(a["question"]) != question]
-            more, *tools = self.elsewhere(repo, question, emit)
+            more, *tools = self.elsewhere.offer(repo, question, emit)
             names, patch = localgit.changes(clone, number, [args["path"]])
             prompt = prompts.prompt_for(args, earlier, saved["answer"] if saved and saved["outdated"] else None, names, patch, prompts.others_for(*rest) + more)
             answer, files, searched = asyncio.run(sdk.until_stopped(sdk.ask(root, indexed, prompt, emit, settings.brain(repo), f"{sdk.SYSTEM} {prompts.POSTING}", 16, rest[1], *tools), emit.closed))
