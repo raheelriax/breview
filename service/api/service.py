@@ -24,11 +24,10 @@ from pulls import diff
 from notes.store import Store, taken
 
 
-class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Connections, Adding):
+class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Adding):
     def __init__(self, store: Store, cache: Path, config: Path = settings.CONFIG, folder: str = "", asked: str = ""):
         self.store, self.cache, self.repos = store, cache, Repos(config, folder, asked)
         self.workspaces, self.posting = workspace.Workspaces(cache), threading.Lock()
-        self.steps_told = {}
         self.stopping = threading.Event()
         self.pictures = Pictures(store, cache)
         self.updates = Updates(store, cache, config)
@@ -36,6 +35,7 @@ class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Connections, Ad
         self.standing = Standing(self.repos)
         self.elsewhere = Elsewhere(store, self.repos)
         self.overview = Overview(store, self.repos)
+        self.connections = Connections(self.repos)
 
     def notes(self, repo, number, tree, head, paths) -> list[dict]:
         """Everything known about these files that this repository's settings allow."""

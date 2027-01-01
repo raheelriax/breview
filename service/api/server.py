@@ -18,7 +18,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/ask": service.ask, "/chat": service.chat, "/chats": service.chats, "/review": service.review, "/prompt": service.prompt,
                   "/draft": service.draft, "/settings": service.settings, "/guide": service.guide, "/submit": service.submit,
                   "/home": service.home.show, "/see": service.home.see, "/pictures": service.pictures.show, "/status": service.standing.status, "/update": service.updates.update, "/keep": service.updates.keep,
-                  "/connections": service.connections, "/add": service.add}
+                  "/connections": service.connections.show, "/add": service.add}
         if not hmac.compare_digest(self.headers.get("Authorization", ""), f"Bearer {token}") or self.path not in routes:
             self.send_error(403)
             return

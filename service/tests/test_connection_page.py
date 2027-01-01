@@ -47,7 +47,7 @@ try:
 
     def ask(**args):
         said.clear()
-        app.connections(args, said.append)
+        app.connections.show(args, said.append)
         return {e["id"]: e for e in said if e["type"] == "connection" and e["state"] != "checking"}
 
     shown = ask()
@@ -62,13 +62,13 @@ try:
     wanted = shown["ghe.acme.example"]
     assert (wanted["name"], wanted["state"]) == ("GitHub Enterprise", "todo") and wanted["steps"][2]["command"] == "gh auth login --hostname ghe.acme.example --git-protocol ssh --skip-ssh-key --web"
 
-    app.connections({"action": "copy", "id": "ghe.acme.example", "step": 2}, said.append)
+    app.connections.show({"action": "copy", "id": "ghe.acme.example", "step": 2}, said.append)
     assert copied == [wanted["steps"][2]["command"]]
     (place / "id_test.pub").write_text("ssh-ed25519 PUBLIC")
     (place / "id_test").write_text("PRIVATE")
     refused = 128
-    assert ask(id="github.com")["github.com"]["state"] == "failed" and len(app.steps_told) == 5
-    app.connections({"action": "public", "id": "github.com", "step": 0}, said.append)
+    assert ask(id="github.com")["github.com"]["state"] == "failed" and len(app.connections.steps_told) == 5
+    app.connections.show({"action": "public", "id": "github.com", "step": 0}, said.append)
     assert copied[-1] == "ssh-ed25519 PUBLIC", "never the private key"
     refused = 0
 
@@ -95,7 +95,7 @@ try:
     assert back["rr-home@github.com"]["state"] == "done" and hosts.get(app.repos["rr-home/notes"]).connection.account == "rr-home"
     for wrong in ({"action": "remove", "id": "github.com"}, {"action": "use", "server": "github.com", "account": "stranger"}):
         try:
-            app.connections(wrong, said.append)
+            app.connections.show(wrong, said.append)
             raise SystemExit(f"accepted {wrong}")
         except RuntimeError:
             pass

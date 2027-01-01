@@ -5,6 +5,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import hosts
+from api.repos import Repos
 from config import settings
 from hosts import Connection, Origin, remotes, steps
 
@@ -12,7 +13,10 @@ ALONE = "BReview can fetch this code, but SSH alone has no pull requests or comm
 
 
 class Connections:
-    def connections(self, args, emit):
+    def __init__(self, repos: Repos):
+        self.repos, self.steps_told = repos, {}
+
+    def show(self, args, emit):
         action, key = args.get("action", "show"), args.get("id", "")
         if action in ("copy", "open", "public"):
             return use_step(self.steps_told[key][int(args["step"])], action)
@@ -106,7 +110,7 @@ class Connections:
                 gone.sign_out()
             self.repos.load()
         emit(hosts.described(list(self.repos.values())))
-        self.connections({}, emit)
+        self.show({}, emit)
 
 
 def stand_in(server: str, service: str) -> Origin:

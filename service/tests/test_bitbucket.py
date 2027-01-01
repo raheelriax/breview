@@ -191,10 +191,10 @@ place = Path(tempfile.mkdtemp())
 settings.save({"repos": [{"name": repo["name"]}]}, place / "config.json")
 hosts.CONNECTIONS.pop(host.connection.id, None)
 app, told = Service(Store(place / "s.sqlite"), place, place / "config.json"), []
-app.connections({"action": "sign_in", "server": "bitbucket.org", "email": "rr@acme.example", "token": "SECRET-4", "expires": "soon"}, told.append)
+app.connections.show({"action": "sign_in", "server": "bitbucket.org", "email": "rr@acme.example", "token": "SECRET-4", "expires": "soon"}, told.append)
 assert told == [{"type": "connection_signed", "id": "", "text": "Type a date, such as 30 Jun 2027."}] and host.secret()["token"] == "SECRET-3"
 told.clear()
-app.connections({"action": "sign_in", "server": "bitbucket.org", "email": "rr@acme.example", "token": "SECRET-4", "expires": ""}, told.append)
+app.connections.show({"action": "sign_in", "server": "bitbucket.org", "email": "rr@acme.example", "token": "SECRET-4", "expires": ""}, told.append)
 assert told[0] == {"type": "connection_signed", "id": "rr-acme@bitbucket.org", "text": ""} and "SECRET" not in json.dumps(told)
 assert [one["account"] for one in settings.read(app.repos.config)["connections"]] == ["rr-acme"] and not [f for f in place.rglob("*") if f.is_file() and b"SECRET" in f.read_bytes()]
 assert hosts.get(app.repos[repo["name"]]).connection.account == "rr-acme"
