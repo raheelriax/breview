@@ -47,7 +47,7 @@ def started(adapter):
     app.list_prs({}, events.append)
     app.open_pr({"repo": "acme/orders", "number": 7}, events.append)
     app.status({"action": "load", "repo": "acme/orders", "number": 7, "url": ""}, events.append)
-    app.home({}, events.append)
+    app.home.show({}, events.append)
     assert not [e for e in events if e["type"] in ("error", "status_failed")], events
     return app, events
 
