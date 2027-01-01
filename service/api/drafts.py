@@ -100,7 +100,7 @@ class Drafts:
             left = posting.unposted(review["comments"], host.own_comments(repo, number)) if review["comments"] else []
             replies = posting.unsaid(review["replies"], host.threads(repo, number)[0], host.viewer()) if review["replies"] else []
             twice, result = len(review["comments"]) - len(left) + len(review["replies"]) - len(replies), posting.NOTHING_SENT
-            more = verdict != "comment" or review["body"] not in ("", posting.BELOW)
+            more = verdict != "comment" or bool(review["body"])
             if left or replies or not twice or more:
                 result = host.submit(repo, number, {**review, "comments": left, "replies": replies})
             posted = posting.arrived(review, left, result.comments)

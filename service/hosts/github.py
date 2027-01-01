@@ -18,6 +18,7 @@ UNREACHED = re.compile(r"error connecting to|dial tcp|timeout|timed out|TLS hand
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*/[A-Za-z0-9._-]+")
 LARGEST_PICTURE = 10 * 1024 * 1024
 EVENTS = {"comment": "COMMENT", "approve": "APPROVE", "request_changes": "REQUEST_CHANGES"}
+BELOW = "Comments are on the lines below."
 FIELDS = "number,title,author,headRefName,headRefOid,baseRefName,state,isDraft,updatedAt,createdAt,reviewDecision,body,url,additions,deletions"
 THREADS = """query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){
 pullRequest(number:$number){reviewThreads(first:100){totalCount nodes{id isResolved isOutdated path line startLine originalLine originalStartLine diffSide
@@ -261,7 +262,8 @@ class GitHub(Origin):
         """Posts one review in a single call - comments, body and verdict all succeed or fail together on GitHub.
         `ids` is every draft_id the caller passed in (anchored or folded into the body text); each gets the same outcome."""
         ids = [c["draft_id"] for c in review["comments"]] + list(review.get("folded", [])) + [r["draft_id"] for r in review.get("replies", [])]
-        payload = {"commit_id": review["head"], "event": EVENTS[review["verdict"]], "body": review["body"] or "",
+        wordless = review["comments"] and review["verdict"] == "comment" or review["verdict"] == "request_changes"
+        payload = {"commit_id": review["head"], "event": EVENTS[review["verdict"]], "body": review["body"] or (BELOW if wordless else ""),
                    "comments": [{"path": c["path"], "body": c["body"], "side": "LEFT" if c["side"] == "old" else "RIGHT",
                                  **({"start_line": c["first"], "start_side": "LEFT" if c["side"] == "old" else "RIGHT"} if c["first"] < c["last"] else {}),
                                  "line": c["last"]} for c in review["comments"]]}

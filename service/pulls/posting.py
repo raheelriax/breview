@@ -5,7 +5,6 @@ from hosts.answers import OwnComment, ReviewResult
 
 VERDICTS = {"comment": "commenting", "approve": "approving", "request_changes": "requesting changes"}
 CODE = ("add", "del", "ctx")
-BELOW = "Comments are on the lines below."
 NOTHING_SENT = ReviewResult(url="", comments={}, body="posted", verdict="posted")
 
 
@@ -74,8 +73,6 @@ def build(files: list[dict], drafts: list[dict], summary: str, verdict: str, hea
     body = "\n\n".join(part for part in (summary.strip(), "\n".join(loose)) if part)
     if not body and not comments and not replies and verdict != "approve":
         raise ValueError("Add a comment or a summary first")
-    if not body and (comments and verdict == "comment" or verdict == "request_changes"):
-        body = BELOW
     return {"head": head, "verdict": verdict, "body": body, "comments": comments, "folded": folded, "replies": replies}
 
 
