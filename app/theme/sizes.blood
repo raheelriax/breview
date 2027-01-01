@@ -170,6 +170,7 @@ const ZOOM_LEAST: u64 = 80
 const ZOOM_MOST: u64 = 160
 
 const CARD_FOLDED: f32 = 34.0
+const ONE_LINE: f32 = 100000.0
 const ABOUT_MOST: f32 = 400.0
 const NOTE_LINE: f32 = 36.0
 const ABOUT_BARS: f32 = SPACE_40 + SPACE_24 * 3.0

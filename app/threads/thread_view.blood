@@ -20,8 +20,12 @@ fn trimmed(rows: Vec<MdRow>, most: u64) -> (Vec<MdRow>, u64) {
 }
 
 fn first_words(text: str) -> str {
-    for l in text.lines() { if !l.trim().is_empty() { return l.clone() } }
-    ""
+    let out = ""
+    for r in markdown(text, ONE_LINE) {
+        for p in r.spans { out.push(p.t) }
+        if !out.trim().is_empty() { break }
+    }
+    out
 }
 
 fn kind_tag(a: Answer) -> str {
