@@ -64,7 +64,7 @@ namespace breview
     r#type: str = "", reach: str = "loading", known: str = "", date: str = "", counts: Vec<HomeCount> = [], ready: Vec<HomeRow> = []
     feedback: Vec<HomeRow> = [], waiting: Vec<HomeRow> = [], fresh: Vec<HomeRow> = [], recent: Vec<HomeRow> = []
 }
-@derive(std.Json) struct TextEvent { r#type: str, text: str, why: str = "" }
+@derive(std.Json) struct TextEvent { r#type: str, text: str, why: str = "", who: str = "" }
 @derive(std.Json) pub struct Choice { value: str, label: str }
 
 // One row of the settings screen. "own" is true when this scope sets its own value.

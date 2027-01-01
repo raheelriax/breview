@@ -91,10 +91,9 @@ fn answer_ended(mut s: State, repo: str, number: u64, failed: bool, place: Optio
     tell(mut s, "answer", repo, number, if failed { "Answer failed" } else { "Answer ready" }, "$repo #$number: $about", then, at)
 }
 
-fn unposted_event(mut s: State, e: UnpostedEvent) {
+fn unposted_event(mut s: State, e: UnpostedEvent, alone: bool) {
     if !tells(s, "post") { return }
     let part = e.left < e.of
-    let alone = !s.posting_said.is_empty()
     let about = if alone { "your comment is kept." } else if part && e.left == 1 { "1 of ${e.of} comments is still pending." } else if part && e.left > 1 { "${e.left} of ${e.of} comments are still pending." } else { "your review is still pending." }
     let place = ""
     if alone { for a in s.answers { if a.id == s.posting_said { place = "${a.path}:${a.last}" } } }
@@ -195,7 +194,7 @@ fn follow(mut s: State, to: Sent) {
     if to.number == 0 { to_home(mut s); return }
     if s.list_age is .None { s.start = "${to.repo}#${to.number}"; return }
     if !s.repos.contains(to.repo) { to_home(mut s); s.home_line = .Some(HomeLine { icon: ICON_STEP_OPTIONAL, danger: false, text: "${to.repo} is no longer in BReview.", missing: true }); return }
-    let i = pr_at(s, to.repo, to.number) ?? { cannot_open(mut s, to, ""); return }
+    let i = pr_at(s, to.repo, to.number) ?? { cannot_open(mut s, to, "", ""); return }
     s.settings = false
     s.guiding = false
     s.dressing = false
@@ -209,11 +208,11 @@ fn follow(mut s: State, to: Sent) {
     if s.loading { s.followed = .Some(to.clone()) } else { act_after(mut s) }
 }
 
-fn cannot_open(mut s: State, to: Sent, why: str) {
+fn cannot_open(mut s: State, to: Sent, why: str, who: str) {
     to_home(mut s)
     if why == "signed_out" { s.want_list = true; return }
     let place = "#${to.number} in ${to.repo}"
-    s.home_line = .Some(if why == "gone" { HomeLine { icon: ICON_WARNING, danger: true, text: "You can no longer see $place." } } else { HomeLine { icon: ICON_WARNING, danger: true, text: "$place could not be opened. ${origin_name(s, to.repo)} did not answer.", again: .Some(to.clone()) } })
+    s.home_line = .Some(if why == "gone" { HomeLine { icon: ICON_WARNING, danger: true, text: "${if who.is_empty() { "You" } else { who }} can no longer see $place." } } else { HomeLine { icon: ICON_WARNING, danger: true, text: "$place could not be opened. ${origin_name(s, to.repo)} did not answer.", again: .Some(to.clone()) } })
 }
 
 fn open_agent(mut s: State, view: AgentView) {

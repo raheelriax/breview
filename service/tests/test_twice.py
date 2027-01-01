@@ -29,7 +29,7 @@ def submit(_repo, _number, payload):
 
 
 host.submit, host.own_comments = submit, lambda *_: github
-finish = lambda: app.after_review(app.repos["o/r"], 1, {"a.ts": "1"}, "h1", True, 0, "Report")
+finish = lambda: app.after_review(app.repos["o/r"], 1, {"a.ts": "1"}, "h1", True, 0, lambda _: None, "Report")
 drafts = lambda: app.store.drafts("o/r", 1)
 change = lambda action, **more: app.draft({"repo": "o/r", "number": 1, "action": action, "id": "", "body": "", **more}, events.append)
 

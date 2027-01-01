@@ -5,7 +5,7 @@ from dataclasses import asdict
 from datetime import datetime
 
 import localgit
-from api import home
+from api import home, trouble
 from config import settings
 from pulls import diff
 from hosts import described, get, grouped, signed_out
@@ -86,7 +86,12 @@ class Pulls:
             seen = pool.submit(host.viewed, repo, number) if host.features.viewed else None
             fresh, talk = pool.submit(host.one_pr, repo, number), pool.submit(host.threads, repo, number)
             clone = pool.submit(host.bare_clone, repo, self.cache)
-            now, (threads, total), clone = fresh.result(), talk.result(), clone.result()
+            try:
+                now, (threads, total), clone = fresh.result(), talk.result(), clone.result()
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+                if trouble.why(error) == "gone":
+                    error.who = host.connection.account or next(iter(host.accounts(host.connection.server)), "")
+                raise
         files, pr = diff.parse_patch(*host.patch(clone, repo, now)), asdict(now)
         viewed = self.viewed_files(host, repo, number, clone, files, seen, emit)
         files += diff.outside(files, threads)

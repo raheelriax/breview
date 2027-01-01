@@ -155,6 +155,11 @@ test "a click opens the pull request, unless something open would be lost" {
     open_event(mut s, "{\"type\": \"error\", \"text\": \"no route\"}")?
     let line = std.mem.take(mut s.home_line) ?? HomeLine { icon: "", danger: false, text: "" }
     assert s.number == 0 && line.text == "#2 in be could not be opened. GitHub did not answer." && !(line.again is .None)
+    s.repos = ["fe", "be"]
+    take_click(mut s, id)
+    open_event(mut s, "{\"type\": \"error\", \"text\": \"Not Found\", \"why\": \"gone\", \"who\": \"rr\"}")?
+    let lost = std.mem.take(mut s.home_line) ?? HomeLine { icon: "", danger: false, text: "" }
+    assert lost.text == "rr can no longer see #2 in be." && lost.again is .None
     s.repos = ["fe"]
     take_click(mut s, id)
     let gone = std.mem.take(mut s.home_line) ?? HomeLine { icon: "", danger: false, text: "" }

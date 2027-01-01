@@ -37,7 +37,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"ready\"") { s.ready = std.json.decode<ReadyEvent>(line)?.ready; return }
     if line.starts_with("{\"type\": \"replied\"") { let e = std.json.decode<RepliedEvent>(line)?; replied_event(mut s, e); return }
     if line.starts_with("{\"type\": \"resolved\"") { let e = std.json.decode<ResolvedEvent>(line)?; resolved_event(mut s, e); return }
-    if line.starts_with("{\"type\": \"unposted\"") { let e = std.json.decode<UnpostedEvent>(line)?; unposted_event(mut s, e); return }
+    if line.starts_with("{\"type\": \"unposted\"") { let e = std.json.decode<UnpostedEvent>(line)?; let alone = !s.posting_said.is_empty(); unposted_event(mut s, e, alone); return }
     if line.starts_with("{\"type\": \"done\"") { return }
     if line.starts_with("{\"type\": \"stored\"") { s.leaving = true; return }
     if line.starts_with("{\"type\": \"kept\"") { s.kept = std.json.decode<Session>(std.json.decode<TextEvent>(line)?.text)?; s.left_on_diff = s.kept.left_on_diff.clone(); reopen(mut s); return }

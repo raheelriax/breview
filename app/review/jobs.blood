@@ -38,6 +38,7 @@ fn halt(mut s: State, j: u64) {
 
 fn review_event(mut s: State, j: u64, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
+    if line.starts_with("{\"type\": \"unposted\"") { let e = std.json.decode<UnpostedEvent>(line)?; unposted_event(mut s, e, false); return }
     if line.starts_with("{\"type\": \"done\"") { return }
     if line.starts_with("{\"type\": \"progress\"") {
         let p = std.json.decode<ProgressEvent>(line)?

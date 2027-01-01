@@ -38,7 +38,7 @@ class Handler(BaseHTTPRequestHandler):
         except (sdk.Stopped, BrokenPipeError, ConnectionResetError):
             pass
         except Exception as error:
-            emit({"type": "error", "text": str(error) or type(error).__name__, "why": trouble.why(error)})
+            emit({"type": "error", "text": str(error) or type(error).__name__, "why": trouble.why(error), "who": getattr(error, "who", "")})
 
     def log_message(self, *_):
         pass
