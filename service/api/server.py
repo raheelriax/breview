@@ -3,6 +3,7 @@ import hmac, json, os, secrets, select, socket, socketserver, subprocess, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from agents import sdk
+from api import trouble
 from api.service import Service
 from config import settings
 from notes.store import Store
@@ -37,7 +38,7 @@ class Handler(BaseHTTPRequestHandler):
         except (sdk.Stopped, BrokenPipeError, ConnectionResetError):
             pass
         except Exception as error:
-            emit({"type": "error", "text": str(error) or type(error).__name__})
+            emit({"type": "error", "text": str(error) or type(error).__name__, "why": trouble.why(error)})
 
     def log_message(self, *_):
         pass

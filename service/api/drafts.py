@@ -52,10 +52,18 @@ class Drafts:
         except posting.Unfinished:
             self.show_draft(repo, number, emit)
             self.resolve_posted(repo, number, drafts, emit)
+            self.tell_unposted(repo, number, drafts, emit)
+            raise
+        except Exception:
+            self.tell_unposted(repo, number, drafts, emit)
             raise
         self.resolve_posted(repo, number, drafts, emit)
         self.store.keep_review(repo["name"], number, DECISIONS[verdict], head)
         return text
+
+    def tell_unposted(self, repo, number, drafts, emit):
+        waiting = {d["id"] for d in self.store.drafts(repo["name"], number)}
+        emit({"type": "unposted", "repo": repo["name"], "number": number, "left": sum(d["id"] in waiting for d in drafts), "of": len(drafts)})
 
     def resolve_posted(self, repo, number, drafts, emit):
         waiting = {d["id"] for d in self.store.drafts(repo["name"], number)}
