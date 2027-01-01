@@ -46,7 +46,7 @@ def started(adapter):
     app = Service(Store(folder / "s.sqlite"), folder, folder / "config.json")
     app.list_prs({}, events.append)
     app.open_pr({"repo": "acme/orders", "number": 7}, events.append)
-    app.status({"action": "load", "repo": "acme/orders", "number": 7, "url": ""}, events.append)
+    app.standing.status({"action": "load", "repo": "acme/orders", "number": 7, "url": ""}, events.append)
     app.home.show({}, events.append)
     assert not [e for e in events if e["type"] in ("error", "status_failed")], events
     return app, events
@@ -97,7 +97,7 @@ assert hosts.parse_link("https://code.example/acme/orders/7") == ("acme/orders",
 
 nothing = type("Nothing", (Bare,), {"name": "Codeonly", "features": Features()})()
 hosts.CONNECTIONS["test"], before = nothing, len(bare_app.store.prs())
-bare_app.refresh(repo); bare_app.refresh_mine(); bare_app.refresh_standings()
+bare_app.refresh(repo); bare_app.refresh_mine(); bare_app.standing.refresh()
 refused(lambda: bare_app.open_pr({"repo": "acme/orders", "number": 7}, events.append), "Codeonly does not support pull requests")
 assert len(bare_app.store.prs()) == before
 listed = []
