@@ -87,12 +87,12 @@ assert [e["type"] for e in events].index("origins") < [e["type"] for e in events
 
 def keys(app):
     said = []
-    app.settings({"action": "show", "repo": "acme/orders", "key": "", "value": ""}, said.append)
+    app.options.settings({"action": "show", "repo": "acme/orders", "key": "", "value": ""}, said.append)
     return {item["key"] for item in said[-1]["items"]}
 
 
 assert "share" not in keys(bare_app) and "save_notes" in keys(bare_app)
-refused(lambda: bare_app.settings({"action": "set", "repo": "acme/orders", "key": "share", "value": "on"}, events.append), "Plainhub does not support team notes")
+refused(lambda: bare_app.options.settings({"action": "set", "repo": "acme/orders", "key": "share", "value": "on"}, events.append), "Plainhub does not support team notes")
 assert lookups.state(repo, 7) == {} and not share.on(repo) and others.read_one(repo, 7).startswith("acme/orders#7 Retry orders\nopen, by bo")
 assert hosts.parse_link("https://code.example/acme/orders/7") == ("acme/orders", 7) and hosts.parse_link("https://elsewhere.example/7") is None
 

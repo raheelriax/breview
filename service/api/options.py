@@ -1,12 +1,19 @@
 """Settings, the setup guide and the repositories shown."""
 import json, subprocess
+from pathlib import Path
 
+from api.answers import Answers
+from api.pulls import Pulls
+from api.repos import Repos
 from config import guide, settings
 from hosts import described, find, get, keep, remotes, server_of
 from notes import share
 
 
 class Options:
+    def __init__(self, cache: Path, repos: Repos, answers: Answers, pulls: Pulls):
+        self.cache, self.repos, self.answers, self.pulls = cache, repos, answers, pulls
+
     def guide(self, args, emit):
         """The setup steps for one agent, which is used once they are done. The guide opens by itself until it has been closed once."""
         action = args["action"]

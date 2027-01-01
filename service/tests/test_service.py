@@ -72,7 +72,7 @@ for key, value, words in (("after_review", "yes", "must be one of"), ("save_note
 
 def turn(key, value, repo="o/r", action="set"):
     events.clear()
-    app.settings({"action": action, "repo": repo, "key": key, "value": value, "open_repo": "o/r", "open_number": 1}, events.append)
+    app.options.settings({"action": action, "repo": repo, "key": key, "value": value, "open_repo": "o/r", "open_number": 1}, events.append)
     return {i["key"]: i for i in next(e for e in events if e["type"] == "settings")["items"]}
 
 
@@ -104,9 +104,9 @@ assert app.store.reviewed("o/r", 1) == {"b.ts": "d"}, "a file whose notes are go
 
 none = service.Service(app.store, work, config.with_name("missing.json"), "", "o/new#7")
 assert list(none.repos) == ["o/new"] and none.repos["o/new"]["save_notes"] and not none.repos.config.exists(), "works with no setup, and writes nothing"
-none.settings({"action": "set", "repo": "o/new", "key": "fold_viewed", "value": "off", "open_repo": "", "open_number": 0}, events.append)
+none.options.settings({"action": "set", "repo": "o/new", "key": "fold_viewed", "value": "off", "open_repo": "", "open_number": 0}, events.append)
 assert json.loads(none.repos.config.read_text())["repos"] == [{"name": "o/new", "fold_viewed": False}]
-none.settings({"action": "remove", "repo": "o/new", "key": "", "value": "", "open_repo": "", "open_number": 0}, events.append); assert not none.repos
+none.options.settings({"action": "remove", "repo": "o/new", "key": "", "value": "", "open_repo": "", "open_number": 0}, events.append); assert not none.repos
 turn("save_notes", "", action="reset"); turn("confirm_submit", "", "", "reset"); app.store.replace_shared("o/r", [])
 fake = app.repos["o/r"]
 app.store.replace_shared("o/r", [{**note, "id": "s1", "number": 1, "author": "bo", "text": "team finding", "created": 1}])

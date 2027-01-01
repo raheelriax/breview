@@ -177,7 +177,7 @@ class Adding:
                     self.repos.load()
             done.append(entry["name"])
             told("done", "Added")
-        self.show_settings(done[0] if len(done) == 1 else "", done, args, emit, bool(done))
+        self.options.show_settings(done[0] if len(done) == 1 else "", done, args, emit, bool(done))
 
     def place(self, name: str) -> dict:
         """The first rows on a repository's page. A repository that waited for its connection gets it here."""
@@ -281,7 +281,7 @@ class Adding:
             settings.save(config, self.repos.config)
             self.repos.forget_visit(name)
             self.repos.load()
-        self.show_settings(entry["name"], [entry["name"]] if action != "path" else [], args, emit)
+        self.options.show_settings(entry["name"], [entry["name"]] if action != "path" else [], args, emit)
 
 
 def line(state: str, text: str, menu: str = "") -> dict:
