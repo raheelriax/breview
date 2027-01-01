@@ -1,9 +1,11 @@
 """The Overview page: the description, the threads in the code and the conversation. Each part loads on its own."""
 import json, subprocess
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
 
 from hosts import get
+from notes.store import Store
 from pulls import diff
 
 FAILURES = (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError)
@@ -15,8 +17,11 @@ def text(body: str) -> str:
 
 
 class Overview:
-    def overview(self, args, emit):
-        repo, number = self.repos[args["repo"]], int(args["number"])
+    def __init__(self, store: Store, repos: Callable[[], dict]):
+        self.store, self.repos = store, repos
+
+    def show(self, args, emit):
+        repo, number = self.repos()[args["repo"]], int(args["number"])
         host, key = get(repo), {"repo": repo["name"], "number": number}
         host.require("pulls", "pull requests")
         since = self.store.visit(repo["name"], number, args["fresh"])
@@ -33,7 +38,7 @@ class Overview:
         return {"author": found.author, "body": text(found.body), "when": diff.ago(found.created), "edited": found.edited, "url": found.url}
 
     def resolve(self, args, emit):
-        repo, number, on = self.repos[args["repo"]], int(args["number"]), bool(args["on"])
+        repo, number, on = self.repos()[args["repo"]], int(args["number"]), bool(args["on"])
         host = get(repo)
         host.require("resolve", "resolving threads")
         said = {"type": "resolved", "repo": repo["name"], "number": number, "id": args["id"], "on": on}
@@ -45,7 +50,7 @@ class Overview:
 
     def reply(self, args, emit):
         """Posts at once: in a thread, or on the whole pull request when there is no thread."""
-        repo, number, thread, body = self.repos[args["repo"]], int(args["number"]), args["id"], str(args["body"]).strip()
+        repo, number, thread, body = self.repos()[args["repo"]], int(args["number"]), args["id"], str(args["body"]).strip()
         host = get(repo)
         if not body:
             raise ValueError("Type a comment first")

@@ -70,7 +70,7 @@ class Drafts:
     def resolve_posted(self, repo, number, drafts, emit):
         waiting = {d["id"] for d in self.store.drafts(repo["name"], number)}
         for thread in dict.fromkeys(d["thread"] for d in drafts if d["resolve"] and d["id"] not in waiting):
-            self.resolve({"repo": repo["name"], "number": number, "id": thread, "on": True}, emit)
+            self.overview.resolve({"repo": repo["name"], "number": number, "id": thread, "on": True}, emit)
 
     def show_draft(self, repo, number, emit):
         name, clone = repo["name"], get(repo).bare_clone(repo, self.cache)

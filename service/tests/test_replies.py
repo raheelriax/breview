@@ -69,7 +69,7 @@ host.reply, host.comment = lambda _r, _n, thread, body: now.append((thread, body
 
 
 def at_once(thread, body, resolve=False):
-    events.clear(); app.reply({"repo": "o/r", "number": 1, "id": thread, "body": body, "resolve": resolve}, events.append)
+    events.clear(); app.overview.reply({"repo": "o/r", "number": 1, "id": thread, "body": body, "resolve": resolve}, events.append)
     return [(e["type"], e["id"], bool(e["failed"])) for e in events]
 
 
