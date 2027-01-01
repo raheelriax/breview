@@ -16,7 +16,7 @@ files = {f["path"]: f for f in diff.parse_patch(RAW, PATCH, limit=None)}
 block = lambda where, body="Please rename this.": f"`````comment {where}\n{body}\n`````"
 taken = lambda text: comments.taken(text, files)
 
-text, placed = taken(f"It is ready below.\n\n{block('a.py:2-3 new', 'Try this:\n```suggestion\ntwo\n```')}")
+text, placed = taken("It is ready below.\n\n" + block("a.py:2-3 new", "Try this:\n```suggestion\ntwo\n```"))
 assert text == "It is ready below." and placed == [{"path": "a.py", "side": "new", "first": 2, "last": 3, "code": placed[0]["code"], "body": "Try this:\n```suggestion\ntwo\n```"}]
 assert "two!" in placed[0]["code"] and taken(block("a.py:2 old"))[1][0]["code"].strip() == "two"
 assert taken(block("a.py:2 new"))[0] == "The comment is ready below." and "comments are" in taken(block("a.py:2 new") + "\n\n" + block("a.py:3 new"))[0]

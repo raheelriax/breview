@@ -94,5 +94,5 @@ class Overview:
 
 def failure(error: Exception, name: str) -> str:
     if isinstance(error, (RuntimeError, ValueError)) and str(error) and not isinstance(error, json.JSONDecodeError):
-        return f"{name} said: {" ".join(diff.shown(str(error)).split())[:200]}"
+        return f"{name} said: {' '.join(diff.shown(str(error)).split())[:200]}"
     return f"{name} did not answer."
