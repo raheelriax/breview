@@ -374,6 +374,8 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.AnotherAccount => s.link_more = true,
         Msg.UseAccount { id, account } => { s.notice = ""; s.link_more = false; ask_links(mut s, "use", id, "", account); if s.linking { link_back(mut s) } },
         Msg.LinkStep { id, step, action } => { if action != "open" { s.copied_step = "$id $step" }; ask_links(mut s, action, id, "", "", step) },
+        Msg.TypeForm { part, change } => type_form(mut s, part, change),
+        Msg.SendToken { server } => send_token(mut s, server),
         Msg.DropLink { id } => pose(mut s, .DropLink { id: id }, mut cmds),
         Msg.CheckSteps => { s.notice = "Checking your setup"; s.copied = 0; s.copied_step = ""; ask_links(mut s, "show", ""); let name = s.agent.clone(); guide(mut s, "show", name, 0) },
         Msg.ChooseAgent { name } => { s.notice = "Checking your setup"; s.copied = 0; guide(mut s, "choose", name, 0) },

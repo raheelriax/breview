@@ -32,8 +32,8 @@ class Bare(Origin):
     def viewer(self):
         return "me"
 
-    def refs(self, number, base):
-        return "HEAD", f"refs/heads/{base}"
+    def head_ref(self, number, head):
+        return "HEAD"
 
     def parse_link(self, link):
         return ("acme/orders", 7) if link == LINK else None

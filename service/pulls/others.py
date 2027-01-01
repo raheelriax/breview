@@ -27,8 +27,8 @@ def listed(repo: dict) -> list[RecentPull]:
 def fetch(repo: dict, clone: Path, prs: list[RecentPull]):
     host, live = get(repo), [p for p in prs if p.state in LIVE]
     bases = {p.base for p in live} | {localgit.run("git", "-C", clone, "symbolic-ref", "--short", "HEAD").strip()}
-    heads = [f"+{host.refs(p.number, p.base)[0]}:refs/others/{p.number}" for p in live]
-    host.fetch(repo, clone, *heads, *(f"+{host.refs(0, b)[1]}:refs/others/base/{b}" for b in bases))
+    heads = [f"+{ref}:refs/others/{p.number}" for p in live if (ref := host.head_ref(p.number, p.head))]
+    host.fetch(repo, clone, *heads, *(f"+refs/heads/{b}:refs/others/base/{b}" for b in bases))
 
 
 def diff_of(clone: Path, pr: RecentPull) -> str:

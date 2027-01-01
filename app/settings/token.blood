@@ -1,0 +1,84 @@
+namespace breview
+
+@derive(std.Json) struct SignedEvent { r#type: str, id: str, text: str }
+
+const DOT: str = "•"
+
+// What the reviewer types for a service whose token BReview keeps. The screen only ever gets dots, so nothing can copy the token out.
+pub struct TokenForm { email: ui.TextField = ui.TextField {}, token: ui.TextField = ui.TextField {}, dots: ui.TextField = ui.TextField {}, expires: ui.TextField = ui.TextField {}, wrong: str = "", waiting: bool = false }
+
+@derive(Copy)
+pub enum TokenPart { Email, Token, Expires }
+
+fn plain_token(text: str) -> str {
+    let out = ""
+    for i in 0..text.len { let b = text.byte(i); if b > 32 && b < 127 { out.push(text[i..i + 1]) } }
+    out
+}
+
+fn type_token(mut f: TokenForm, change: ui.FieldChange) {
+    let text = plain_token(change.text)
+    if text.is_empty() && !change.text.is_empty() { return }
+    f.token.select(change.selection.anchor / DOT.len, change.selection.caret / DOT.len)
+    let _ = f.token.apply_change(ui.FieldChange { operation: change.operation, selection: f.token.selection, text: text.clone(), time_ns: change.time_ns })
+    let _ = f.dots.apply_change(ui.FieldChange { operation: change.operation, selection: change.selection, text: DOT.repeat(text.len), time_ns: change.time_ns, basis: change.basis })
+    if f.dots.value.len != f.token.value.len * DOT.len { f.token.set(""); f.dots.set("") }
+}
+
+fn type_form(mut s: State, part: TokenPart, change: ui.FieldChange) {
+    match part {
+        .Email => { let _ = s.form.email.apply_change(change) },
+        .Token => type_token(mut s.form, change),
+        .Expires => { let _ = s.form.expires.apply_change(change) },
+    }
+}
+
+fn can_sign(f: TokenForm) -> bool { !f.waiting && !f.email.value.trim().is_empty() && !f.token.value.is_empty() }
+
+fn send_token(mut s: State, server: str) {
+    if !can_sign(s.form) { return }
+    s.form.waiting = true
+    s.form.wrong = ""
+    s.notice = ""
+    s.add_posts.push(Post { path: "/connections", body: std.json.encode(LinkRequest { action: "sign_in", id: "", service: "", server: server.clone(), account: "", step: 0, email: s.form.email.value.clone(), token: s.form.token.value.clone(), expires: s.form.expires.value.clone() }) })
+}
+
+fn signed_event(mut s: State, line: str) fails { std.json.Bad } {
+    let e = std.json.decode<SignedEvent>(line)?
+    s.form.waiting = false
+    s.form.wrong = move e.text
+    if !s.form.wrong.is_empty() { return }
+    s.form = TokenForm {}
+    s.link_more = false
+    if s.linking && !s.link_id.is_empty() { s.link_id = e.id.clone() }
+    if s.guiding { s.guide_link = move e.id }
+}
+
+fn token_step(s: State, x: LinkStep) -> LinkStep {
+    if s.form.wrong.is_empty() { return x.clone() }
+    LinkStep { state: "failed", text: s.form.wrong.clone(), ..x.clone() }
+}
+
+fn draw_typed_part(mut v: ui.View<Msg>, t: Theme, key: str, label: str, hint: str, f: ui.TextField, wide: ui.Sizing, part: TokenPart, server: str) {
+    v.col(key, ui.Box { w: wide, gap: SPACE_4 }) { mut v =>
+        v.text("l", label, v.style(words(.Small, t.muted)))
+        v.text_field("field", hint, f, ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL }, style: v.style(field_look(t, f.value.is_empty())) }) { move change => Msg.TypeForm { part: part, change: move change } }
+        v.on_key(.Enter, ui.Mods {}, Msg.SendToken { server: server.clone() })
+    }
+}
+
+fn draw_token_form(s: State, mut v: ui.View<Msg>, server: str) {
+    let t = s.theme
+    v.col("form", ui.Box { w: .Fill, gap: SPACE_8, pad: ui.Insets { top: SPACE_4 } }) { mut v =>
+        v.row("fields", ui.Box { w: .Fill, gap: SPACE_12 }) { mut v =>
+            draw_typed_part(mut v, t, "email", "Atlassian account email", "you@example.com", s.form.email, .Fill, .Email, server)
+            draw_typed_part(mut v, t, "token", "Token", "Paste it here", s.form.dots, .Fill, .Token, server)
+            draw_typed_part(mut v, t, "expires", "Expires (optional)", "Date", s.form.expires, .Fixed { pt: EXPIRES }, .Expires, server)
+        }
+        v.row("send", ui.Box { gap: SPACE_8, align: .Center }) { mut v =>
+            if can_sign(s.form) { button(mut v, t, "go", "Save and test", Msg.SendToken { server: server.clone() }) } else { idle_button(mut v, t, "go", if s.form.waiting { "Testing…" } else { "Save and test" }, .Hug, .Body) }
+            icon(mut v, "safe", ICON_LOCK, GLYPH, t.muted)
+            v.text("kept", "Kept in your Mac's Keychain", v.style(words(.Small, t.muted)))
+        }
+    }
+}

@@ -5,14 +5,15 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from hosts import remotes
+from hosts.bitbucket import Bitbucket
 from hosts.contract import Connection, Origin, Silent, mismatches
 from hosts.github import GitHub
 from hosts.gitlab import GitLab
 
 FIRST = "github.com"
-SERVICES: dict[str, type[Origin]] = {"github": GitHub, "gitlab": GitLab}
+SERVICES: dict[str, type[Origin]] = {"github": GitHub, "gitlab": GitLab, "bitbucket": Bitbucket}
 KNOWN = {FIRST: "github", "gitlab.com": "gitlab", "bitbucket.org": "bitbucket"}
-TITLES = {"github": "GitHub Enterprise", "gitlab": "GitLab", "bitbucket": "Bitbucket Data Center", "other": "Something else"}
+TITLES = {"github": "GitHub Enterprise", "gitlab": "GitLab", "bitbucket": "Bitbucket", "datacenter": "Bitbucket Data Center", "other": "Something else"}
 CONNECTIONS: dict[str, Origin] = {FIRST: GitHub()}
 REMEMBERED = 20
 SIGNED_IN: dict[tuple[type[Origin], str], tuple[float, list[str]]] = {}
@@ -113,7 +114,17 @@ def asked(server: str) -> str:
 
 
 def title(service: str, server: str) -> str:
-    return {"github": "GitHub", "bitbucket": "Bitbucket"}.get(service, TITLES[service]) if server in KNOWN else TITLES[service]
+    return "GitHub" if service == "github" and server in KNOWN else TITLES[service]
+
+
+def choices() -> list[dict]:
+    """What can run on a server that BReview does not know. Bitbucket itself is only on its own address."""
+    return [{"value": key, "label": label} for key, label in TITLES.items() if key != "bitbucket"]
+
+
+def chosen(service: str) -> str:
+    """What the reviewer chose for an unknown server. Older config files say bitbucket for Bitbucket Data Center."""
+    return "datacenter" if service == "bitbucket" else service
 
 
 def offered() -> list[dict]:

@@ -11,8 +11,8 @@ ACCEPTED = re.compile(r"Server accepts key: (.+?) [A-Z0-9-]+ SHA256:")
 SILENT = ("Could not resolve hostname", "timed out", "Connection refused", "No route to host", "Network is unreachable", "Network is down")
 
 
-def step(title: str, state: str, text: str = "", command: str = "", link: str = "", key: str = "") -> dict:
-    return {"title": title, "state": state, "text": text, "command": command, "link": link, "key": key}
+def step(title: str, state: str, text: str = "", command: str = "", link: str = "", key: str = "", form: str = "") -> dict:
+    return {"title": title, "state": state, "text": text, "command": command, "link": link, "key": key, "form": form}
 
 
 def told(remote: Remote, worked: bool, said: str) -> dict:
@@ -79,7 +79,7 @@ def listing(origin: Origin, repo: dict | None, remote: Remote | None = None) -> 
     own = [asked(s) for s in origin.setup_steps()]
     if origin.connection.account and own and own[-1]["state"] == "todo":
         own[-1] |= {"state": "failed", "text": "You are signed out. Your pending comments are kept."}
-    if any(s["state"] != "done" for s in own):
+    if any(s["state"] not in ("done", "attention") for s in own):
         last = step("Test", "todo", "Finish the steps above first.")
     elif not repo:
         last = step("Test", "todo", "Add a repository to test this connection.")
@@ -92,5 +92,7 @@ def listing(origin: Origin, repo: dict | None, remote: Remote | None = None) -> 
 
 
 def asked(given: dict) -> dict:
+    """A step may tell its own state, for example when a token ends soon."""
     done = given["check"]()
-    return step(given["title"], "done" if done else "todo", "" if done else given["about"], given["command"], given["link"])
+    state, text = given["state"]() if "state" in given else ("done", "") if done else ("todo", given["about"])
+    return step(given["title"], state, text, given["command"], given["link"], form=given.get("form", ""))

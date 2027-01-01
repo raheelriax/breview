@@ -1,0 +1,42 @@
+namespace breview
+
+priv fn typed_in(s: State, operation: ui.FieldOperation, text: str) -> ui.FieldChange {
+    ui.FieldChange { operation: operation, selection: s.form.dots.selection, text: text.clone(), basis: .Some(s.form.dots.rev) }
+}
+
+priv const NEEDS_TOKEN: str = "{\"type\": \"connection\", \"id\": \"bitbucket.org\", \"name\": \"Bitbucket\", \"service\": \"bitbucket\", \"server\": \"bitbucket.org\", \"supported\": true, \"state\": \"todo\", \"text\": \"T\", \"steps\": [{\"title\": \"Add the token\", \"state\": \"todo\", \"form\": \"token\"}]}"
+
+test "a token is shown as dots, and every edit reaches the real one" {
+    let s = new_state()
+    press(mut s, Msg.TypeForm { part: .Token, change: typed_in(s, .Paste, "AT-12\n3 é") })
+    assert s.form.token.value == "AT-123" && s.form.dots.value == "••••••"
+    press(mut s, Msg.TypeForm { part: .Token, change: typed_in(s, .Backspace, "") })
+    assert s.form.token.value == "AT-12" && s.form.dots.value == "•••••"
+    let two = ui.TextField {}
+    two.set("••")
+    two.select(0, 2 * DOT.len)
+    let first = ui.FieldChange { operation: .Type, selection: two.selection, text: "x", basis: .Some(s.form.dots.rev) }
+    press(mut s, Msg.TypeForm { part: .Token, change: move first })
+    assert s.form.token.value == "x-12" && s.form.dots.value == "••••"
+    press(mut s, Msg.TypeForm { part: .Token, change: typed_in(s, .Undo, "") })
+    assert s.form.token.value == "AT-12" && s.form.dots.value == "•••••"
+}
+
+test "the token is sent once, kept when it is refused and forgotten when it works" {
+    let s = new_state()
+    press(mut s, Msg.OpenConnection { id: "bitbucket.org", service: "" })
+    add_event(mut s, NEEDS_TOKEN)?
+    s.add_posts = []
+    press(mut s, Msg.SendToken { server: "bitbucket.org" })
+    assert s.add_posts.is_empty()
+    s.form.email.set("rr@acme.example")
+    press(mut s, Msg.TypeForm { part: .Token, change: typed_in(s, .Paste, "AT-1") })
+    press(mut s, Msg.SendToken { server: "bitbucket.org" })
+    press(mut s, Msg.SendToken { server: "bitbucket.org" })
+    let sent = std.json.decode<LinkRequest>(s.add_posts[0].body)?
+    assert s.add_posts.len() == 1 && sent.action == "sign_in" && sent.token == "AT-1" && sent.server == "bitbucket.org" && s.form.waiting
+    add_event(mut s, "{\"type\": \"connection_signed\", \"id\": \"\", \"text\": \"No\"}")?
+    assert token_step(s, s.links[0].steps[0]).text == "No" && s.form.token.value == "AT-1" && can_sign(s.form)
+    add_event(mut s, "{\"type\": \"connection_signed\", \"id\": \"rr-acme@bitbucket.org\", \"text\": \"\"}")?
+    assert s.form.token.value.is_empty() && s.form.dots.value.is_empty() && s.link_id == "rr-acme@bitbucket.org"
+}

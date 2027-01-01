@@ -18,6 +18,14 @@ class Connections:
             return use_step(self.steps_told[key][int(args["step"])], action)
         if action == "remove":
             return self.drop_connection(key, emit)
+        if action == "sign_in":
+            try:
+                signed = self.take_token(args)
+            except (RuntimeError, ValueError, OSError) as error:
+                return emit({"type": "connection_signed", "id": "", "text": str(error)})
+            key = ""
+            emit({"type": "connection_signed", "id": signed, "text": ""})
+            emit(hosts.described(list(self.repos.values())))
         if action == "use":
             self.take_account(args["server"], args["account"])
             key = ""
@@ -74,6 +82,16 @@ class Connections:
             settings.save(config, self.config)
             self.load()
 
+    def take_token(self, args: dict) -> str:
+        """For a service without a tool of its own. The connection starts with the first token, and a later one replaces it."""
+        adapter = hosts.SERVICES.get(hosts.service_of(args["server"]))
+        if not adapter:
+            raise ValueError(f"BReview cannot sign in to {args['server']}")
+        account = adapter.sign_in(args["server"], args)
+        hosts.ask_accounts_again()
+        self.take_account(args["server"], account)
+        return f"{account}@{args['server']}"
+
     def drop_connection(self, key: str, emit):
         """The repositories stay, and so do their notes and pending comments. The service's own tool stays signed in."""
         with self.changing:
@@ -84,7 +102,8 @@ class Connections:
                 raise RuntimeError(f"There is no saved connection {key}")
             config["connections"] = left
             settings.save(config, self.config)
-            hosts.CONNECTIONS.pop(key, None)
+            if gone := hosts.CONNECTIONS.pop(key, None):
+                gone.sign_out()
             self.load()
         emit(hosts.described(list(self.repos.values())))
         self.connections({}, emit)
@@ -93,7 +112,7 @@ class Connections:
 def stand_in(server: str, service: str) -> Origin:
     """A connection that is not there yet, or a server that BReview cannot review on."""
     host = server.rpartition("@")[2]
-    known = service or hosts.service_of(host)
+    known = hosts.KNOWN.get(host) or hosts.chosen(service) or hosts.service_of(host)
     if known in hosts.SERVICES:
         return hosts.SERVICES[known](Connection(known, host, server.rpartition("@")[0]))
     return hosts.Missing(server)

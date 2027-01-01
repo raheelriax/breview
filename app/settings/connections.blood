@@ -1,6 +1,6 @@
 namespace breview
 
-@derive(std.Json) pub struct LinkStep { title: str = "", state: str = "", text: str = "", command: str = "", link: str = "", key: str = "" }
+@derive(std.Json) pub struct LinkStep { title: str = "", state: str = "", text: str = "", command: str = "", link: str = "", key: str = "", form: str = "" }
 @derive(std.Json) pub struct LinkRepo { name: str = "", path: str = "" }
 @derive(std.Json) pub struct Able { label: str = "", value: str = "" }
 @derive(std.Json) pub struct Link {
@@ -9,7 +9,7 @@ namespace breview
 }
 @derive(std.Json) struct LinksEvent { r#type: str, ids: Vec<str>, services: Vec<Service>, ssh_home: str }
 @derive(std.Json) pub struct Service { value: str, label: str, service: str }
-@derive(std.Json) struct LinkRequest { action: str, id: str, service: str, server: str, account: str, step: u64 }
+@derive(std.Json) struct LinkRequest { action: str, id: str, service: str, server: str, account: str, step: u64, email: str = "", token: str = "", expires: str = "" }
 
 const LATER: u64 = 9
 
@@ -61,6 +61,7 @@ fn window_back(mut s: State) {
 }
 
 fn link_event(mut s: State, line: str) fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"connection_signed\"") { return signed_event(mut s, line)? }
     if line.starts_with("{\"type\": \"connections\"") {
         let e = std.json.decode<LinksEvent>(line)?
         s.link_services = move e.services
@@ -77,6 +78,7 @@ fn link_event(mut s: State, line: str) fails { std.json.Bad } {
 }
 
 fn links_failed(mut s: State) {
+    s.form.waiting = false
     for i in 0..s.links.len() { if s.links[i].state == CHECKING { s.links[i].state = "failed"; s.links[i].text = "BReview could not check this. Test it again." } }
 }
 
