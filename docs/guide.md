@@ -6,7 +6,7 @@ Installing and connecting an agent is in [setup.md](setup.md).
 
 Home shows what needs you: reviews ready to submit, reviews waiting for you, running and finished agent reviews, and new commits
 on what you reviewed. It also counts the pull requests you reviewed today, this week and this month, including those reviewed on
-github.com. It opens with BReview; go back to it with the house button or Cmd+Shift+H.
+the website. It opens with BReview; go back to it with the house button or Cmd+Shift+H.
 
 ## Finding things
 
@@ -45,9 +45,9 @@ posted. The field at the end of Overview comments on the whole pull request. It 
 "Start agent review" describes each changed file and pins notes to lines. After a push it only reviews files that changed.
 Lock files are skipped, and the status line says so. Generated files and snapshots are reviewed last.
 
-Notes, your saved answers and GitHub comments sit in one conversation under the lines they are about. Long ones
+Notes, your saved answers and your team's comments sit in one conversation under the lines they are about. Long ones
 are cut to a few lines until you open them, and resolved ones are folded. Marking a file as Viewed folds it.
-The marks are the ones on GitHub: BReview reads them when a pull request opens, and marks the file there when you tick it here.
+On GitHub the marks are the same as on the website: BReview reads them when a pull request opens, and marks the file there when you tick it here.
 Notes move with their code, and ones written for another pull request on the same file are labelled with its number.
 
 ## Unified or split
@@ -90,7 +90,7 @@ Every text box works the same way: drag, double-click or hold Shift to select, C
 Shift+Cmd+Z to undo and redo. Cmd+B, I, E and K make the selection bold, italic, code or a link, and the same key takes it off.
 The tools work on every selected line.
 
-"Suggest a change" (Cmd+G) copies the chosen lines into a block you can edit, which the author can accept on GitHub. Type @ for
+"Suggest a change" (Cmd+G) copies the chosen lines into a block you can edit, which the author can accept on GitHub and GitLab. Type @ for
 people and # for pull requests. Pasting a link over chosen text links it.
 
 ## Submit a review
@@ -104,7 +104,7 @@ Two settings decide what an agent review does:
 - Skills: files or skill folders the agent follows while reviewing. It can only read, so steps that run commands or start
   other agents are skipped. Each file is cut at 40,000 characters.
 - After an agent review: Notes only, Draft (the default), which also adds findings to your review, or Post, which sends them
-  to GitHub without asking. Post only ever comments. It keeps a draft instead when the review is incomplete, or when
+  to the pull request without asking. Post only ever comments. It keeps a draft instead when the review is incomplete, or when
   your review already holds your own work or findings from an earlier run. With Post, or with shared notes, the
   agent reads skill files but cannot browse skill folders.
 
@@ -138,7 +138,7 @@ Cmd+Minus zoom, Cmd+0 goes back. With Reduce Motion on in macOS when BReview sta
 
 ## Pictures
 
-People show their GitHub picture, the agent shows a rounded square. **Settings → Appearance** changes both: twelve built-in
+People show their GitHub or GitLab picture, the agent shows a rounded square. **Settings → Appearance** changes both: twelve built-in
 icons, initials, or an image of your own (PNG, JPEG or HEIC up to 10 MB). A chosen agent icon replaces the sparkle
 everywhere. The theme and the agent's colour are on the same page. Pictures are kept on this Mac, and only you see your choice.
 
