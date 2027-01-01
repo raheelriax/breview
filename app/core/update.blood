@@ -124,7 +124,7 @@ fn regroup(mut s: State) {
 }
 
 fn keep_prefs(mut s: State) {
-    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree, zoom: s.zoom, sort: sort_name(s.sort), flip: s.flip, filters: s.filters.clone(), shut: s.shut.clone(), opened: !s.shut.contains(ARCHIVED), agent: s.agent_on, notify: s.notify, mute: s.mute.clone(), offered: s.offered }) })
+    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree, zoom: s.zoom, sort: sort_name(s.sort), flip: s.flip, filters: s.filters.clone(), shut: s.shut.clone(), agent: s.agent_on, notify: s.notify, mute: s.mute.clone(), offered: s.offered }) })
 }
 
 fn save_name(mut s: State) {

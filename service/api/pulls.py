@@ -42,7 +42,7 @@ class Pulls:
         emit({"type": "prefs", "group": self.store.pref("group", "repo"), "then": self.store.pref("then", "none"),
               "hide_list": bool(self.store.pref("hide_list", "")), "hide_tree": bool(self.store.pref("hide_tree", "")),
               "zoom": int(self.store.pref("zoom", "100")), "sort": OLD_SORTS.get(sort, sort),
-              "flip": bool(self.store.pref("flip", "yes" if sort == "oldest" else "")), "filters": self.filters(), "repos": list(self.repos), "shut": json.loads(self.store.pref("shut", "[]")), "opened": bool(self.store.pref("opened", "")), "agent": bool(self.store.pref("agent", "")), "notify": bool(self.store.pref("notify", "")), "mute": json.loads(self.store.pref("mute", "[]")), "offered": bool(self.store.pref("offered", ""))})
+              "flip": bool(self.store.pref("flip", "yes" if sort == "oldest" else "")), "filters": self.filters(), "repos": list(self.repos), "shut": json.loads(self.store.pref("shut", "[]")), "agent": bool(self.store.pref("agent", "")), "notify": bool(self.store.pref("notify", "")), "mute": json.loads(self.store.pref("mute", "[]")), "offered": bool(self.store.pref("offered", ""))})
         self.emit_prs(emit)
         self.repos.visit_folder()
         with ThreadPoolExecutor(8) as pool:
@@ -169,6 +169,5 @@ class Pulls:
         self.store.set_pref("zoom", str(int(args.get("zoom", 100))))
         self.store.set_pref("sort", str(args.get("sort", "updated")))
         self.store.set_pref("flip", "yes" if args.get("flip") else "")
-        self.store.set_pref("opened", "yes" if args.get("opened") else "")
         for key in ("filters", "shut", "mute"):
             self.store.set_pref(key, json.dumps([str(name) for name in args.get(key, [])]))

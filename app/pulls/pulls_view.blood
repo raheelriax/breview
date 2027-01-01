@@ -48,9 +48,8 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
                     v.row_ix(i, ui.Box { h: .Fixed { pt: AREA_ROW }, gap: SPACE_6, align: .Center, style: plain, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
                         v.on_click(Msg.FoldGroup { label: label.clone() })
                         icon(mut v, "f", if folded_area(s, label) { ICON_FOLD_SHUT } else { ICON_FOLD_OPEN }, GLYPH_BADGE, t.muted)
-                        if label == ARCHIVED { icon(mut v, "a", ICON_ARCHIVED, GLYPH_FILE, t.muted) }
-                        v.text("t", label, if label == ARCHIVED { count } else { area })
-                        v.text("n", "$n", if label == ARCHIVED { count } else { small })
+                        v.text("t", label, area)
+                        v.text("n", "$n", small)
                     }
                 },
                 Nav.Head { label, count: n, depth } => {

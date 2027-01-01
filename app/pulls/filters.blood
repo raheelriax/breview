@@ -90,6 +90,7 @@ fn picks(s: State) -> Vec<(str, Vec<str>)> {
 }
 
 fn fits_all(s: State, p: Pr, all: Vec<(str, Vec<str>)>, but: str) -> bool {
+    if but != "state" && is_over(s, p) { return false }
     for (kind, values) in all { if kind != but && !values.any({ x => fits(s, p, kind, x) }) { return false } }
     true
 }

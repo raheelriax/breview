@@ -76,7 +76,6 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
         s.filters = e.filters.clone()
         s.repos = e.repos.clone()
         for l in [TABS_AREA, REST_AREA] { if e.shut.contains(l) && !s.shut.contains(l) { s.shut.push(l.clone()) } }
-        if e.opened { s.shut = without(s.shut, ARCHIVED) }
         relay(mut s)
     }
     if line.starts_with("{\"type\": \"prs\"") {
