@@ -143,7 +143,7 @@ fn agree(mut s: State, mut cmds: ui.Cmds<Msg>) {
 
 // What may still happen while a question waits. Everything else is held back, as the window behind is covered.
 fn passes(msg: Msg) -> bool {
-    match msg { Msg.Sure => true, Msg.Keep => true, Msg.Quit => true, Msg.OverList { .. } => true, Msg.Resized { .. } => true, Msg.WindowIs { .. } => true, Msg.Beat => true, Msg.Dots => true, Msg.Type => true, Msg.Age => true, Msg.Slow => true, Msg.Calm => true, Msg.LoadHome => true, Msg.UpdateDue => true, Msg.StopHolding => true, Msg.Spend => true, Msg.FilterDiff => true, Msg.CheckPrompt => true, Msg.Zoom { .. } => true, _ => false }
+    match msg { Msg.Sure => true, Msg.Keep => true, Msg.Quit => true, Msg.OverList { .. } => true, Msg.Resized { .. } => true, Msg.WindowIs { .. } => true, Msg.Beat => true, Msg.Dots => true, Msg.Type => true, Msg.Age => true, Msg.Slow => true, Msg.Calm => true, Msg.LoadHome => true, Msg.UpdateDue => true, Msg.StopHolding => true, Msg.Spend => true, Msg.TellEnded => true, Msg.InviteOver => true, Msg.FilterDiff => true, Msg.CheckPrompt => true, Msg.Zoom { .. } => true, _ => false }
 }
 
 fn draw_ask_first(s: State, mut v: ui.View<Msg>) {

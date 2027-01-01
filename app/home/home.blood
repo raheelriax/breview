@@ -3,7 +3,7 @@ namespace breview
 @derive(Copy, Eq) pub enum Part { Ready, Reviewing, Waiting, Feedback, Fresh, Recent }
 
 // What to do once the pull request that is being opened has loaded.
-@derive(Copy, Eq) pub enum Then { Nothing, Submit, Review }
+@derive(Copy, Eq) pub enum Then { Nothing, Submit, Review, Notes, Chat, Line, Talk }
 
 const PART_ROWS: u64 = 5
 const RECENT_ROWS: u64 = 4
@@ -90,6 +90,10 @@ fn act_after(mut s: State) {
     match then {
         Then.Nothing => {},
         Then.Submit => s.panel = true,
+        Then.Notes => open_agent(mut s, .Notes),
+        Then.Chat => open_agent(mut s, .Chat),
+        Then.Line => { let at = s.then_place.clone(); go_to_place(mut s, at) },
+        Then.Talk => to_overview(mut s),
         Then.Review => if failed_review(s) is .Some(text) { start_review(mut s, move text, false) } else if !reviewing(s) { open_start(mut s) },
     }
 }

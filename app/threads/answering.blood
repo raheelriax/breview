@@ -50,6 +50,7 @@ fn finish_ask(mut s: State) {
 
 fn end_ask(mut s: State) {
     if !s.live_typing.wait.is_empty() { s.live_typing.over = true; return }
+    if s.busy { let (repo, number, failed, place) = (s.live.repo.clone(), s.live.number, s.failed, s.live.place.clone()); answer_ended(mut s, repo, number, failed, .Some(place)) }
     s.busy = false
     settle_question(mut s)
 }

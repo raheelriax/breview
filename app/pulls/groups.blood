@@ -68,6 +68,9 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
         s.zoom = e.zoom
         s.agent_on = e.agent
         s.notify = e.notify
+        s.mute = e.mute.clone()
+        s.offered = e.offered
+        if s.notify && s.mac == MAC_UNKNOWN { s.mac_due = .Read }
         s.sort = sort_named(e.sort)
         s.flip = e.flip
         s.filters = e.filters.clone()

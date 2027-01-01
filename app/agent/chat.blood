@@ -80,6 +80,8 @@ fn end_chat(mut s: State) {
     if !s.chat_busy { return }
     if !s.chat_typing.wait.is_empty() { s.chat_typing.over = true; return }
     s.chat_busy = false
+    let (repo, number, failed) = (s.chat_repo.clone(), s.chat_number, !s.chat_error.is_empty())
+    answer_ended(mut s, repo, number, failed, .None)
     lay_agent(mut s)
     settle_question(mut s)
 }
@@ -151,4 +153,4 @@ fn said_height(c: Talk) -> f32 {
 fn moved_text(t: Talk) -> str { if t.commits == 0 { "New commits since this answer" } else { "${counted(t.commits, "new commit")} since this answer" } }
 
 fn chat_box_height(s: State) -> f32 { box_tall(s, .Chat) }
-fn chat_foot(s: State) -> f32 { EDGE + SPACE_10 + chat_box_height(s) + SPACE_6 + LINE + SPACE_12 }
+fn chat_foot(s: State) -> f32 { invite_tall(s) + EDGE + SPACE_10 + chat_box_height(s) + SPACE_6 + LINE + SPACE_12 }

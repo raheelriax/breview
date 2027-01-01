@@ -160,8 +160,9 @@ fn open_event(mut s: State, line: str) fails { std.json.Bad } {
         return
     }
     if line.starts_with("{\"type\": \"answers\"") { take_answers(mut s, line)?; return }
-    if line.starts_with("{\"type\": \"done\"") { s.loading = false; bring_back(mut s); if s.after_open == Then.Nothing { auto_start(mut s) } else { act_after(mut s) }; return }
+    if line.starts_with("{\"type\": \"done\"") { s.loading = false; s.followed = .None; bring_back(mut s); if s.after_open == Then.Nothing { auto_start(mut s) } else { act_after(mut s) }; return }
     let e = std.json.decode<TextEvent>(line)?
+    if e.r#type == "error" && s.files.is_empty() { if std.mem.take(mut s.followed) is .Some(to) { cannot_open(mut s, to, e.why); return } }
     s.pr_status = move e.text
 }
 

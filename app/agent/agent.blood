@@ -215,7 +215,10 @@ fn clock_text(seconds: u64) -> str { "${seconds / 60}:${if seconds % 60 < 10 { "
 fn ended_text(s: State, j: u64) -> str {
     let kept = panel_notes(s).len()
     let notes = if kept == 0 { "" } else if kept == 1 { " The note it wrote is kept." } else { " The $kept notes it wrote are kept." }
-    if s.jobs[j].stopped { "You stopped this review.$notes" } else { "${s.jobs[j].status}$notes" }
+    if s.jobs[j].stopped { return "You stopped this review.$notes" }
+    let why = s.jobs[j].why.clone()
+    let said = if why == "closed" { "The agent closed before it finished." } else if why == "told" { "${s.jobs[j].status}${if s.jobs[j].status.ends_with(".") { "" } else { "." }}" } else { failed_text(s, s.jobs[j]) }
+    "$said${if kept == 0 { " There are no notes yet." } else { notes }}"
 }
 
 fn ended_height(s: State, j: u64) -> f32 { SPACE_8 * 2.0 + wrapped(ended_text(s, j), ENDED_TEXT).to_f32() * LINE_BODY + SPACE_6 + CONTROL_SMALL + EDGE * 2.0 }

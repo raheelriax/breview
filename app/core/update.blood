@@ -37,6 +37,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"ready\"") { s.ready = std.json.decode<ReadyEvent>(line)?.ready; return }
     if line.starts_with("{\"type\": \"replied\"") { let e = std.json.decode<RepliedEvent>(line)?; replied_event(mut s, e); return }
     if line.starts_with("{\"type\": \"resolved\"") { let e = std.json.decode<ResolvedEvent>(line)?; resolved_event(mut s, e); return }
+    if line.starts_with("{\"type\": \"unposted\"") { let e = std.json.decode<UnpostedEvent>(line)?; unposted_event(mut s, e); return }
     if line.starts_with("{\"type\": \"done\"") { return }
     if line.starts_with("{\"type\": \"stored\"") { s.leaving = true; return }
     if line.starts_with("{\"type\": \"kept\"") { s.kept = std.json.decode<Session>(std.json.decode<TextEvent>(line)?.text)?; s.left_on_diff = s.kept.left_on_diff.clone(); reopen(mut s); return }
@@ -121,7 +122,7 @@ fn regroup(mut s: State) {
 }
 
 fn keep_prefs(mut s: State) {
-    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree, zoom: s.zoom, sort: sort_name(s.sort), flip: s.flip, filters: s.filters.clone(), shut: s.shut.clone(), opened: !s.shut.contains(ARCHIVED), agent: s.agent_on, notify: s.notify }) })
+    s.outbox.push(Post { path: "/prefs", body: std.json.encode(PrefsRequest { group: group_name(s.group), then: group_name(s.then), hide_list: s.hide_list, hide_tree: s.hide_tree, zoom: s.zoom, sort: sort_name(s.sort), flip: s.flip, filters: s.filters.clone(), shut: s.shut.clone(), opened: !s.shut.contains(ARCHIVED), agent: s.agent_on, notify: s.notify, mute: s.mute.clone(), offered: s.offered }) })
 }
 
 fn save_name(mut s: State) {
@@ -377,7 +378,18 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         Msg.OpenPick { key } => s.picking = if s.picking == key { "" } else { key },
         Msg.Guide => { leave_pages(mut s); s.folders = []; open_guide(mut s, 0) },
         Msg.OpenPart { part } => { s.picking = ""; s.part = part },
-        Msg.SwapNotify => { s.notify = !s.notify; keep_prefs(mut s) },
+        Msg.SwapNotify => swap_notify(mut s),
+        Msg.SwapKind { kind } => swap_kind(mut s, kind),
+        Msg.SendTest => s.test_due = true,
+        Msg.OpenMacSettings => s.mac_due = .Settings,
+        Msg.TakeInvite => take_invite(mut s),
+        Msg.DropInvite => drop_invite(mut s),
+        Msg.InviteOver => { s.invite = .Hidden; lay_agent(mut s) },
+        Msg.FixNotify => { s.invite = .Hidden; open_guide(mut s, 4) },
+        Msg.OpenAgentSetup => open_guide(mut s, 3),
+        Msg.TellEnded => tell_ended(mut s),
+        Msg.DropHomeLine => s.home_line = .None,
+        Msg.TryClick => if std.mem.take(mut s.home_line) is .Some(line) { if line.again is .Some(to) { follow(mut s, to) } },
         Msg.UnfoldLink { id } => s.guide_link = id,
         Msg.Links => { s.folders = []; open_links(mut s, "", "") },
         Msg.OpenConnection { id, service } => { s.links = s.links.filter({ l => l.id != id || !l.service.is_empty() }); open_links(mut s, id, service) },

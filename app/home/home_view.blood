@@ -134,6 +134,15 @@ fn home_notice(mut v: ui.View<Msg>, t: Theme, key: str, sign: str, ink: u32, tex
     }
 }
 
+fn draw_home_line(mut v: ui.View<Msg>, t: Theme, line: HomeLine) {
+    v.row("line", ui.Box { min_h: HOME_LINE, gap: SPACE_8, align: .Center, style: v.style(fill(t.surface).with_border(EDGE, rgb(t.border)).with_radius(RADIUS_CARD)), pad: ui.Insets { left: SPACE_12, right: SPACE_6 } }) { mut v =>
+        icon(mut v, "i", line.icon, GLYPH, if line.danger { t.danger } else { t.muted })
+        v.text_box("t", line.text, .Fill, .Hug, v.style(words(.Body, t.text)))
+        if line.missing { press_button(mut v, "add", "Add repository", true, second_look(t), Msg.NameRepo { on: true }) } else if !(line.again is .None) { press_button(mut v, "again", "Try again", true, second_look(t), Msg.TryClick) }
+        small_button(mut v, t, "x", ICON_CLOSE, "Hide", CONTROL_SMALL, CONTROL_SMALL, GLYPH, true, Msg.DropHomeLine)
+    }
+}
+
 fn draw_home(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let edge = if narrow(s) { SPACE_24 } else { SPACE_32 }
@@ -148,6 +157,7 @@ fn draw_home(s: State, mut v: ui.View<Msg>) {
         }
         if s.home.known.is_empty() && s.home.reach == "loading" && !busy { draw_home_waiting(s, mut v); return }
         draw_numbers(s, mut v)
+        if s.home_line is .Some(line) { draw_home_line(mut v, t, line) }
         for o in locked(s) { home_notice(mut v, t, "sign ${o.id}", ICON_SIGN_IN, t.pending, "${o.name} needs you to sign in again. Its pull requests are from the last update.", { mut v => press_button(mut v, "open", "Open connection", true, second_look(t), Msg.OpenConnection { id: o.id.clone(), service: "" }) }) }
         if s.home.reach == "offline" && locked(s).is_empty() { home_notice(mut v, t, "reach", ICON_OFFLINE, t.danger, "${unreached(s)} cannot be reached. What is on this Mac still shows.", { mut v => labelled(mut v, "again", ICON_REFRESH, "Try again", true, t.text, second_look(t), Msg.LoadHome) }) }
         if !busy {
