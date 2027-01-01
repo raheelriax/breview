@@ -152,7 +152,7 @@ class Server:
         method, address, body = command[command.index("--method") + 1], command[2], json.loads(input or b"null")
         assert env["GITLAB_HOST"] == "gitlab.acme.example" and address.startswith("projects/acme%2Ftools%2Forders/merge_requests/7/")
         self.sent.append((method, address.rsplit("/7/", 1)[1], body))
-        step = "publish" if address.endswith("bulk_publish") else "approve" if address.endswith("approve") else method
+        step = {"bulk_publish": "publish", "approve": "approve", "notes": "summary"}.get(address.rsplit("/", 1)[1], method)
         refuse = self.odd.get(step)
         if step == "POST" and refuse and refuse not in body["note"]:
             refuse = None
@@ -172,7 +172,7 @@ class Server:
             stays = [d for d in self.drafts if self.odd.get("keeps", "\0") in d["note"]]
             self.published, self.drafts = [d for d in self.drafts if d not in stays], stays
             self.verdict = {"requested_changes": "REQUESTED_CHANGES", "reviewed": "REVIEWED"}[body["reviewer_state"]] if not self.odd.get("downgrades") else "REVIEWED"
-        else:
+        elif step == "approve":
             self.approved.append("me")
         return subprocess.CompletedProcess(command, 0, json.dumps(reply).encode() if reply is not None else b"", b"")
 
@@ -199,13 +199,14 @@ def post(server, verdict="comment", comments=COMMENTS, body="Sum", head="h1", fo
 server = Server()
 done = post(server, "approve", folded=[9])
 assert done.comments == {1: "posted", 2: "posted", 9: "posted"} and (done.body, done.verdict, done.error, done.url) == ("posted", "posted", "", "u")
-assert [(method, step) for method, step, _ in server.sent] == [("GET", "draft_notes"), *[("POST", "draft_notes")] * 3, ("POST", "draft_notes/bulk_publish"), ("GET", "draft_notes"), ("POST", "approve")]
+assert [(method, step) for method, step, _ in server.sent] == [("GET", "draft_notes"), *[("POST", "draft_notes")] * 2, ("POST", "draft_notes/bulk_publish"), ("GET", "draft_notes"), ("POST", "notes"), ("POST", "approve")]
+assert server.sent[-2][2] == {"body": "Sum"}, "a summary is no thread that someone has to resolve"
 assert server.sent[-1][2] == {"sha": "h1"}, "an approval is for the commit that was read"
 spot, code = server.published[0]["position"], hashlib.sha1(b"a.ts").hexdigest()
 assert server.published[0]["note"] == "first\n\\/merge" and (spot["old_path"], spot["new_path"], spot["new_line"], spot.get("old_line")) == ("was.ts", "a.ts", 3, None)
 assert spot["line_range"] == {"start": {"line_code": f"{code}_2_2", "type": None, "old_line": 2, "new_line": 2}, "end": {"line_code": f"{code}_4_3", "type": "new", "old_line": None, "new_line": 3}}
 other = server.published[1]["position"]
-assert other["old_line"] == 3 and "new_line" not in other and "line_range" not in other and "position" not in server.published[2]
+assert other["old_line"] == 3 and "new_line" not in other and "line_range" not in other
 
 server = Server()
 said = dict(comments=COMMENTS[:1], body="", replies=[{"draft_id": 5, "thread": "gid://gitlab/Discussion/ab12", "body": "/close"}])
@@ -227,6 +228,13 @@ assert {*done.comments.values(), done.verdict} == {"unknown"} and "may still hav
 server = Server(keeps="second")
 done = post(server, "approve")
 assert done.comments == {1: "posted", 2: "failed"} and done.verdict == "failed" and not server.approved and server.drafts == [], "GitLab leaves a comment out without a word"
+assert done.body == "failed" and "notes" not in [step for _, step, _ in server.sent], "no summary without all comments"
+for how, outcome, words in (("no", "failed", "did not accept your summary"), ("late", "unknown", "may still have received your summary")):
+    server = Server(summary=how)
+    done = post(server, "approve", folded=[9])
+    assert done.comments == {1: "posted", 2: "posted", 9: outcome} and (done.body, done.verdict) == (outcome, "failed") and words in done.error and not server.approved
+only = Server()
+assert post(only, comments=[]).body == "posted" and [step for _, step, _ in only.sent] == ["draft_notes", "draft_notes/bulk_publish", "notes"] and only.verdict == "REVIEWED"
 server = Server(approve="no")
 done = post(server, "approve")
 assert set(done.comments.values()) == {"posted"} and done.verdict == "failed" and "did not accept your approval" in done.error

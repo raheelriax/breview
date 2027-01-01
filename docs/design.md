@@ -93,7 +93,8 @@ in the config file, without tokens, and a repository names its own with `connect
 
 GitLab (`hosts/gitlab.py`, `hosts/gitlab_review.py`) differs from GitHub in ways that are easy to miss:
 
-- A review is a draft for each comment, then one call that publishes them, then the approval. When a draft is refused, the others are taken back. GitLab
+- A review is a draft for each comment, then one call that publishes them, then the summary, then the approval. The summary is a normal comment, because
+  GitLab makes an open thread of a draft. When a draft is refused, the others are taken back. GitLab
   reports success even when it left a draft out or turned a request for changes into a plain review, so both are read back.
 - `glab` keeps one account for each server. BReview refuses to post when it is not the account of the connection.
 - GitLab runs a line that starts with `/merge` as a command. `safe` makes such lines plain text, and `neutral` undoes it for comparing.

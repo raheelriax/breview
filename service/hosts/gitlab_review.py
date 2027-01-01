@@ -87,7 +87,7 @@ def send(host, method: str, address: str, body: dict):
 
 
 def submit(host, repo: dict, number: int, review: dict) -> ReviewResult:
-    """Comments arrive together or not at all. The verdict goes last, so an approval never arrives without its comments."""
+    """Comments arrive together or not at all. The summary follows as a normal comment, because GitLab makes an open thread of a draft. The verdict goes last."""
     verdict, drafts = review["verdict"], host.rest(repo, number, "/draft_notes")
     me, mr = state(host, repo, number)
     check(host, me, mr, review)
@@ -107,12 +107,9 @@ def submit(host, repo: dict, number: int, review: dict) -> ReviewResult:
         for reply in review.get("replies", []):
             sent.append(safe(reply["body"]))
             made[call(host, "POST", drafts, {"note": sent[-1], "in_reply_to_discussion_id": reply["thread"].rsplit("/", 1)[-1]})["id"]] = reply["draft_id"]
-        if review["body"]:
-            sent.append(safe(review["body"]))
-            made[call(host, "POST", drafts, {"note": sent[-1]})["id"]] = "body"
     except (Refused, Lost) as error:
         return result("failed", f"{host.name} refused the review: {error}" + withdrawn(host, drafts, sent))
-    if made or verdict == "request_changes":
+    if made or review["body"] or verdict == "request_changes":
         try:
             call(host, "POST", f"{drafts}/bulk_publish", {"reviewer_state": "requested_changes" if verdict == "request_changes" else "reviewed"})
         except Refused as error:
@@ -120,10 +117,11 @@ def submit(host, repo: dict, number: int, review: dict) -> ReviewResult:
         except Lost as error:
             return result("unknown", f"{error}. It may still have received the review")
     left = unpublished(host, drafts, made, sent)
-    body = "skipped" if not review["body"] else "failed" if "body" in left else "posted"
+    body, problem = ("failed", f"{host.name} did not accept all comments") if left else summarize(host, repo, number, review["body"])
+    body = body if review["body"] else "skipped"
     comments = {c["draft_id"]: "failed" if c["draft_id"] in left else "posted" for c in [*review["comments"], *review.get("replies", [])]} | {i: "posted" if body == "skipped" else body for i in review.get("folded", [])}
-    if left:
-        return ReviewResult(url=mr["webUrl"], comments=comments, body=body, verdict="failed", error=f"{host.name} did not accept all comments")
+    if problem:
+        return ReviewResult(url=mr["webUrl"], comments=comments, body=body, verdict="failed", error=problem)
     try:
         decide(host, repo, number, me, mr, review)
     except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
@@ -170,6 +168,17 @@ def unpublished(host, drafts: str, made: dict, sent: list[str]) -> set:
     if left:
         withdrawn(host, drafts, sent)
     return left
+
+
+def summarize(host, repo: dict, number: int, text: str) -> tuple[str, str]:
+    try:
+        if text:
+            call(host, "POST", host.rest(repo, number, "/notes"), {"body": safe(text)})
+    except Refused as error:
+        return "failed", f"{host.name} did not accept your summary: {error}"
+    except Lost as error:
+        return "unknown", f"{error}. It may still have received your summary"
+    return "posted", ""
 
 
 def decide(host, repo: dict, number: int, me: str, mr: dict, review: dict):
