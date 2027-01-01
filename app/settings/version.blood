@@ -9,7 +9,7 @@ const SLOW_INSTALL: u64 = 300
 // "next" is the version it is about, "asked" is true when the user started the install, and ages are in seconds.
 pub struct Version {
     now: str = "", source: bool = false, hidden: str = "", state: str = "", next: str = "", text: str = "", asked: bool = false
-    checked: Option<u64> = .None, spent: u64 = 0, holding: bool = false, held: Option<UpdateEvent> = .None
+    checked: Option<u64> = .None, spent: u64 = 0, holding: bool = false, held: Option<UpdateEvent> = .None, said: str = ""
 }
 
 fn ask_update(mut s: State, action: str) { s.want_update = std.json.encode(UpdateRequest { action: action.clone(), version: s.version.next.clone() }) }
@@ -35,7 +35,16 @@ fn take_update(mut s: State, move e: UpdateEvent) {
     s.version.state = move e.state
     s.version.next = move e.latest
     s.version.text = move e.text
+    say_update(mut s)
     if s.menu == Menu.Update && popup_words(s).title.is_empty() { s.menu = .Closed }
+}
+
+// VoiceOver hears what the sign in the tab bar shows, once for each state.
+fn say_update(mut s: State) {
+    let title = popup_words(s).title
+    if update_sign(s).is_empty() || title == s.version.said { return }
+    s.version.said = title.clone()
+    s.say = if s.version.state == "ready" { "$title. Restart to update." } else { "$title." }
 }
 
 fn stop_holding(mut s: State) {

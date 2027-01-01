@@ -75,7 +75,10 @@ fn draw_maker(s: State, mut v: ui.View<Msg>) {
     let dim = v.style(words(.Small, t.muted))
     v.row("maker", ui.Box { h: .Fixed { pt: MAKER_LINE }, gap: SPACE_4, align: .Center, justify: .Center }) { mut v =>
         v.text("m", "Made with", dim)
-        v.text("d", "🩸", dim)
+        v.row("d", ui.Box { w: .Hug, h: .Fixed { pt: LINE_BODY }, align: .Center }) { mut v =>
+            v.describe_label("blood")
+            v.text("l", "🩸", dim)
+        }
         v.text("b", "by", dim)
         v.row("who", ui.Box { w: .Hug, h: .Fixed { pt: LINE_BODY }, align: .Center, style: v.style(row_look(t).with_radius(RADIUS_SMALL)) }) { mut v =>
             v.on_click(Msg.OpenLink { url: MAKER })

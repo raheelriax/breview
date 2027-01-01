@@ -73,7 +73,7 @@ test "the guide opens the first part that is left, and starts with one connectio
     assert open_part(s) == 3 && !can_start(s)
     s.ready = true
     add_event(mut s, linked_line("rr-home@github.com", "todo", "{\"name\": \"rr-home/notes\", \"path\": \"\"}"))?
-    assert open_part(s) == 2 && can_start(s) && about_links(s) == "1 of 2 connected" && about_repos(s) == "2 repositories on 2 servers"
+    assert open_part(s) == 2 && can_start(s) && about_links(s) == "1 of 2 connected" && about_repos(s) == "2 repositories on 1 service"
     press(mut s, Msg.OpenPart { part: 1 })
     assert open_part(s) == 1
 }

@@ -55,6 +55,7 @@ fn link_origin(s: State) -> str { if s.link_from.is_empty() { "Connections" } el
 fn check_links(mut s: State) { let id = if s.linking { s.link_id.clone() } else { "" }; let service = if s.linking { s.link_service.clone() } else { "" }; ask_links(mut s, "show", id, service) }
 
 fn window_back(mut s: State) {
+    if !s.signed_out.is_empty() { s.want_list = true; s.want_home = true }
     if !(s.guiding || s.linking) || s.keeping || !s.add_posts.is_empty() || s.links.any({ l => l.state == CHECKING }) { return }
     check_links(mut s)
     if s.guiding { let name = s.agent.clone(); guide(mut s, "show", name, 0) }
@@ -93,6 +94,7 @@ fn steps_left(steps: Vec<LinkStep>) -> u64 { let n: u64 = 0; for x in steps { if
 fn part_done(s: State, part: u64) -> bool {
     if part == 1 { return link_repos(s) > 0 }
     if part == 2 { let used = used_links(s); return used.any({ l => l.supported }) && !used.any({ l => l.supported && l.state != "done" }) }
+    if part == 4 { return s.notify }
     s.ready
 }
 

@@ -75,13 +75,16 @@ fn floating(t: Theme) -> ui.Style {
 
 fn top_round(hex: u32) -> ui.Style { ui.Style { radii: .Some(ui.CornerRadii { tl: RADIUS_CARD, tr: RADIUS_CARD }), ..fill(hex) } }
 
-fn empty_state(mut v: ui.View<Msg>, t: Theme, name: str, title: str, about: str) {
+fn empty_state(mut v: ui.View<Msg>, t: Theme, name: str, title: str, about: str) { problem(mut v, t, name, t.muted, title, about, { _v => }) }
+
+fn problem(mut v: ui.View<Msg>, t: Theme, name: str, ink: u32, title: str, about: str, act: (mut ui.View<Msg>) -> ()) {
     let big = v.style(ui.Style { text_align: .Some(.Center), ..words(.Title, t.text) })
     let dim = v.style(ui.Style { text_align: .Some(.Center), ..words(.Body, t.muted) })
     v.col("empty", ui.Box { w: .Fill, h: .Fill, gap: SPACE_8, align: .Center, justify: .Center }) { mut v =>
-        icon(mut v, "i", name, GLYPH_EMPTY, t.muted)
-        v.text("t", title, big)
+        icon(mut v, "i", name, GLYPH_EMPTY, ink)
+        v.text_box("t", title, .Fixed { pt: EMPTY_WIDTH }, .Hug, big)
         if !about.is_empty() { v.text_box("a", about, .Fixed { pt: EMPTY_WIDTH }, .Hug, dim) }
+        act(mut v)
     }
 }
 

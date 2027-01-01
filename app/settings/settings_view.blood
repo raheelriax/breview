@@ -5,16 +5,19 @@ fn switch_id(item: u64) -> ui.Id {
 }
 
 fn draw_switch(s: State, mut v: ui.View<Msg>, i: u64) {
-    let t = s.theme
     let on = s.items[i].value == "on"
+    switch_box(mut v, s.theme, "knob$i", s.items[i].label, on, Msg.Set { item: i, value: if on { "off" } else { "on" } })
+}
+
+fn switch_box(mut v: ui.View<Msg>, t: Theme, key: str, label: str, on: bool, move msg: Msg) {
     let base = fill(if on { t.accent_fill } else { t.control }).with_border(EDGE, rgb(if on { t.accent_fill } else { t.muted })).with_radius(RADIUS_PILL)
     let rail = v.style(if on { base } else { base.with_hover_border(rgb(t.text)) })
     let knob = v.style(fill(if on { t.on_fill } else { t.muted }).with_radius(KNOB / 2.0))
-    let slid = v.spring("knob$i", if on { 1.0 } else { 0.0 }, knob_motion())
+    let slid = v.spring(key, if on { 1.0 } else { 0.0 }, knob_motion())
     v.row("switch", ui.Box { w: .Fixed { pt: SWITCH_WIDTH }, h: .Fixed { pt: SWITCH }, align: .Center, style: rail, pad: ui.Insets { left: SPACE_2 + slid * (SWITCH_WIDTH - KNOB - SPACE_4) } }) { mut v =>
-        v.on_click(Msg.Set { item: i, value: if on { "off" } else { "on" } })
+        v.on_click(move msg)
         v.describe_switch(on)
-        v.describe_label(s.items[i].label)
+        v.describe_label(label)
         v.row("knob", ui.Box { w: .Fixed { pt: KNOB }, h: .Fixed { pt: KNOB }, style: knob }) { _v => }
     }
 }

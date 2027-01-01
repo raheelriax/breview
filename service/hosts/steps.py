@@ -65,7 +65,7 @@ def careful(folder: Path | None) -> dict:
 def ssh(remote: Remote | None, folder: Path | None) -> dict:
     """Asks the repository itself."""
     if not remote or not remote.ssh:
-        return step("SSH access", "done", "Not needed. The code is read over HTTPS.")
+        return step("SSH access", "done", "Not needed. This repository uses HTTPS.")
     try:
         done = subprocess.run(["git", "ls-remote", "--", remote.url, "HEAD"], capture_output=True, timeout=30, env=careful(folder), stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:

@@ -18,6 +18,16 @@ BReview reads and posts reviews through the GitHub CLI. It never sees your passw
 Every connection has its own page in Settings, under Connections. It shows the steps that are left, what works there and
 which repositories use it. For a second account, press Use another account there. Your active account in Terminal stays the same.
 
+GitLab, on gitlab.com or your own server:
+
+    brew install glab
+    glab auth login --hostname gitlab.com --git-protocol ssh --web
+
+Bitbucket Cloud has no command line program of its own. Make an API token with the scopes that the guide shows, and type it there with
+the email of your Atlassian account. BReview keeps it in your Mac's Keychain.
+
+When a service needs you to sign in again, Home says so and opens that connection. The other services go on, and your pending comments are kept.
+
 Other services are listed as not supported yet. BReview can fetch their code but not review it.
 
 ## 3. One agent
@@ -57,7 +67,11 @@ Open the Ollama app, then type the model's name in Settings. It must support too
 [list](https://ollama.com/search?c=tools). Set the context length to 64k or more in Ollama's settings. Code stays on
 your Mac unless the model's name contains `cloud`. The model above is a 19 GB download.
 
-## 4. Code index, optional
+## 4. Notifications, optional
+
+Turn them on in the guide to be told when a review finishes while you use another app. Your Mac asks once whether BReview may notify you.
+
+## 5. Code index, optional
 
     npm install -g @colbymchenry/codegraph
 

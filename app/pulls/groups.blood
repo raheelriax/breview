@@ -58,6 +58,7 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
     let tag = std.json.decode<TextEvent>(line) catch { _ => TextEvent { r#type: "", text: "" } }
     if tag.r#type == "error" { s.list_status = tag.text; return }
     if line.starts_with("{\"type\": \"origins\"") { return take_origins(mut s, line)? }
+    if line.starts_with("{\"type\": \"signed_out\"") { s.signed_out = std.json.decode<SignedOutEvent>(line)?.ids; return }
     if line.starts_with("{\"type\": \"prefs\"") {
         let e = std.json.decode<PrefsEvent>(line)?
         s.group = group_named(e.group)
@@ -66,6 +67,7 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
         s.hide_tree = e.hide_tree
         s.zoom = e.zoom
         s.agent_on = e.agent
+        s.notify = e.notify
         s.sort = sort_named(e.sort)
         s.flip = e.flip
         s.filters = e.filters.clone()

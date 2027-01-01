@@ -54,7 +54,15 @@ fn review_event(mut s: State, j: u64, line: str) fails { std.json.Bad } {
     s.jobs[j].status = move e.text
 }
 
+pub struct Alert { title: str, body: str }
+
+fn alert_of(job: Job) -> Alert {
+    let about = "${short_name(job.repo)} #${job.number}"
+    if job.failed { Alert { title: "The review failed", body: "$about: ${job.status}" } } else { Alert { title: "The review is finished", body: "$about: ${if job.notes == 0 { "no notes" } else { counted(job.notes, "note") }}" } }
+}
+
 fn end_review(mut s: State, j: u64) {
+    if s.notify && !s.focused && s.jobs[j].running { s.alerts.push(alert_of(s.jobs[j])) }
     s.jobs[j].running = false
     s.jobs[j].seen = s.jobs[j].repo == s.repo && s.jobs[j].number == s.number
     if s.jobs[j].seen { see(mut s) }

@@ -126,6 +126,14 @@ fn draw_home_waiting(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+fn home_notice(mut v: ui.View<Msg>, t: Theme, key: str, sign: str, ink: u32, text: str, act: (mut ui.View<Msg>) -> ()) {
+    v.row(key, ui.Box { h: .Fixed { pt: HOME_NOTICE }, gap: SPACE_8, align: .Center, style: v.style(ui.Style.plain().with_border(EDGE, rgb(t.border)).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_10, right: SPACE_10 } }) { mut v =>
+        icon(mut v, "i", sign, GLYPH, ink)
+        v.text_box("t", text, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.text)))
+        act(mut v)
+    }
+}
+
 fn draw_home(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let edge = if narrow(s) { SPACE_24 } else { SPACE_32 }
@@ -140,15 +148,10 @@ fn draw_home(s: State, mut v: ui.View<Msg>) {
         }
         if s.home.known.is_empty() && s.home.reach == "loading" && !busy { draw_home_waiting(s, mut v); return }
         draw_numbers(s, mut v)
-        if s.home.reach == "offline" {
-            v.row("reach", ui.Box { h: .Fixed { pt: HOME_NOTICE }, gap: SPACE_8, align: .Center, style: v.style(ui.Style.plain().with_border(EDGE, rgb(t.border)).with_radius(RADIUS)), pad: ui.Insets { left: SPACE_10, right: SPACE_10 } }) { mut v =>
-                icon(mut v, "i", ICON_OFFLINE, GLYPH, t.danger)
-                v.text_box("t", "${unreached(s)} cannot be reached. What is on this Mac still shows.", .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.text)))
-                labelled(mut v, "again", ICON_REFRESH, "Try again", true, t.text, second_look(t), Msg.LoadHome)
-            }
-        }
+        for o in locked(s) { home_notice(mut v, t, "sign ${o.id}", ICON_SIGN_IN, t.pending, "${o.name} needs you to sign in again. Its pull requests are from the last update.", { mut v => press_button(mut v, "open", "Open connection", true, second_look(t), Msg.OpenConnection { id: o.id.clone(), service: "" }) }) }
+        if s.home.reach == "offline" && locked(s).is_empty() { home_notice(mut v, t, "reach", ICON_OFFLINE, t.danger, "${unreached(s)} cannot be reached. What is on this Mac still shows.", { mut v => labelled(mut v, "again", ICON_REFRESH, "Try again", true, t.text, second_look(t), Msg.LoadHome) }) }
         if !busy {
-            if s.home.known == "all" {
+            if s.home.known == "all" && locked(s).is_empty() {
                 v.col("clear", ui.Box { gap: SPACE_8, align: .Center, pad: ui.Insets { top: SPACE_24, bottom: SPACE_16 } }) { mut v =>
                     icon(mut v, "i", ICON_DONE, GLYPH_NOTHING, t.success)
                     v.text("t", "You are up to date", v.style(words(.Title, t.text)))
