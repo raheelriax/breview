@@ -238,7 +238,7 @@ pub struct State {
     hide_list: bool = false
     hide_tree: bool = false
     zoom: u64 = 100
-    shut: Vec<str> = ["Archived"]
+    shut: Vec<str> = []
     standings: Vec<Standing> = []
     want_status: bool = false
     status_in: std.bytes.Bytes

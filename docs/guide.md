@@ -19,6 +19,8 @@ Three buttons above the list decide what it shows. Pull requests with a tab are 
 - **Filter** by repository, author, state, your own review, the agent's review and the last change. Ticks in one group add up;
   the groups narrow each other. The number beside a choice is what the list would show with it. Arrow keys move, Space ticks,
   Esc closes. Filters are remembered, shown under the buttons and leave your tabs open. Home follows the repositories you chose.
+- **Merged and closed** pull requests are not listed, unless one still has your pending comments or a tab. Tick Merged or Closed under
+  State in the filter to see those that you opened in BReview.
 - **Group** by repository, author, ticket or your own groups, and by a second one inside it.
 - **Sort** by last update, creation date, size (lines added and removed) or title, in either order. Rows wait to move until the
   pointer leaves the list.
