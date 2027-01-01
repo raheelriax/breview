@@ -1,6 +1,6 @@
 namespace breview.languages
 
-pub const LANGUAGES: [str; 3] = ["en", "es", "fr"]
+pub const LANGUAGES: [str; 4] = ["en", "es", "fr", "de"]
 pub const MADE: str = "languages/texts.blood"
 
 /// The Blood file with one function per text, or why it cannot be made.

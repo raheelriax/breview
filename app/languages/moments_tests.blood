@@ -11,6 +11,7 @@ test "a row of Home is told from its facts in each language" {
     assert row_about(in_language("en"), drafts) == "fe #1 · 1 pending comment · edited 5 min ago"
     assert row_about(in_language("es"), drafts) == "fe #1 · 1 comentario pendiente · editado hace 5 min"
     assert row_about(in_language("fr"), drafts) == "fe #1 · 1 à envoyer · modifié il y a 5 min"
+    assert row_about(in_language("de"), drafts) == "fe #1 · 1 zu senden · vor 5 min bearbeitet"
     let notes: Vec<Fact> = [Fact { key: "notes", n: 3 }]
     assert row_about(in_language("en"), told_row(s, notes, 3)) == "fe #1 · 3 notes, none read" && row_about(in_language("en"), told_row(s, notes, 2)) == "fe #1 · 3 notes, 2 unread"
     let asked: Vec<Fact> = [Fact { key: "asked", who: "sam", when: Moment { unit: "yesterday" } }]
@@ -21,6 +22,7 @@ test "days and months are named in each language" {
     let day = Moment { day: "fri", n: 2, month: "jan" }
     assert today_words(in_language("en"), day) == "Friday, 2 January" && today_words(in_language("es"), day) == "Viernes, 2 de enero" && today_words(in_language("fr"), day) == "Vendredi 2 janvier"
     assert moment_words(in_language("en"), Moment { unit: "date", n: 2, month: "dec" }) == "2 Dec" && moment_words(in_language("fr"), Moment { unit: "weekday", day: "mon" }) == "lundi"
+    assert today_words(in_language("de"), day) == "Freitag, 2. Januar" && moment_words(in_language("de"), Moment { unit: "weekday", day: "mon" }) == "am Montag"
     assert today_words(in_language("en"), Moment {}).is_empty()
 }
 
