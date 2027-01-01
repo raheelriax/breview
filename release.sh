@@ -12,7 +12,6 @@ grep -q "version: \"$version\"" "$out/source/app/package.blood" || { echo "asset
 name="breview-$version"
 mkdir "$out/$name"
 "$out/source/build.sh" "$out/$name/BReview.app/Contents"
-codesign --force --sign - "$out/$name/BReview.app"
 rm -rf "$out/source/service/tests"
 cp -R "$out/source/"{service,assets,run.sh,install.sh,uninstall.sh,LICENSE} "$out/$name/"
 cp "$HOME/.blood/toolchains/v$(sed -n 's/.*toolchain: "\(.*\)".*/\1/p' "$out/source/app/package.blood")/THIRD-PARTY-NOTICES.md" "$out/$name/"
