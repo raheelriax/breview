@@ -102,7 +102,7 @@ Bitbucket Cloud (`hosts/bitbucket.py`) has no command-line tool, so BReview sign
 
 - The token is only in the Keychain (`hosts/tokens.py`). `security` gets it through stdin and git through the environment, so it is never on a command line.
   The app shows dots from a second text field (`app/settings/token.blood`), so the token cannot be copied out of it.
-- Comments are posted one after another, then the summary, then the verdict. After a refused comment the rest still goes out, but no summary and no verdict.
+- Comments are posted one after another, then replies, then the summary, then the verdict. After a refused one the rest still goes out, but no summary and no verdict.
   After a lost answer nothing more is sent. What did not arrive stays in the draft.
 - An approval does not say which commit it is for, so the head is read again right before it.
 - There is no ref for a pull request. BReview fetches its commit, which fails when the source branch is gone.

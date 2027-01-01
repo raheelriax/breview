@@ -74,7 +74,7 @@ def reason(code: int, said: bytes) -> str:
 class Bitbucket(Origin):
     name = "Bitbucket"
     features = Features(pulls=True, approve=True, request_changes=True, own_verdict=True, line_ranges=True, draft_state=True, decision=True, checks=True, merge_state=True,
-                        resolved=True, outdated=True, waiting=True, reviewed=True, resolve=True, conversation=True)
+                        resolved=True, outdated=True, waiting=True, reviewed=True, resolve=True, conversation=True, reply=True)
     posting = "One comment after another"
     kept = "The token is in your Mac's Keychain."
 
@@ -263,6 +263,9 @@ class Bitbucket(Origin):
     def comment(self, repo: dict, number: int, body: str):
         self.send("POST", self.pull(repo, number, "/comments"), {"content": {"raw": body}})
 
+    def reply(self, repo: dict, number: int, thread: str, body: str):
+        self.send("POST", self.pull(repo, number, "/comments"), answer(thread, body))
+
     def overview(self, repo: dict, number: int) -> dict:
         pr, there = self.read(self.pull(repo, number)), self.talks(repo, number)
         commits = self.pages(self.pull(repo, number, "/commits"), 1, pagelen=60, fields="values.message")
@@ -302,6 +305,8 @@ class Bitbucket(Origin):
 
         for one in review["comments"]:
             comments[one["draft_id"]] = post(self.pull(repo, number, "/comments"), {"content": {"raw": one["body"]}, "inline": inline(one)}, f"{one['path']}, line {one['last']}: ")
+        for one in review.get("replies", []):
+            comments[one["draft_id"]] = post(self.pull(repo, number, "/comments"), answer(one["thread"], one["body"]), "A reply: ")
         complete = not errors
         body = post(self.pull(repo, number, "/comments"), {"content": {"raw": review["body"]}}) if review["body"] and complete else "failed" if review["body"] else "skipped"
         comments |= {i: "posted" if body == "skipped" else body for i in review.get("folded", [])}
@@ -435,8 +440,12 @@ def thread(talk: list[dict]) -> Thread:
     line = at.get("to") or at.get("from")
     first = at.get("start_to" if new else "start_from") or line
     return Thread(id=str(start["id"]), path=at["path"], line=None if outdated else line, side="new" if new else "old", lines=[first, line] if line else [], hunk="", resolved=bool(done),
-                  resolved_by=name_of(done["user"]) if done and done.get("user") else "", outdated=outdated, may_resolve=not start["deleted"], may_reply=True, review="", url=page_of(start),
+                  resolved_by=name_of(done["user"]) if done and done.get("user") else "", outdated=outdated, may_resolve=not start["deleted"], may_reply=not start["deleted"], review="", url=page_of(start),
                   comments=[Comment(author=name_of(c.get("user")), body=text_of(c), created=stamp(c["created_on"])) for c in talk])
+
+
+def answer(thread: str, body: str) -> dict:
+    return {"content": {"raw": body}, "parent": {"id": int(thread)}}
 
 
 def inline(comment: dict) -> dict:
