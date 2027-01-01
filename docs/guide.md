@@ -25,6 +25,9 @@ Three buttons above the list decide what it shows. Pull requests with a tab are 
 - **Sort** by last update, creation date, size (lines added and removed) or title, in either order. Rows wait to move until the
   pointer leaves the list.
 
+Drag the right edge of the list or of the file tree to make it wider or narrower. A double click on the edge brings the usual
+width back. Both widths are remembered.
+
 Click a folder in the file tree to fold it. The button beside the file count folds or unfolds all of them. Each tab remembers
 its folds, and a search looks inside folded folders too.
 

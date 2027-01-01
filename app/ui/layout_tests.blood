@@ -162,3 +162,68 @@ test "a double click on the header fills the screen, and one on its buttons does
     twice(mut s, header.child("about").child("meta").child("agent"))
     assert !s.want_fill
 }
+
+test "dragging an edge changes the width within limits, and a double click brings it back" {
+    let s = reviewed()
+    for (column, by, wide) in [(Column.List, 100.0f32, SIDE + 100.0), (Column.List, 900.0, COLUMN_MOST), (Column.Files, 60.0, TREE + 60.0), (Column.Files, -900.0, TREE_LEAST)] {
+        let w = ui.Scene.open<Msg>(2048, 1560.0, 900.0)
+        w.prefer(.Instant)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        let x = side_width(s) + (if column == Column.Files { tree_width(s) } else { 0.0 })
+        w.input_with(mut s, .Down { x: x, y: 500.0 }, draw, routed)
+        w.input_with(mut s, .Move { x: x + by / 2.0, y: 500.0 }, draw, routed)
+        w.input_with(mut s, .Move { x: x + by, y: 520.0 }, draw, routed)
+        w.input_with(mut s, .Up { x: x + by, y: 520.0 }, draw, routed)
+        assert "$by ${column_width(s, column)}" == "$by $wide" && s.grip is .None
+    }
+    let sent = std.json.decode<PrefsRequest>(s.outbox[s.outbox.len() - 1].body)?
+    assert sent.list_wide == COLUMN_MOST.to_u64() && sent.tree_wide == TREE_LEAST.to_u64()
+    press(mut s, Msg.ResetWidth { column: .List })
+    press(mut s, Msg.ResetWidth { column: .Files })
+    assert side_width(s) == SIDE && tree_width(s) == TREE
+}
+
+test "the diff keeps its room when the window gets smaller" {
+    let s = reviewed()
+    s.list_wide = COLUMN_MOST
+    s.tree_wide = COLUMN_MOST
+    press(mut s, Msg.Resized { w: NARROW, h: 900.0 })
+    assert diff_width(s) >= DIFF_LEAST && s.list_wide == COLUMN_MOST
+}
+
+test "the pointer over an edge is known, and two quick clicks there bring the width back" {
+    let s = reviewed()
+    s.list_wide = SIDE + 60.0
+    relay(mut s)
+    let w = ui.Scene.open<Msg>(2048, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let x = side_width(s)
+    w.input_with(mut s, .Move { x: x, y: 500.0 }, draw, routed)
+    assert on_edge(s)
+    for _ in 0..2 {
+        w.input_with(mut s, .Down { x: x, y: 500.0 }, draw, routed)
+        w.input_with(mut s, .Up { x: x, y: 500.0 }, draw, routed)
+    }
+    assert "${side_width(s)} ${s.grip is .None} ${s.list_wide}" == "$SIDE true 0.0"
+    s.hide_list = true
+    assert !on_edge(s)
+    s.hide_list = false
+    w.input_with(mut s, .Move { x: 900.0, y: 500.0 }, draw, routed)
+    assert !on_edge(s)
+}
+
+test "the contents of the list are as wide as the list" {
+    let s = reviewed()
+    for wide in [SIDE_LEAST, SIDE, 420.0f32] {
+        set_width(mut s, .List, wide)
+        let w = ui.Scene.open<Msg>(2048, 1560.0, 900.0)
+        w.prefer(.Instant)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        let side = w.rect_of(ui.key("root").child("frame").child("list").child("side")) ?? ui.Rect.zero()
+        assert side.x == 0.0 && side.w == wide
+    }
+}
