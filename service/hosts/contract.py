@@ -38,7 +38,7 @@ class Features:
 
 
 NEEDS = {
-    "pulls": ("viewer", "refs", "parse_link", "pull_url", "open_prs", "one_pr", "overview", "description", "threads", "own_comments", "submit", "recent_prs", "read_pr"),
+    "pulls": ("viewer", "head_ref", "parse_link", "pull_url", "open_prs", "one_pr", "overview", "description", "threads", "own_comments", "submit", "recent_prs", "read_pr"),
     "status": ("status", "statuses"),
     "waiting": ("waiting_for",),
     "reviewed": ("reviewed_by", "my_reviews"),
@@ -88,6 +88,14 @@ class Origin(ABC):
         """Whether an unknown server is one of this service. It is asked without a token."""
         return False
 
+    @staticmethod
+    def sign_in(server: str, given: dict) -> str:
+        """Keeps what the reviewer typed, when BReview itself has to, and tells the account."""
+        raise ValueError("This service has its own sign-in")
+
+    def sign_out(self):
+        """Forgets what sign_in kept."""
+
     def path(self, repo: dict) -> str:
         """The repository's name on its own server."""
         return repo["name"].removeprefix(f"{self.connection.server}/")
@@ -120,8 +128,8 @@ class Origin(ABC):
         """The name of the signed-in person."""
         raise NotImplementedError
 
-    def refs(self, number: int, base: str) -> tuple[str, str]:
-        """What to fetch for the head and the base."""
+    def head_ref(self, number: int, head: str) -> str:
+        """What to fetch for the code of a pull request. Empty when the service no longer has it."""
         raise NotImplementedError
 
     def parse_link(self, link: str) -> tuple[str, int] | None:
@@ -241,9 +249,10 @@ class Origin(ABC):
         return path
 
     def patch(self, clone: Path, repo: dict, pr: PullRequest) -> tuple[str, str]:
-        head, base = self.refs(pr.number, pr.base)
-        kept = f"refs/review/{pr.number}"
-        self.fetch(repo, clone, f"+{head}:{kept}/head", f"+{base}:{kept}/base")
+        head, kept = self.head_ref(pr.number, pr.head), f"refs/review/{pr.number}"
+        if not head:
+            raise RuntimeError(f"The source branch no longer exists, so {self.name} cannot give the code of this pull request")
+        self.fetch(repo, clone, f"+{head}:{kept}/head", f"+refs/heads/{pr.base}:{kept}/base")
         return localgit.stored_patch(clone, pr.number)
 
 

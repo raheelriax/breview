@@ -189,6 +189,8 @@ pub enum Msg {
     UseAccount { id: str, account: str }
     LinkStep { id: str, step: u64, action: str }
     DropLink { id: str }
+    TypeForm { part: TokenPart, change: ui.FieldChange }
+    SendToken { server: str }
     CloseGuide
     CheckSteps
     ChooseAgent { name: str }

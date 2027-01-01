@@ -29,7 +29,7 @@ fn draw_command(mut v: ui.View<Msg>, t: Theme, command: str, copied: bool, move 
     }
 }
 
-fn draw_one_step(mut v: ui.View<Msg>, t: Theme, i: u64, x: LinkStep, copied: bool, act: (str) -> Msg) {
+fn draw_one_step(mut v: ui.View<Msg>, t: Theme, i: u64, x: LinkStep, copied: bool, act: (str) -> Msg, more: (mut ui.View<Msg>) -> ()) {
     let (sign, ink) = sign_of(t, x.state)
     let (word, tone) = step_word(t, x.state)
     v.row("p$i", ui.Box { gap: SPACE_12, pad: ui.Insets { top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
@@ -39,10 +39,11 @@ fn draw_one_step(mut v: ui.View<Msg>, t: Theme, i: u64, x: LinkStep, copied: boo
             if !x.text.is_empty() { v.text_box("a", x.text, .Fill, .Hug, v.style(words(.Body, t.muted))) }
             if x.state == "done" { return }
             if !x.command.is_empty() { v.col("run", ui.Box { pad: ui.Insets { top: SPACE_4 } }) { mut v => draw_command(mut v, t, x.command, copied, act("copy")) } }
+            more(mut v)
             if x.link.is_empty() && x.key.is_empty() { return }
             v.row("more", ui.Box { gap: SPACE_8, pad: ui.Insets { top: SPACE_4 } }) { mut v =>
                 if !x.key.is_empty() { labelled(mut v, "public", if copied { ICON_CHECK } else { ICON_COPY }, "Copy public key", true, t.text, second_look(t), act("public")) }
-                if !x.link.is_empty() { labelled(mut v, "page", ICON_OPEN, "Open page", true, t.text, second_look(t), act("open")) }
+                if !x.link.is_empty() { labelled(mut v, "page", ICON_OPEN, if x.link.contains("id.atlassian.com") { "Open Atlassian token page" } else { "Open page" }, true, t.text, second_look(t), act("open")) }
             }
         }
     }
@@ -51,7 +52,11 @@ fn draw_one_step(mut v: ui.View<Msg>, t: Theme, i: u64, x: LinkStep, copied: boo
 
 fn draw_link_steps(s: State, mut v: ui.View<Msg>, l: Link) {
     if l.steps.is_empty() { told_line(mut v, s.theme, "told", l.state, l.text); return }
-    for i in 0..l.steps.len() { draw_one_step(mut v, s.theme, i, l.steps[i], s.copied_step == "${l.id} $i", { what => Msg.LinkStep { id: l.id.clone(), step: i, action: what.clone() } }) }
+    for i in 0..l.steps.len() {
+        let typed = !l.steps[i].form.is_empty() && l.steps[i].state != "done"
+        let x = if typed { token_step(s, l.steps[i]) } else { l.steps[i].clone() }
+        draw_one_step(mut v, s.theme, i, x, s.copied_step == "${l.id} $i", { what => Msg.LinkStep { id: l.id.clone(), step: i, action: what.clone() } }, { mut v => if typed { draw_token_form(s, mut v, l.server) } })
+    }
 }
 
 fn section(mut v: ui.View<Msg>, t: Theme, key: str, text: str) {
@@ -125,6 +130,15 @@ fn draw_spare(s: State, mut v: ui.View<Msg>, l: Link) {
     if !s.link_more || l.steps.len() < 2 { return }
     let at = l.steps.len() - 2
     let x = l.steps[at]
+    if !x.form.is_empty() {
+        if x.state != "done" { return }
+        v.col("another", ui.Box { gap: SPACE_4, pad: ui.Insets { top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
+            if s.form.wrong.is_empty() { v.text_box("a", "Add the token of the other account. The one you use now stays.", .Fill, .Hug, v.style(words(.Body, t.muted))) } else { told_line(mut v, t, "told", "failed", s.form.wrong) }
+            draw_token_form(s, mut v, l.server)
+        }
+        thin_rule(mut v, t, "another rule")
+        return
+    }
     v.col("another", ui.Box { gap: SPACE_4, pad: ui.Insets { top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
         v.text_box("a", "Sign in with the other account in Terminal. The account you use now stays signed in.", .Fill, .Hug, v.style(words(.Body, t.muted)))
         draw_command(mut v, t, x.command, s.copied_step == "${l.id} $at", Msg.LinkStep { id: l.id.clone(), step: at, action: "copy" })
@@ -146,7 +160,7 @@ fn draw_connection(s: State, mut v: ui.View<Msg>) {
     if l.supported && (!l.account.is_empty() || !l.aliases.is_empty() || !l.spare.is_empty()) {
         section(mut v, t, "account", "Account")
         if !l.account.is_empty() {
-            let there = l.steps.is_empty() || !l.steps.any({ x => x.state == "failed" && x.title.starts_with("Sign in") })
+            let there = l.steps.is_empty() || !l.steps.any({ x => x.state == "failed" && (x.title.starts_with("Sign in") || !x.form.is_empty()) })
             place_row(mut v, t, "who", l.account, { mut v => if there { told_line(mut v, t, "told", "done", l.kept) } else { told_line(mut v, t, "told", "failed", "Signed out. Follow the steps below.") } }, { mut v => if there && !s.link_more { button(mut v, t, "other", "Use another account", Msg.AnotherAccount) } })
             thin_rule(mut v, t, "who rule")
         }

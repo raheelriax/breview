@@ -74,7 +74,7 @@ assert home.name == "rr-home/notes" and home.origin.connection == Connection("gi
 work = hosts.find("ghe.acme.example", "tools/build")
 assert work.name == "ghe.acme.example/tools/build" and work.origin.name == "GitHub Enterprise" and not work.origin.features.pictures and work.origin.features.approve
 refused_run(lambda: hosts.find("github.com", "acme/hidden"), "Could not resolve")
-refused_run(lambda: hosts.find("bitbucket.org", "acme/orders"), "no connection to bitbucket.org")
+refused_run(lambda: hosts.find("git.old.example", "acme/orders"), "no connection to git.old.example")
 assert not any("switch" in command for command, _ in asked) and not any("secret" in part for command, _ in asked for part in command), "a token is never part of a command"
 
 repo = {"name": work.name}

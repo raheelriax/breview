@@ -142,7 +142,7 @@ fn draw_agent_part(s: State, mut v: ui.View<Msg>) {
     for i in 0..s.steps.len() {
         let x = s.steps[i]
         let shown = LinkStep { title: x.title.clone(), state: x.state.clone(), text: if x.state == "done" { "" } else { x.about.clone() }, command: x.command.clone(), link: x.link.clone() }
-        draw_one_step(mut v, s.theme, i, shown, s.copied == i + 1, { what => if what == "copy" { Msg.CopyStep { step: i } } else { Msg.OpenStep { step: i } } })
+        draw_one_step(mut v, s.theme, i, shown, s.copied == i + 1, { what => if what == "copy" { Msg.CopyStep { step: i } } else { Msg.OpenStep { step: i } } }, { _v => })
     }
 }
 
