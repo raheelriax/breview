@@ -1,5 +1,6 @@
 """Shows the status of pull requests, and opens their checks in the browser."""
 import json, subprocess
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from urllib.parse import urlparse
@@ -10,19 +11,22 @@ NOTHING = {"checks": "", "checks_text": "", "conflict": False}
 
 
 class Standing:
-    def standing(self, repo: str, number: int) -> dict:
-        return self.standings.get((repo, number), NOTHING)
+    def __init__(self, repos: Callable[[], dict]):
+        self.repos, self.known = repos, {}
 
-    def refresh_standings(self):
+    def of(self, repo: str, number: int) -> dict:
+        return self.known.get((repo, number), NOTHING)
+
+    def refresh(self):
         """Keeps what was known of a repository that cannot be asked now."""
         def load(name, repo):
             try:
                 if get(repo).features.status:
-                    self.standings.update({(name, number): asdict(seen) for number, seen in get(repo).statuses(repo).items()})
+                    self.known.update({(name, number): asdict(seen) for number, seen in get(repo).statuses(repo).items()})
             except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
                 pass
         with ThreadPoolExecutor(4) as pool:
-            list(pool.map(lambda item: load(*item), self.repos.items()))
+            list(pool.map(lambda item: load(*item), self.repos().items()))
 
     def status(self, args, emit):
         name, number = args["repo"], int(args["number"])
@@ -31,16 +35,16 @@ class Standing:
                 raise ValueError("Only https links can be opened")
             subprocess.run(["open", args["url"]], check=True, timeout=10)
             return
-        host = get(self.repos[name])
+        host = get(self.repos()[name])
         if not host.features.status:
             return
         try:
-            found, seen = host.status(self.repos[name], number)
+            found, seen = host.status(self.repos()[name], number)
         except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
             emit({"type": "status_failed", "repo": name, "number": number, "text": reason(error, host.name)})
             return
-        self.standings[name, number] = asdict(seen)
-        emit({"type": "standing", "repo": name, "number": number, **asdict(found), "seen": self.standings[name, number]})
+        self.known[name, number] = asdict(seen)
+        emit({"type": "standing", "repo": name, "number": number, **asdict(found), "seen": self.known[name, number]})
 
 
 def reason(error: Exception, name: str) -> str:

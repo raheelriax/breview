@@ -51,8 +51,8 @@ pull.update(mergeable="MERGEABLE", mergeStateStatus="BEHIND"); assert status.one
 config = Path(tempfile.mkdtemp()) / "config.json"
 settings.save({"repos": [{"name": "o/r"}]}, config)
 app, said, opened = Service(Store(config.with_name("s.sqlite")), config.parent, config), [], []
-app.refresh_standings(); assert app.standing("o/r", 1)["checks_text"] == "" and app.standing("o/r", 9) == standing.NOTHING
-app.standings["o/r", 1] = asdict(seen)
+app.standing.refresh(); assert app.standing.of("o/r", 1)["checks_text"] == "" and app.standing.of("o/r", 9) == standing.NOTHING
+app.standing.known["o/r", 1] = asdict(seen)
 
 
 def offline(*_, **__):
@@ -60,10 +60,10 @@ def offline(*_, **__):
 
 
 status.ask = offline
-app.refresh_standings(); assert app.standing("o/r", 1) == asdict(seen), "the last known icons stay"
-app.status({"action": "load", "repo": "o/r", "number": 1, "url": ""}, said.append); assert said[-1]["type"] == "status_failed" and "no network" in said[-1]["text"]
+app.standing.refresh(); assert app.standing.of("o/r", 1) == asdict(seen), "the last known icons stay"
+app.standing.status({"action": "load", "repo": "o/r", "number": 1, "url": ""}, said.append); assert said[-1]["type"] == "status_failed" and "no network" in said[-1]["text"]
 status.ask = real
 standing.subprocess.run = lambda command, **_: opened.append(command)
-app.status({"action": "open", "repo": "o/r", "number": 1, "url": "https://ci/1"}, said.append); assert opened == [["open", "https://ci/1"]]
+app.standing.status({"action": "open", "repo": "o/r", "number": 1, "url": "https://ci/1"}, said.append); assert opened == [["open", "https://ci/1"]]
 for bad in ("file:///etc/passwd", "-a Calculator", "javascript:1", ""):
-    refused(lambda: app.status({"action": "open", "repo": "o/r", "number": 1, "url": bad}, said.append), "https")
+    refused(lambda: app.standing.status({"action": "open", "repo": "o/r", "number": 1, "url": bad}, said.append), "https")

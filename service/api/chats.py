@@ -25,7 +25,7 @@ class Chats:
         with ThreadPoolExecutor(2) as pool:
             about, rest = pool.submit(get(repo).overview, repo, number), pool.submit(others.gather, repo, clone, number, self.cache)
             about, rest = about.result(), rest.result()
-        more, *tools = self.elsewhere(repo, question, emit)
+        more, *tools = self.elsewhere.offer(repo, question, emit)
         names, _ = localgit.changes(clone, number, [])
         notes = [prompts.recall(a) for a in self.notes(repo, number, tree, head, set()) if not a["source"] and a["kind"] in ("bug", "concern")]
         root, indexed = self.workspaces.prepare(clone, name, number, emit, cli.indexable(repo))

@@ -30,7 +30,7 @@ def service(adapter):
 
 def load(app, fresh=True):
     said = []
-    app.overview({"repo": "acme/orders", "number": 7, "fresh": fresh}, said.append)
+    app.overview.show({"repo": "acme/orders", "number": 7, "fresh": fresh}, said.append)
     return {e["type"]: e for e in said}
 
 
@@ -79,7 +79,7 @@ assert plain["remarks"] == [] and plain["threads"][0]["resolve"] is False
 
 def resolve(app, on=True):
     said = []
-    app.resolve({"repo": "acme/orders", "number": 7, "id": "T1", "on": on}, said.append)
+    app.overview.resolve({"repo": "acme/orders", "number": 7, "id": "T1", "on": on}, said.append)
     return said
 
 

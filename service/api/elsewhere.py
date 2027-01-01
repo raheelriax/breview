@@ -1,9 +1,11 @@
 """Pull requests of the other repositories in the app, for private questions only. An agent review never gets them, because it can be posted."""
 import asyncio, re
+from collections.abc import Callable
 
 from agents import cli, prompts
 from config import settings
 import hosts
+from notes.store import Store
 from pulls import others
 
 NAMED = re.compile(r"(https://[^\s<>()\"']+)|(?<![\w./-])((?:[A-Za-z0-9.:-]+/)*[A-Za-z0-9._-]+)(?:#|/pull/)(\d{1,9})\b")
@@ -11,6 +13,9 @@ TOOLS, MOST = ("mcp__elsewhere__list_pull_requests", "mcp__elsewhere__read_pull_
 
 
 class Elsewhere:
+    def __init__(self, store: Store, repos: Callable[[], dict]):
+        self.store, self.repos = store, repos
+
     def named(self, repo: dict, question: str) -> tuple[list[tuple], list[str]]:
         """The pull requests a question names as OWNER/NAME#1, NAME#1 or a link, and the names that are not in the app."""
         found, unknown = [], []
@@ -19,19 +24,19 @@ class Elsewhere:
                 name, number = hosts.parse_link(link) or ("", 0)
                 if not name:
                     continue
-            full = [n for n in self.repos if n.lower() == name.lower()] or [n for n in self.repos if not link and n.lower().endswith(f"/{name}".lower())]
+            full = [n for n in self.repos() if n.lower() == name.lower()] or [n for n in self.repos() if not link and n.lower().endswith(f"/{name}".lower())]
             if len(full) != 1:
                 unknown.append(f"{name}#{number}")
             elif full[0] != repo["name"] and (full[0], int(number)) not in found:
                 found.append((full[0], int(number)))
         return found[:MOST], unknown
 
-    def elsewhere(self, repo: dict, question: str, emit) -> tuple[list[str], dict, tuple]:
+    def offer(self, repo: dict, question: str, emit) -> tuple[list[str], dict, tuple]:
         """What to add to the prompt, and the tool for reading more. Only repositories with the same agent and model are offered,
         so that code never goes to a model that was not chosen for it. A pull request the reviewer names is always read."""
         def read(name, number):
             emit({"type": "status", "text": f"Reading {name}#{number}"})
-            return others.read_one(self.repos[name], number)
+            return others.read_one(self.repos()[name], number)
 
         found, unknown = self.named(repo, question)
         texts = []
@@ -41,7 +46,7 @@ class Elsewhere:
             except (RuntimeError, OSError, ValueError) as error:
                 unknown.append(f"{name}#{number} ({error})")
         brain = settings.brain(repo)
-        offered = {n for n, r in self.repos.items() if n != repo["name"] and settings.brain(r) == brain}
+        offered = {n for n, r in self.repos().items() if n != repo["name"] and settings.brain(r) == brain}
         reads = brain[0] not in cli.NAMES
         parts = prompts.elsewhere_for(sorted(offered), texts, unknown, reads)
         return (parts, *(self.tools(offered, read) if offered and reads else ({}, ())))

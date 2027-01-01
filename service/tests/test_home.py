@@ -47,19 +47,19 @@ try:
     today = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     origin.reviewed_by = lambda repos, me, since, live: [] if live else [github.my_review({**node, "number": 8, "state": "MERGED", "commits": commits, "reviews": {"nodes": [{"state": "APPROVED", "submittedAt": today, "commit": {"oid": "c3"}}]}}, names)]
     events = []
-    service.home({}, events.append)
+    service.home.show({}, events.append)
     assert [e["reach"] for e in events] == ["loading", "loading", "ok"] and not events[0]["waiting"]
     last = events[-1]
     assert "1 pending comment · edited just now" in last["ready"][0]["about"] and last["feedback"][0]["line"] == "Wrong total" and (last["feedback"][0]["bugs"], last["feedback"][0]["checks"], last["feedback"][0]["unread"]) == (1, 1, 2)
     assert "sam asked" in last["waiting"][0]["about"] and last["recent"][0]["icon"] == "approved" and last["recent"][0]["about"].endswith("merged")
     assert last["counts"] == [{"repo": "acme/orders", "today": 1, "week": 1, "month": 1}]
-    service.see({"repo": "acme/orders", "number": 7}, None)
+    service.home.see({"repo": "acme/orders", "number": 7}, None)
 
     def broken(repos):
         raise RuntimeError("no network")
     origin.waiting_for = broken
     events.clear()
-    service.home({}, events.append)
+    service.home.show({}, events.append)
     assert [e["reach"] for e in events] == ["ok", "offline"] and not events[1]["feedback"] and events[1]["recent"]
 finally:
     origin.viewer, origin.waiting_for, origin.reviewed_by = real_viewer, real_waiting, real_reviewed

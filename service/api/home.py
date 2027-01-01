@@ -1,5 +1,6 @@
 """The Home page: what waits for the user, and what they reviewed."""
 import subprocess
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime, timedelta
@@ -8,6 +9,7 @@ from functools import cache
 from pulls import diff
 from hosts import grouped
 from hosts.answers import PullRequest
+from notes.store import Store
 
 DECIDED = {"APPROVED": ("approved", "you approved"), "CHANGES_REQUESTED": ("changes", "you requested changes"), "COMMENTED": ("commented", "you commented")}
 KEPT = 54
@@ -16,23 +18,26 @@ NONE.set_result([])
 
 
 class Home:
-    def home(self, _args, emit):
+    def __init__(self, store: Store, repos: Callable[[], dict]):
+        self.store, self.repos, self.reviewed_there = store, repos, None
+
+    def show(self, _args, emit):
         """Sends what is on this Mac at once, and what the hosts know when it arrives."""
-        emit(self.home_event(self.reviewed_there, "ok" if self.reviewed_there else "loading"))
+        emit(self.event(self.reviewed_there, "ok" if self.reviewed_there else "loading"))
         try:
-            for found in from_hosts(list(self.repos.values())):
+            for found in from_hosts(list(self.repos().values())):
                 if found["whole"]:
                     self.reviewed_there = found
                 if found["whole"] or not self.reviewed_there:
-                    emit(self.home_event(found, "ok" if found["whole"] else "loading"))
+                    emit(self.event(found, "ok" if found["whole"] else "loading"))
         except (RuntimeError, OSError, subprocess.SubprocessError, ValueError):
-            emit(self.home_event(self.reviewed_there, "offline"))
+            emit(self.event(self.reviewed_there, "offline"))
 
     def see(self, args, _emit):
         self.store.see(args["repo"], int(args["number"]))
 
-    def home_event(self, remote: dict | None, reach: str) -> dict:
-        repos, known = self.repos, {(p["repo"], p["number"]): p for p in self.store.prs()}
+    def event(self, remote: dict | None, reach: str) -> dict:
+        repos, known = self.repos(), {(p["repo"], p["number"]): p for p in self.store.prs()}
 
         def row(key, about, pr=None, **more):
             settings = repos.get(key[0])
