@@ -3,6 +3,8 @@ namespace breview
 // args: PORT_FILE THEME [OWNER/REPO#NUMBER]. The window opens while the service is still starting; the service then fills the file
 pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
     provide { std.sys.Host, ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live, Native } {
+        // A click on a notification after BReview was quit starts the app alone, without its service
+        if std.os.args().is_empty() { Native.start_again(); return 0 }
         let auth: Vec<str> = []
         let port: u16 = 0
         let s = new_state()
@@ -55,6 +57,8 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             if s.number > 0 || !(s.list_age is .None) || !(s.version.checked is .None) { sh.every("age", std.time.seconds(AGE_EVERY.to_i64()), Msg.Age) }
             if s.version.holding { sh.every("held", std.time.millis(CHECK_SHOWN), Msg.StopHolding) }
             if s.version.state == "installing" { sh.every("spend", std.time.seconds(1), Msg.Spend) }
+            if !s.ended.is_empty() { sh.every("ended", std.time.seconds(ENDED_WAIT), Msg.TellEnded) }
+            if s.invite == Invite.On { sh.every("invite", std.time.seconds(INVITE_SHOWN), Msg.InviteOver) }
             sh.every("update", std.time.seconds(UPDATE_EVERY), Msg.UpdateDue)
             if s.filter_due { sh.every("filter", std.time.millis(FILTER_AFTER), Msg.FilterDiff) }
             if s.address_due { sh.every("address", std.time.millis(CHECK_AFTER), Msg.CheckAddress) }
@@ -278,7 +282,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 s.jobs[i].start = false
                 s.jobs[i].stop = false
                 let body = std.json.encode(ReviewRequest { repo: s.jobs[i].repo.clone(), number: s.jobs[i].number, prompt: s.jobs[i].prompt.clone(), save: s.jobs[i].save })
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/review", body)?) } catch { std.sys.IoError { .. } => { s.jobs[i].status = OFFLINE; s.jobs[i].failed = true; s.jobs[i].running = false; .None } }
+                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/review", body)?) } catch { std.sys.IoError { .. } => { s.jobs[i].status = OFFLINE; s.jobs[i].why = "told"; s.jobs[i].failed = true; s.jobs[i].running = false; .None } }
                 if move next is .Some(fd) { runs.push_linear((i, move fd)) }
             }
             if change_conn is .Some(fd) {
@@ -291,14 +295,27 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 for l in move take_lines(mut s.ticking) { changed = true; change_event(mut s, l) catch { std.json.Bad { .. } => { s.notice = "Unreadable reply from the service" } } }
                 if !alive { end_tick(mut s, "There was no answer."); changed = true; if std.mem.take(mut tick_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
             }
-            for a in move std.mem.take(mut s.alerts) { try { ui.desktop.notify(ui.desktop.Notification { title: a.title.clone(), body: a.body.clone() })? } catch { _ => {} } }
+            for id in move std.mem.take(mut s.untell) { try { ui.desktop.dismiss_notification(id)? } catch { _ => {} } }
+            for a in move std.mem.take(mut s.alerts) { try { ui.desktop.notify(ui.desktop.Notification { title: a.title.clone(), body: a.body.clone(), identifier: .Some(a.id.clone()) })? } catch { _ => {} } }
+            if s.test_due {
+                s.test_due = false
+                changed = true
+                s.tested = try { ui.desktop.notify(ui.desktop.Notification { title: "Notifications work", body: "BReview tells you here when something ends.", identifier: .Some("test") })?; "sent" } catch { _ => "failed" }
+            }
+            match s.mac_due { MacDue.Nothing => {}, MacDue.Read => Native.mac_read(), MacDue.Ask => Native.mac_ask(), MacDue.Settings => Native.mac_settings() }
+            s.mac_due = .Nothing
+            let busy = Native.mac_busy()
+            let allowed = Native.mac_allows()
+            if allowed != s.mac { mac_says(mut s, allowed); changed = true }
+            let hit: Option<str> = try { ui.desktop.poll_notification_click()? } catch { _ => .None }
+            if hit is .Some(id) { Native.to_front(); take_click(mut s, id); changed = true }
             if !s.say.is_empty() {
                 let text = std.mem.replace(mut s.say, "")
                 let _ = r.with_window(Win.Main, { mut w => let _ = w.a11y_announce(text, true) })
             }
             if s.leaving { break }
             if changed { r.invalidate(Win.Main) }
-            r.set_idle_wait_ms(if list_conn is .None && home_conn is .None && status_conn is .None && overview_conn is .None && s.want_overview.is_empty() && update_conn is .None && s.want_update.is_empty() && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && add_conn is .None && s.add_posts.is_empty() && tick_conn is .None && s.marks_out.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
+            r.set_idle_wait_ms(if busy { 100 } else if list_conn is .None && home_conn is .None && status_conn is .None && overview_conn is .None && s.want_overview.is_empty() && update_conn is .None && s.want_update.is_empty() && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && add_conn is .None && s.add_posts.is_empty() && tick_conn is .None && s.marks_out.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
         }
         if s.leaving { RESTART } else { 0 }
     }

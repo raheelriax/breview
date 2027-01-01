@@ -108,11 +108,34 @@ fn draw_chat_empty(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+fn draw_invite(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    let now = invite_now(s)
+    if now == Invite.Hidden { return }
+    let (sign, ink, text) = match now {
+        Invite.Waiting => (ICON_STEP_OPTIONAL, t.muted, "Waiting for your answer to macOS…"),
+        Invite.On => (ICON_DONE, t.success, "On. You can switch apps now."),
+        Invite.Blocked => (ICON_WARNING, t.pending, "macOS blocks notifications."),
+        Invite.Failed => (ICON_WARNING, t.danger, "Could not be turned on."),
+        _ => ("", t.text, "Get a Mac notification when it ends?"),
+    }
+    let quiet = now == Invite.Waiting || now == Invite.On
+    v.row("invite-line", ui.Box { h: .Fixed { pt: EDGE }, style: v.style(fill(t.border_subtle)) }) { _v => }
+    v.row("invite", ui.Box { h: .Fixed { pt: INVITE - EDGE }, gap: SPACE_6, align: .Center, pad: ui.Insets { left: SPACE_12, right: SPACE_6 } }) { mut v =>
+        if !sign.is_empty() { icon(mut v, "i", sign, GLYPH_BADGE, ink) }
+        v.text_box("t", text, .Fill, .Fixed { pt: LINE }, v.style(words(.Small, if quiet { t.muted } else { t.text })))
+        if quiet { return }
+        if now == Invite.Blocked { press_button(mut v, "fix", "Fix this…", true, second_look(t), Msg.FixNotify) } else { press_button(mut v, "on", if now == Invite.Failed { "Try again" } else { "Turn on" }, true, second_look(t), Msg.TakeInvite) }
+        small_button(mut v, t, "x", ICON_CLOSE, "Hide", CONTROL_SMALL, CONTROL_SMALL, GLYPH, true, Msg.DropInvite)
+    }
+}
+
 fn draw_chat_foot(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
+    draw_invite(s, mut v)
     let dim = v.style(words(.Small, t.muted))
     v.row("foot-line", ui.Box { h: .Fixed { pt: EDGE }, style: v.style(fill(t.border_subtle)) }) { _v => }
-    v.col("foot", ui.Box { h: .Fixed { pt: chat_foot(s) - EDGE }, gap: SPACE_6, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_10, bottom: SPACE_12 } }) { mut v =>
+    v.col("foot", ui.Box { h: .Fixed { pt: chat_foot(s) - invite_tall(s) - EDGE }, gap: SPACE_6, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_10, bottom: SPACE_12 } }) { mut v =>
         v.row("ask", ui.Box { h: .Fixed { pt: chat_box_height(s) }, gap: SPACE_8, align: .End }) { mut v =>
             v.col("box", ui.Box { w: .Fill, h: .Fill }) { mut v => text_box(s, mut v, s.chat_box, .Chat, "Ask about this pull request") }
             if s.chat_busy { idle_button(mut v, t, "send", "Ask", .Hug) } else { labelled(mut v, "send", s.mark, "Ask", false, t.agent, agent_look(t), Msg.SendChat) }

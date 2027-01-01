@@ -105,7 +105,7 @@ fn draw_ended(s: State, mut v: ui.View<Msg>, j: u64) {
     let edge = ui.Insets { left: SPACE_10, right: SPACE_10, top: SPACE_8, bottom: SPACE_8 }
     v.col("ended", ui.Box { h: .Fixed { pt: ended_height(s, j) }, gap: SPACE_6, style: v.style(fill(t.surface).with_border(EDGE, rgb(t.border)).with_radius(RADIUS)), pad: edge }) { mut v =>
         v.text_box("t", ended_text(s, j), .Fill, .Fill, v.style(words(.Body, t.text)))
-        labelled(mut v, "again", s.mark, review_label(s), true, t.agent, agent_look(t), Msg.Review)
+        if s.jobs[j].why == "signed_out" { press_button(mut v, "setup", "Open setup guide", true, second_look(t), Msg.OpenAgentSetup) } else { labelled(mut v, "again", s.mark, review_label(s), true, t.agent, agent_look(t), Msg.Review) }
     }
     v.row("under", ui.Box { h: .Fixed { pt: SPACE_8 } }) { _v => }
 }

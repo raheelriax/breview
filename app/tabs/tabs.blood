@@ -104,6 +104,8 @@ fn resume(mut s: State, move p: Page) {
 // Shows a pull request in its tab, adding the tab when there is none.
 fn open_pr(mut s: State, i: u64) {
     s.after_open = .Nothing
+    s.home_line = .None
+    s.followed = .None
     let repo = s.prs[i].repo.clone()
     let number = s.prs[i].number
     let fresh = s.prs[i].session == "changed"
@@ -121,6 +123,7 @@ fn open_pr(mut s: State, i: u64) {
     let held = unpark(mut s, repo, number)
     select(mut s, i)
     see(mut s)
+    seen_here(mut s)
     if move held is .Some(page) { if page.loaded && !fresh { resume(mut s, move page) } }
     chats(mut s, "show", 0)
     s.menu = .Closed

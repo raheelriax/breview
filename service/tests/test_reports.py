@@ -33,7 +33,7 @@ summary = lambda number: app.store.summary("o/r", number)[0]
 def finish(number, mode, report):
     app.repos["o/r"].update(after_review=mode)
     app.store.answer_chat(app.store.ask_chat("o/r", number, "/check", "h1", 0, True), report)
-    app.after_review(app.repos["o/r"], number, {"a.ts": "1"}, "h1", True, 0, report)
+    app.after_review(app.repos["o/r"], number, {"a.ts": "1"}, "h1", True, 0, lambda _: None, report)
 
 
 app.store.add_note("o/r", 1, {**note, "text": "[P1] Wrong total"})

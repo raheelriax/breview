@@ -22,7 +22,8 @@ localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-
 origin.own_comments = lambda *_: []
 origin.submit = lambda _repo, _number, review: sent.append(review) or all_posted(review)
 app.store.add_note("o/r", 1, note)
-finish = lambda mode, complete=True, since=0: (fake.update(after_review=mode), app.after_review(fake, 1, {"a.ts": "1"}, "h1", complete, since))[1]
+told = []
+finish = lambda mode, complete=True, since=0: (fake.update(after_review=mode), app.after_review(fake, 1, {"a.ts": "1"}, "h1", complete, since, told.append))[1]
 bodies = lambda: [x["body"] for x in app.store.drafts("o/r", 1)]
 finish("notes"); assert bodies() == []
 finish("draft"); finish("draft"); assert bodies() == ["Possible bug: wrong @sam"] and app.store.summary("o/r", 1)[0] == "Found 1 possible bug." and not sent
@@ -47,6 +48,15 @@ finish("post", complete=False); assert len(sent) == 1 and app.store.summary("o/r
 assert "earlier review" in finish("post", since=time.time() + 9) and len(sent) == 1
 finish("post"); assert len(sent) == 2 and sent[1]["body"].startswith("Automated review") and sent[1]["verdict"] == "comment"
 finish("post"); assert len(sent) == 2
+
+
+def refuse(*_):
+    raise RuntimeError("no route")
+
+
+works, origin.submit = origin.submit, refuse; app.store.add_note("o/r", 1, {**note, "text": "fourth"})
+assert "not posted: no route" in finish("post") and told == [{"type": "unposted", "repo": "o/r", "number": 1, "left": 1, "of": 1}] and bodies() == ["Possible bug: fourth"], "a failed post keeps the review and the draft"
+origin.submit = works; finish("post"); assert len(sent) == 3 and bodies() == []; sent.pop()
 app.store.add_note("o/r", 1, {**note, "text": "early"}); finish("draft")
 reused = app.store.drafts("o/r", 1)[0]["origin"]
 app.store.start_review("o/r", 1, ["a.ts"]); began = time.time()

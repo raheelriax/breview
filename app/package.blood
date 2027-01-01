@@ -3,6 +3,6 @@ Package {
     version: "0.4.0"
     entry: "breview.main"
     deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "ui.app", source: .Blood, allow_ffi: true }, Dep { name: "ui.tokens", source: .Blood }, Dep { name: "motion", source: .Blood }, Dep { name: "syntax", source: .Blood }, Dep { name: "ui.desktop", source: .Blood, allow_ffi: true }]
-    ffi: Ffi { symbols: ["breview_fill_screen", "breview_free_close_key"], macos: Link { c_sources: ["native/window.m"], c_flags: ["-fobjc-arc"], frameworks: ["AppKit"] } }
+    ffi: Ffi { symbols: ["breview_fill_screen", "breview_free_close_key", "breview_mac_read", "breview_mac_ask", "breview_mac_settings", "breview_to_front", "breview_mac_allows", "breview_mac_busy", "breview_start_again"], macos: Link { c_sources: ["native/window.m"], c_flags: ["-fobjc-arc"], frameworks: ["AppKit", "UserNotifications"] } }
     toolchain: "0.0.26"
 }

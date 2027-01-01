@@ -102,16 +102,17 @@ def lookups(ask, tell) -> dict:
 
 async def run(root, indexed: bool, prompt: str, files: list[dict], save, emit, system: str, folders: tuple, brain: tuple, ask=None) -> str:
     """Saves the notes as they come and returns the report."""
-    mine, began, count = {f["path"]: f for f in files}, time.monotonic(), 0
+    mine, began, count, bugs = {f["path"]: f for f in files}, time.monotonic(), 0, 0
 
     def keep(note):
-        nonlocal count
+        nonlocal count, bugs
         save(note)
         count += note["kind"] != "about"
+        bugs += note["kind"] == "bug"
         progress()
 
     def progress():
-        emit({"type": "progress", "done": 0, "total": len(files), "notes": count, "seconds": int(time.monotonic() - began)})
+        emit({"type": "progress", "done": 0, "total": len(files), "notes": count, "bugs": bugs, "seconds": int(time.monotonic() - began)})
 
     tell = review.steps(emit, began)
     async with review.seat(), review.ticking(progress):

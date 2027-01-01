@@ -1,6 +1,6 @@
 namespace breview
 
-const NOTIFY: str = "Notify me when a review finishes"
+const NOTIFY: str = "Show Mac notifications"
 
 fn tour() -> Vec<(str, str)> { [
     ("Select lines", "Click a line, and Shift-click another to take the lines between. C comments and A asks on the line under the pointer."),
@@ -50,7 +50,8 @@ fn draw_guide_part(s: State, mut v: ui.View<Msg>, part: u64, name: str, about: s
     v.col("part$part", ui.Box { w: .Fill, style: v.style(ui.Style.plain().with_border(EDGE, rgb(t.border)).with_radius(RADIUS_CARD)) }) { mut v =>
         v.row("head", ui.Box { h: .Fixed { pt: AGENT_CARD }, gap: SPACE_12, align: .Center, style: v.style(row_look(t).with_radius(RADIUS_CARD)), pad: ui.Insets { left: SPACE_12, right: SPACE_16 } }) { mut v =>
             v.on_click(Msg.OpenPart { part: if open { LATER } else { part } })
-            icon(mut v, "mark", if done { ICON_DONE } else if part == 4 { ICON_STEP_OPTIONAL } else { ICON_STEP }, GLYPH_STEP - GLYPH_ROOM, if done { t.success } else if part == 4 { t.muted } else { t.text })
+            let (sign, ink, _) = if part == 4 { notify_head(s) } else if done { (ICON_DONE, t.success, "") } else { (ICON_STEP, t.text, "") }
+            icon(mut v, "mark", sign, GLYPH_STEP - GLYPH_ROOM, ink)
             v.text("n", "$part. $name", v.style(words(.Section, t.text)))
             v.text_box("a", about, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.muted)))
             icon(mut v, "fold", if open { ICON_FOLD_OPEN } else { ICON_FOLD_SHUT }, GLYPH_TINY, t.muted)
@@ -150,14 +151,54 @@ fn draw_agent_part(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+fn notify_head(s: State) -> (str, u32, str) {
+    let t = s.theme
+    if !s.notify || s.mac == MAC_ASKING { return (ICON_STEP_OPTIONAL, t.muted, "Optional. Get told when a review finishes.") }
+    if s.mac == MAC_BLOCKED { return (ICON_WARNING, t.pending, "Blocked in System Settings") }
+    if tells_nothing(s) { return (ICON_STEP_OPTIONAL, t.muted, "On, but nothing is chosen") }
+    (ICON_DONE, t.success, "On")
+}
+
+fn notify_line(s: State) -> (str, u32, str) {
+    let t = s.theme
+    if !s.notify { return if s.notify_wrong { (ICON_WARNING, t.danger, "Notifications could not be turned on. Try again.") } else { ("", t.muted, "Only while another app is in front. macOS asks you once. Choose Allow.") } }
+    if s.mac == MAC_ASKING { return (ICON_STEP_OPTIONAL, t.muted, "Waiting for your answer to the question from macOS…") }
+    if s.mac == MAC_BLOCKED { return (ICON_WARNING, t.pending, "macOS blocks them. Allow BReview in System Settings.") }
+    if tells_nothing(s) { return ("", t.muted, "Choose at least one below, or turn this off.") }
+    if s.tested == "sent" { return (ICON_DONE, t.success, "Sent. If you do not see it, check Focus and System Settings.") }
+    if s.tested == "failed" { return (ICON_WARNING, t.danger, "The test could not be sent. Try again.") }
+    ("", t.muted, if s.mac == MAC_ALLOWED { "Only while another app is in front." } else { "Only while another app is in front. Send a test to see if macOS shows them." })
+}
+
 fn draw_notify_part(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
-    v.row("notify", ui.Box { min_h: SETTING, gap: SPACE_24, align: .Center, pad: ui.Insets { top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+    let (sign, ink, text) = notify_line(s)
+    let plain = sign.is_empty() || ink == t.muted || ink == t.success
+    v.row("notify", ui.Box { min_h: SETTING, gap: SPACE_12, align: .Center, pad: ui.Insets { top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
         v.col("words", ui.Box { w: .Fill }) { mut v =>
             v.text("l", NOTIFY, v.style(words(.BodyStrong, t.text)))
-            v.text_box("a", "Only while you use another app.", .Fill, .Hug, v.style(words(.Small, t.muted)))
+            v.row("line", ui.Box { gap: SPACE_6, align: .Center }) { mut v =>
+                if !sign.is_empty() { icon(mut v, "i", sign, GLYPH_BADGE, ink) }
+                v.text_box("a", text, .Fill, .Hug, v.style(words(.Small, if plain { t.muted } else { t.text })))
+            }
         }
+        if s.notify && s.mac == MAC_BLOCKED { press_button(mut v, "open", "Open System Settings", false, second_look(t), Msg.OpenMacSettings) } else if s.notify && s.mac != MAC_ASKING && !tells_nothing(s) { press_button(mut v, "test", "Send a test", false, second_look(t), Msg.SendTest) }
         switch_box(mut v, t, "knob notify", NOTIFY, s.notify, Msg.SwapNotify)
+    }
+    if !s.notify || s.mac == MAC_ASKING { return }
+    thin_rule(mut v, t, "rule")
+    v.col("kinds", ui.Box { w: .Fill, gap: SPACE_2, pad: ui.Insets { top: SPACE_10 } }) { mut v =>
+        v.text("l", "Tell me when", v.style(words(.Small, t.muted)))
+        for k in tell_kinds() {
+            let on = !s.mute.contains(k.0)
+            v.row(k.0, ui.Box { h: .Fixed { pt: TELL_ROW }, gap: SPACE_8, align: .Center }) { mut v =>
+                v.on_click(Msg.SwapKind { kind: k.0.clone() })
+                v.describe_switch(on)
+                v.describe_label(k.1)
+                check_box(mut v, t, on)
+                v.text_box("t", k.1, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.text)))
+            }
+        }
     }
 }
 
@@ -183,7 +224,7 @@ fn draw_guide(s: State, mut v: ui.View<Msg>) {
             draw_guide_part(s, mut v, 1, "Repositories", about_repos(s), { mut v => draw_repo_part(s, mut v) })
             draw_guide_part(s, mut v, 2, "Connections", about_links(s), { mut v => draw_link_part(s, mut v) })
             draw_guide_part(s, mut v, 3, "Agent", about_agent(s), { mut v => draw_agent_part(s, mut v) })
-            draw_guide_part(s, mut v, 4, "Notifications", if s.notify { "On" } else { "Optional. Get told when a review finishes." }, { mut v => draw_notify_part(s, mut v) })
+            draw_guide_part(s, mut v, 4, "Notifications", notify_head(s).2, { mut v => draw_notify_part(s, mut v) })
             if !bar { v.row("go", ui.Box { gap: SPACE_8, justify: .End, pad: ui.Insets { bottom: SPACE_24 } }) { mut v => draw_guide_end(s, mut v) } }
             if !s.settings { return }
             v.row("using", ui.Box { pad: ui.Insets { bottom: SPACE_10 } }) { mut v => v.text("t", "Using BReview", v.style(words(.Section, t.muted))) }

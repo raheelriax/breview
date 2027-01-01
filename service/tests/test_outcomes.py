@@ -65,6 +65,7 @@ assert tuple(app.store.summary("o/r", 1)) == ("", "comment")
 
 add("c", "d", "e")
 assert post(c="posted", rest="failed")[0] == "1 of 3 comments posted. 2 are still pending." and bodies() == ["d", "e"]
+assert [e for e in events if e["type"] == "unposted"] == [{"type": "unposted", "repo": "o/r", "number": 1, "left": 2, "of": 3}]
 
 
 def late(*_, **__):

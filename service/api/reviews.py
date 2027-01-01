@@ -58,7 +58,7 @@ class Reviews:
         skipped = [f for f in files if review.SKIPPED.search(f["path"])]
         todo = [f for f in files if f not in skipped and seen.get(f["path"]) != f["digest"]]
         if not todo:
-            drafted = self.after_review(repo, number, tree, head, True, time.time())
+            drafted = self.after_review(repo, number, tree, head, True, time.time(), emit)
             self.emit_answers(clone, name, number, emit)
             emit({"type": "status", "text": review.outcome(0, 0, len(skipped)) + drafted})
             return
@@ -75,10 +75,11 @@ class Reviews:
         posted = [d for d in drafts if d["state"] == "posted"]
         title = self.about(repo, number)
         names, _ = localgit.changes(clone, number, [])
-        shown, began = 0.0, time.time()
+        shown, began, kinds = 0.0, time.time(), []
 
         def save(note):
             nonlocal shown
+            kinds.append(note["kind"])
             self.store.add_note(name, number, {**note, "oid": tree.get(note["path"], "missing")}, repo["save_notes"])
             if time.time() - shown > 1:
                 shown = time.time()
@@ -86,8 +87,8 @@ class Reviews:
 
         if lead:
             report = self.follow(repo, number, clone, root, indexed, prompt, files, todo, known, names, save, emit, lead, folders, rest, browse, posted)
-            emit({"type": "progress", "done": len(todo), "total": len(todo), "notes": 0, "seconds": int(time.time() - began)})
-            drafted = self.after_review(repo, number, tree, head, True, began, report) + self.share_notes(repo, clone, number)
+            emit({"type": "progress", "done": len(todo), "total": len(todo), "notes": sum(k != "about" for k in kinds), "bugs": kinds.count("bug"), "seconds": int(time.time() - began)})
+            drafted = self.after_review(repo, number, tree, head, True, began, emit, report) + self.share_notes(repo, clone, number)
             self.emit_answers(clone, name, number, emit)
             emit({"type": "status", "text": review.outcome(len(todo), 0, len(skipped)) + drafted})
             return
@@ -97,7 +98,7 @@ class Reviews:
                              brain=settings.brain(repo), others=rest, posted=posted)
         try:
             done = asyncio.run(sdk.until_stopped(work, emit.closed))
-            drafted = self.after_review(repo, number, tree, head, len(done) == len(todo), began)
+            drafted = self.after_review(repo, number, tree, head, len(done) == len(todo), began, emit)
             drafted += self.share_notes(repo, clone, number)
         finally:
             self.emit_answers(clone, name, number, emit)

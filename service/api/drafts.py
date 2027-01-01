@@ -1,5 +1,7 @@
 """The reviewer's draft, and posting it."""
 
+import subprocess
+
 import localgit
 from pulls import diff, posting
 from hosts import get
@@ -52,10 +54,18 @@ class Drafts:
         except posting.Unfinished:
             self.show_draft(repo, number, emit)
             self.resolve_posted(repo, number, drafts, emit)
+            self.tell_unposted(repo, number, drafts, emit)
+            raise
+        except Exception:
+            self.tell_unposted(repo, number, drafts, emit)
             raise
         self.resolve_posted(repo, number, drafts, emit)
         self.store.keep_review(repo["name"], number, DECISIONS[verdict], head)
         return text
+
+    def tell_unposted(self, repo, number, drafts, emit):
+        waiting = {d["id"] for d in self.store.drafts(repo["name"], number)}
+        emit({"type": "unposted", "repo": repo["name"], "number": number, "left": sum(d["id"] in waiting for d in drafts), "of": len(drafts)})
 
     def resolve_posted(self, repo, number, drafts, emit):
         waiting = {d["id"] for d in self.store.drafts(repo["name"], number)}
@@ -104,7 +114,7 @@ class Drafts:
         told = f"Posted {count} comment{'' if count == 1 else 's'} to {host.name}" if count else f"Posted your review to {host.name}" if not twice or more else "Nothing new to post"
         return f"{told}, {twice} already there" if twice else told
 
-    def after_review(self, repo, number, tree, head, complete, since, report="") -> str:
+    def after_review(self, repo, number, tree, head, complete, since, emit, report="") -> str:
         """Drafts the findings. Posts them only when the repository asks for it and nothing of the reviewer's own is in the draft."""
         name, mode = repo["name"], repo["after_review"]
         if mode == "notes":
@@ -128,6 +138,10 @@ class Drafts:
         older = any(d["origin"] not in new or d["created"] < since for d in drafts)
         if mode == "post" and complete and not own_work and not older:
             unread = [{**d, "body": posting.unread(d["body"])} for d in drafts]
-            return " · " + self.post(repo, number, f"Automated review, not checked by a person before posting. {summary}", "comment", unread, head)
+            try:
+                return " · " + self.post(repo, number, f"Automated review, not checked by a person before posting. {summary}", "comment", unread, head)
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+                self.tell_unposted(repo, number, drafts, emit)
+                return f" · not posted: {error}"
         kept = ", kept as a draft because it holds your own work" if mode == "post" and own_work else ", kept as a draft because some of it is from an earlier review" if mode == "post" and older else ""
         return f" · {len(drafts)} in your draft{kept}"

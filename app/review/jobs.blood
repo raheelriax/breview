@@ -1,7 +1,7 @@
 namespace breview
 
 // An agent review of one pull request. Several can run at once, whichever tab is shown.
-pub struct Job { repo: str, number: u64, status: str = "Starting the review", running: bool = true, start: bool = true, stop: bool = false, failed: bool = false, done: u64 = 0, total: u64 = 0, notes: u64 = 0, seen: bool = false, prompt: Option<str> = .None, save: bool = false, stopped: bool = false, known: u64 = 0, seconds: u64 = 0, deeds: Vec<Deed> = [], shown: Vec<u64> = [], inbox: std.bytes.Bytes }
+pub struct Job { repo: str, number: u64, status: str = "Starting the review", running: bool = true, start: bool = true, stop: bool = false, failed: bool = false, done: u64 = 0, total: u64 = 0, notes: u64 = 0, seen: bool = false, prompt: Option<str> = .None, save: bool = false, stopped: bool = false, known: u64 = 0, bugs: u64 = 0, why: str = "", seconds: u64 = 0, deeds: Vec<Deed> = [], shown: Vec<u64> = [], inbox: std.bytes.Bytes }
 
 fn job_of(s: State, repo: str, number: u64) -> Option<u64> {
     for i in 0..s.jobs.len() { if s.jobs[i].repo == repo && s.jobs[i].number == number { return .Some(i) } }
@@ -38,32 +38,29 @@ fn halt(mut s: State, j: u64) {
 
 fn review_event(mut s: State, j: u64, line: str) fails { std.json.Bad } {
     if line.starts_with("{\"type\": \"answers\"") { return take_answers(mut s, line)? }
+    if line.starts_with("{\"type\": \"unposted\"") { let e = std.json.decode<UnpostedEvent>(line)?; unposted_event(mut s, e, false); return }
     if line.starts_with("{\"type\": \"done\"") { return }
     if line.starts_with("{\"type\": \"progress\"") {
         let p = std.json.decode<ProgressEvent>(line)?
         s.jobs[j].done = p.done
         s.jobs[j].total = p.total
         s.jobs[j].notes = p.notes
+        s.jobs[j].bugs = p.bugs
         s.jobs[j].seconds = p.seconds
         if is_here(s, j) { s.jobs[j].known = p.notes }
         return
     }
     if line.starts_with("{\"type\": \"step\"") { return add_deed(mut s, j, std.json.decode<Deed>(line)?) }
     let e = std.json.decode<TextEvent>(line)?
-    if e.r#type == "error" { s.jobs[j].failed = true }
+    if e.r#type == "error" { s.jobs[j].failed = true; s.jobs[j].why = e.why.clone() }
     s.jobs[j].status = move e.text
 }
 
-pub struct Alert { title: str, body: str }
-
-fn alert_of(job: Job) -> Alert {
-    let about = "${short_name(job.repo)} #${job.number}"
-    if job.failed { Alert { title: "The review failed", body: "$about: ${job.status}" } } else { Alert { title: "The review is finished", body: "$about: ${if job.notes == 0 { "no notes" } else { counted(job.notes, "note") }}" } }
-}
-
 fn end_review(mut s: State, j: u64) {
-    if s.notify && !s.focused && s.jobs[j].running { s.alerts.push(alert_of(s.jobs[j])) }
+    let ran = s.jobs[j].running
     s.jobs[j].running = false
+    s.invite = .Hidden
+    if ran { review_ended(mut s, j) }
     s.jobs[j].seen = s.jobs[j].repo == s.repo && s.jobs[j].number == s.number
     if s.jobs[j].seen { see(mut s) }
     if is_here(s, j) { lay_agent(mut s) }

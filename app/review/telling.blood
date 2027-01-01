@@ -1,0 +1,223 @@
+namespace breview
+
+const ENDED_WAIT: i64 = 5
+const INVITE_SHOWN: i64 = 4
+const MAC_ASKING: i32 = -2i32
+const MAC_UNKNOWN: i32 = -1i32
+const MAC_NOT_ASKED: i32 = 0i32
+const MAC_BLOCKED: i32 = 1i32
+const MAC_ALLOWED: i32 = 2i32
+const MAC_FAILED: i32 = 3i32
+
+@derive(Copy, Eq) pub enum MacDue { Nothing, Read, Ask, Settings }
+@derive(Copy, Eq) pub enum Invite { Hidden, Ask, Waiting, On, Blocked, Failed }
+
+pub struct Alert { id: str, title: str, body: str }
+// A notification that may still be in Notification Centre, and what a click on it opens.
+pub struct Sent { id: str, repo: str, number: u64, then: Then, place: str = "" }
+pub struct Ended { repo: str, number: u64, failed: bool, title: str, body: str }
+pub struct HomeLine { icon: str, danger: bool, text: str, missing: bool = false, again: Option<Sent> = .None }
+@derive(std.Json) struct UnpostedEvent { r#type: str, repo: str, number: u64, left: u64, of: u64 }
+
+fn tell_kinds() -> Vec<(str, str)> { [("review", "An agent review finishes or fails"), ("answer", "The agent answers a question"), ("post", "Posting to a service fails")] }
+
+fn tells(s: State, kind: str) -> bool { s.notify && !s.focused && s.mac != MAC_BLOCKED && !s.mute.contains(kind) }
+fn tells_nothing(s: State) -> bool { s.mute.len() >= tell_kinds().len() }
+
+fn agent_name(s: State) -> str {
+    for a in s.agents { if a.value == s.agent { return a.label.clone() } }
+    "The agent"
+}
+
+fn untold(mut s: State, gone: (Sent) -> bool) {
+    let rest: Vec<Sent> = []
+    for x in move std.mem.take(mut s.told) { if gone(x) { s.untell.push(x.id.clone()) } else { rest.push(x.clone()) } }
+    s.told = move rest
+}
+
+fn tell(mut s: State, kind: str, repo: str, number: u64, title: str, body: str, then: Then, place: str) {
+    let id = "$kind|$repo|$number"
+    let rest: Vec<Sent> = []
+    for x in s.told { if x.id != id { rest.push(x.clone()) } }
+    rest.push(Sent { id: id.clone(), repo: repo.clone(), number: number, then: then, place: place.clone() })
+    s.told = move rest
+    s.alerts.push(Alert { id: id, title: title.clone(), body: body.clone() })
+}
+
+fn say_once(mut s: State, text: str) { if s.say.is_empty() { s.say = text.clone() } else { s.say = "${s.say} $text" } }
+
+fn notes_text(job: Job) -> str {
+    if job.notes == 0 { return "nothing found" }
+    if job.bugs == 0 { counted(job.notes, "note") } else { "${counted(job.notes, "note")}, ${counted(job.bugs, "possible bug")}" }
+}
+
+fn failed_text(s: State, job: Job) -> str {
+    if job.why == "signed_out" { let name = agent_name(s); return "You are signed out of ${if name == "The agent" { "the agent" } else { name }}." }
+    if job.why == "limit" { return "${agent_name(s)} has reached its limit." }
+    if job.why != "closed" { return "${agent_name(s)} did not answer." }
+    let kept = if job.notes == 0 { "" } else if job.notes == 1 { " 1 note is kept." } else { " ${job.notes} notes are kept." }
+    "${agent_name(s)} closed before it finished.$kept"
+}
+
+fn review_ended(mut s: State, j: u64) {
+    let (repo, number, failed) = (s.jobs[j].repo.clone(), s.jobs[j].number, s.jobs[j].failed)
+    let about = if failed { failed_text(s, s.jobs[j]) } else { notes_text(s.jobs[j]) }
+    if s.focused { say_once(mut s, if failed { "Review failed in #$number." } else if s.jobs[j].notes == 0 { "Review finished in #$number. Nothing found." } else { "Review finished in #$number. $about." }); return }
+    if !tells(s, "review") { return }
+    let rest: Vec<Ended> = []
+    for x in move std.mem.take(mut s.ended) { if x.repo != repo || x.number != number { rest.push(Ended { repo: x.repo.clone(), number: x.number, failed: x.failed, title: x.title.clone(), body: x.body.clone() }) } }
+    rest.push(Ended { repo: repo.clone(), number: number, failed: failed, title: if failed { "Review failed" } else { "Review finished" }, body: "$repo #$number: $about" })
+    s.ended = move rest
+}
+
+// Reviews that end close together become one notification.
+fn tell_ended(mut s: State) {
+    let all = std.mem.take(mut s.ended)
+    if all.is_empty() || !tells(s, "review") { return }
+    if all.len() == 1 { tell(mut s, "review", all[0].repo, all[0].number, all[0].title, all[0].body, .Notes, ""); return }
+    let failed: u64 = 0
+    for x in all { if x.failed { failed += 1 } }
+    let good = all.len() - failed
+    let body = if failed == 0 { "${all[0].repo} #${all[0].number} and ${all.len() - 1} more" } else if good == 0 { "$failed failed" } else { "$good finished, $failed failed" }
+    tell(mut s, "reviews", "", 0, if failed == 0 { "${all.len()} reviews finished" } else { "${all.len()} reviews ended" }, body, .Nothing, "")
+}
+
+fn answer_ended(mut s: State, repo: str, number: u64, failed: bool, place: Option<Place>) {
+    if number == 0 { return }
+    if s.focused { say_once(mut s, if failed { "Answer failed in #$number." } else { "Answer ready in #$number." }); return }
+    if !tells(s, "answer") { return }
+    let about = if failed { "${agent_name(s)} did not answer." } else if place is .Some(p) { "your question about ${file_name(p.path)}" } else { "your question about this pull request" }
+    let (then, at) = if place is .Some(p) { (Then.Line, "${p.path}:${p.last}") } else { (Then.Chat, "") }
+    tell(mut s, "answer", repo, number, if failed { "Answer failed" } else { "Answer ready" }, "$repo #$number: $about", then, at)
+}
+
+fn unposted_event(mut s: State, e: UnpostedEvent, alone: bool) {
+    if !tells(s, "post") { return }
+    let part = e.left < e.of
+    let about = if alone { "your comment is kept." } else if part && e.left == 1 { "1 of ${e.of} comments is still pending." } else if part && e.left > 1 { "${e.left} of ${e.of} comments are still pending." } else { "your review is still pending." }
+    let place = ""
+    if alone { for a in s.answers { if a.id == s.posting_said { place = "${a.path}:${a.last}" } } }
+    tell(mut s, "post", e.repo, e.number, "${if part { "Not all posted" } else { "Not posted" }} to ${origin_name(s, e.repo)}", "${e.repo} #${e.number}: $about", if !alone { .Submit } else if place.is_empty() { .Chat } else { .Line }, place)
+}
+
+fn reply_unposted(mut s: State, repo: str, number: u64, thread: str) {
+    if !tells(s, "post") { return }
+    tell(mut s, "post", repo, number, "Not posted to ${origin_name(s, repo)}", "$repo #$number: ${if thread.is_empty() { "your comment is kept." } else { "your reply is kept." }}", .Talk, "")
+}
+
+fn seen_here(mut s: State) {
+    if !s.focused { return }
+    let (repo, number) = (s.repo.clone(), s.number)
+    untold(mut s, { x => x.repo == repo && x.number == number })
+}
+
+fn swap_notify(mut s: State) {
+    s.offered = true
+    s.invite = .Hidden
+    s.notify_wrong = false
+    s.tested = ""
+    s.notify = !s.notify
+    if s.notify { s.mac_due = .Ask; s.mac = MAC_ASKING } else { s.ended = []; if s.mac == MAC_ASKING { s.mac = MAC_UNKNOWN } }
+    keep_prefs(mut s)
+    lay_agent(mut s)
+}
+
+fn take_invite(mut s: State) {
+    s.notify = false
+    s.mute = []
+    swap_notify(mut s)
+    s.invite = .Waiting
+    lay_agent(mut s)
+}
+
+fn drop_invite(mut s: State) {
+    s.offered = true
+    s.invite = .Hidden
+    keep_prefs(mut s)
+    lay_agent(mut s)
+}
+
+fn swap_kind(mut s: State, kind: str) {
+    if s.mute.contains(kind) { s.mute = without(s.mute, kind) } else { s.mute.push(kind.clone()) }
+    keep_prefs(mut s)
+}
+
+fn mac_says(mut s: State, now: i32) {
+    s.mac = now
+    if !s.notify { return }
+    let waited = s.invite == Invite.Waiting
+    if now == MAC_FAILED { s.notify = false; s.notify_wrong = true; if waited { s.invite = .Failed }; keep_prefs(mut s) }
+    if now == MAC_ALLOWED && (waited || s.invite == Invite.Blocked) { s.invite = .On }
+    if now == MAC_BLOCKED && waited { s.invite = .Blocked }
+    lay_agent(mut s)
+}
+
+fn invite_now(s: State) -> Invite {
+    if !reviewing(s) { return .Hidden }
+    if s.invite == Invite.Hidden && !s.notify && !s.offered { .Ask } else { s.invite }
+}
+
+fn invite_tall(s: State) -> f32 { if invite_now(s) == Invite.Hidden { 0.0 } else { INVITE } }
+
+fn half_typed(s: State) -> bool {
+    if s.linking && !(s.form.token.value.is_empty() && s.form.email.value.is_empty()) { return true }
+    (s.linking || s.adding) && !s.address.value.trim().is_empty()
+}
+
+fn to_home(mut s: State) {
+    if s.number > 0 { park(mut s); show_home(mut s); rebuild_nav(mut s) }
+    s.settings = false
+    s.guiding = false
+    s.dressing = false
+    s.about = false
+    s.adding = false
+    s.linking = false
+}
+
+fn clicked_on(s: State, id: str) -> Option<Sent> {
+    for x in s.told { if x.id == id { return .Some(x.clone()) } }
+    let parts = id.split("|")
+    if parts.len() != 3 { return .None }
+    let number = std.num.parse_u64(parts[2]) catch { _ => { return .None } }
+    .Some(Sent { id: id.clone(), repo: parts[1].clone(), number: number, then: if parts[0] == "review" { .Notes } else if parts[0] == "answer" { .Chat } else if parts[0] == "post" { .Submit } else { .Nothing } })
+}
+
+fn take_click(mut s: State, id: str) {
+    let to = clicked_on(s, id) ?? { return }
+    if asking_now(s) || s.panel || s.menu != Menu.Closed || s.start_open || !s.picking.is_empty() || half_typed(s) { return }
+    follow(mut s, to)
+}
+
+fn follow(mut s: State, to: Sent) {
+    s.home_line = .None
+    untold(mut s, { x => x.id == to.id })
+    if to.number == 0 { to_home(mut s); return }
+    if s.list_age is .None { s.start = "${to.repo}#${to.number}"; return }
+    if !s.repos.contains(to.repo) { to_home(mut s); s.home_line = .Some(HomeLine { icon: ICON_STEP_OPTIONAL, danger: false, text: "${to.repo} is no longer in BReview.", missing: true }); return }
+    let i = pr_at(s, to.repo, to.number) ?? { cannot_open(mut s, to, "", ""); return }
+    s.settings = false
+    s.guiding = false
+    s.dressing = false
+    s.about = false
+    s.adding = false
+    s.linking = false
+    open_pr(mut s, i)
+    rebuild_nav(mut s)
+    s.after_open = to.then
+    s.then_place = to.place.clone()
+    if s.loading { s.followed = .Some(to.clone()) } else { act_after(mut s) }
+}
+
+fn cannot_open(mut s: State, to: Sent, why: str, who: str) {
+    to_home(mut s)
+    if why == "signed_out" { s.want_list = true; return }
+    let place = "#${to.number} in ${to.repo}"
+    s.home_line = .Some(if why == "gone" { HomeLine { icon: ICON_WARNING, danger: true, text: "${if who.is_empty() { "You" } else { who }} can no longer see $place." } } else { HomeLine { icon: ICON_WARNING, danger: true, text: "$place could not be opened. ${origin_name(s, to.repo)} did not answer.", again: .Some(to.clone()) } })
+}
+
+fn open_agent(mut s: State, view: AgentView) {
+    s.agent_view = view
+    s.agent_chosen = true
+    if !s.agent_on { s.agent_on = true; keep_prefs(mut s); relay(mut s) }
+    lay_agent(mut s)
+}

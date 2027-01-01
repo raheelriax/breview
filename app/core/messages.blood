@@ -180,6 +180,17 @@ pub enum Msg {
     Guide
     OpenPart { part: u64 }
     SwapNotify
+    SwapKind { kind: str }
+    SendTest
+    OpenMacSettings
+    TakeInvite
+    DropInvite
+    InviteOver
+    FixNotify
+    TellEnded
+    DropHomeLine
+    TryClick
+    OpenAgentSetup
     UnfoldLink { id: str }
     Links
     OpenConnection { id: str, service: str }

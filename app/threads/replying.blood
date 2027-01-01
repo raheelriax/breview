@@ -147,6 +147,7 @@ fn settle_talk(mut page: Overview, e: RepliedEvent) -> bool {
 
 fn replied_event(mut s: State, e: RepliedEvent) {
     s.ticked = .None
+    if !e.failed.is_empty() { reply_unposted(mut s, e.repo, e.number, e.id) }
     let next = false
     let here = e.repo == s.repo && e.number == s.number
     if here { next = settle_talk(mut s.page, e) } else { for p in mut s.parked { if p.repo == e.repo && p.number == e.number { next = settle_talk(mut p.page, e) } } }

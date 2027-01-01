@@ -1,0 +1,167 @@
+namespace breview
+
+priv fn away() -> State {
+    let s = reviewed()
+    s.repos = ["fe", "be"]
+    s.list_age = .Some(0)
+    s.agents = [Choice { value: "claude", label: "Claude" }]
+    s.agent = "claude"
+    s.notify = true
+    s.mac = MAC_ALLOWED
+    s.focused = false
+    s
+}
+
+priv fn job_for(repo: str, number: u64, notes: u64, bugs: u64) -> Job { Job { repo: repo.clone(), number: number, notes: notes, bugs: bugs, start: false, inbox: std.bytes.Bytes.new() } }
+
+priv fn ended(mut s: State, move job: Job) {
+    s.jobs.push(move job)
+    let last = s.jobs.len() - 1
+    end_review(mut s, last)
+}
+
+test "a review that ends while another app is in front tells what it found" {
+    let s = away()
+    ended(mut s, job_for("fe", 1, 4, 1))
+    assert s.alerts.is_empty() && s.ended.len() == 1
+    press(mut s, Msg.TellEnded)
+    assert s.alerts.len() == 1 && s.alerts[0].title == "Review finished" && s.alerts[0].body == "fe #1: 4 notes, 1 possible bug"
+    s.jobs = []
+    ended(mut s, job_for("fe", 1, 0, 0))
+    press(mut s, Msg.TellEnded)
+    assert s.alerts[1].id == s.alerts[0].id && s.alerts[1].body == "fe #1: nothing found" && s.told.len() == 1
+}
+
+test "a review that failed says why, in the notification and in the panel" {
+    let s = away()
+    for x in [("closed", "Claude closed before it finished. 4 notes are kept."), ("signed_out", "You are signed out of Claude."), ("limit", "Claude has reached its limit."), ("", "Claude did not answer.")] {
+        s.jobs = []
+        s.alerts = []
+        ended(mut s, Job { failed: true, why: x.0.clone(), ..job_for("fe", 1, 4, 0) })
+        press(mut s, Msg.TellEnded)
+        assert s.alerts[0].title == "Review failed" && s.alerts[0].body == "fe #1: ${x.1}"
+    }
+    s.answers = []
+    s.jobs[0].why = "closed"
+    assert ended_text(s, 0) == "The agent closed before it finished. There are no notes yet."
+    s.jobs[0].why = "told"
+    s.jobs[0].status = "codex is not installed"
+    assert ended_text(s, 0) == "codex is not installed. There are no notes yet."
+}
+
+test "reviews that end together become one notification" {
+    let s = away()
+    ended(mut s, job_for("fe", 1, 1, 0))
+    ended(mut s, job_for("be", 2, 1, 0))
+    press(mut s, Msg.TellEnded)
+    assert s.alerts.len() == 1 && s.alerts[0].title == "2 reviews finished" && s.alerts[0].body == "fe #1 and 1 more"
+    s.jobs = []
+    ended(mut s, job_for("fe", 1, 1, 0))
+    ended(mut s, Job { failed: true, ..job_for("be", 2, 1, 0) })
+    press(mut s, Msg.TellEnded)
+    assert s.alerts[1].title == "2 reviews ended" && s.alerts[1].body == "1 finished, 1 failed"
+}
+
+test "nothing is sent when it is off, blocked, not ticked, in front or stopped by the user" {
+    let s = away()
+    s.notify = false
+    ended(mut s, job_for("fe", 1, 1, 0))
+    s.notify = true
+    s.mac = MAC_BLOCKED
+    s.jobs = []
+    ended(mut s, job_for("fe", 1, 1, 0))
+    s.mac = MAC_ALLOWED
+    press(mut s, Msg.SwapKind { kind: "review" })
+    s.jobs = []
+    ended(mut s, job_for("fe", 1, 1, 0))
+    press(mut s, Msg.SwapKind { kind: "review" })
+    s.jobs = [job_for("fe", 1, 1, 0)]
+    stop_review(mut s)
+    end_review(mut s, 0)
+    assert s.ended.is_empty() && s.alerts.is_empty() && s.say.is_empty()
+    s.focused = true
+    s.jobs = []
+    ended(mut s, job_for("fe", 1, 4, 1))
+    assert s.ended.is_empty() && s.say == "Review finished in #1. 4 notes, 1 possible bug."
+}
+
+test "an answer and a failed post tell at once, and say where they belong" {
+    let s = away()
+    answer_ended(mut s, "fe", 1, false, .None)
+    assert s.alerts[0].title == "Answer ready" && s.alerts[0].body == "fe #1: your question about this pull request"
+    answer_ended(mut s, "fe", 1, false, .Some(Place { path: "src/a.ts", side: "new", first: 5, last: 5 }))
+    assert s.alerts[1].body == "fe #1: your question about a.ts" && s.told.len() == 1 && s.told[0].place == "src/a.ts:5"
+    answer_ended(mut s, "fe", 1, true, .None)
+    assert s.alerts[2].title == "Answer failed" && s.alerts[2].body == "fe #1: Claude did not answer."
+    change_event(mut s, "{\"type\": \"unposted\", \"repo\": \"fe\", \"number\": 1, \"left\": 2, \"of\": 6}")?
+    assert s.alerts[3].title == "Not all posted to GitHub" && s.alerts[3].body == "fe #1: 2 of 6 comments are still pending."
+    change_event(mut s, "{\"type\": \"unposted\", \"repo\": \"fe\", \"number\": 1, \"left\": 3, \"of\": 3}")?
+    assert s.alerts[4].title == "Not posted to GitHub" && s.alerts[4].body == "fe #1: your review is still pending."
+    reply_unposted(mut s, "fe", 1, "t1")
+    assert s.alerts[5].body == "fe #1: your reply is kept."
+}
+
+test "turning it on follows what macOS answers" {
+    let s = away()
+    s.notify = false
+    s.mac = MAC_UNKNOWN
+    press(mut s, Msg.SwapNotify)
+    assert s.mac_due == MacDue.Ask && notify_head(s).2 == "Optional. Get told when a review finishes." && notify_line(s).2.starts_with("Waiting")
+    mac_says(mut s, MAC_BLOCKED)
+    assert s.notify && notify_head(s).2 == "Blocked in System Settings"
+    mac_says(mut s, MAC_ALLOWED)
+    assert notify_head(s).2 == "On" && part_done(s, 4)
+    for k in tell_kinds() { press(mut s, Msg.SwapKind { kind: k.0.clone() }) }
+    assert notify_head(s).2 == "On, but nothing is chosen" && !part_done(s, 4)
+    press(mut s, Msg.SwapNotify)
+    press(mut s, Msg.SwapNotify)
+    mac_says(mut s, MAC_FAILED)
+    assert !s.notify && notify_line(s).2 == "Notifications could not be turned on. Try again." && s.mute.len() == 3
+}
+
+test "the offer shows once, while a review runs" {
+    let s = away()
+    s.notify = false
+    assert invite_now(s) == Invite.Hidden
+    s.jobs = [job_for("fe", 1, 0, 0)]
+    assert invite_now(s) == Invite.Ask
+    let short = chat_foot(s)
+    press(mut s, Msg.TakeInvite)
+    assert invite_now(s) == Invite.Waiting && s.notify && chat_foot(s) == short
+    mac_says(mut s, MAC_ALLOWED)
+    assert invite_now(s) == Invite.On
+    press(mut s, Msg.InviteOver)
+    assert invite_now(s) == Invite.Hidden && chat_foot(s) < short
+    press(mut s, Msg.SwapNotify)
+    assert invite_now(s) == Invite.Hidden && s.offered
+}
+
+test "a click opens the pull request, unless something open would be lost" {
+    let s = away()
+    ended(mut s, job_for("be", 2, 1, 0))
+    press(mut s, Msg.TellEnded)
+    let id = s.alerts[0].id.clone()
+    s.panel = true
+    take_click(mut s, id)
+    assert s.repo == "fe" && s.panel
+    s.panel = false
+    s.question = .Discard
+    take_click(mut s, id)
+    assert s.repo == "fe"
+    s.question = .None
+    s.focused = true
+    take_click(mut s, id)
+    assert s.repo == "be" && s.number == 2 && s.after_open == Then.Notes && s.told.is_empty() && s.untell.contains(id)
+    open_event(mut s, "{\"type\": \"error\", \"text\": \"no route\"}")?
+    let line = std.mem.take(mut s.home_line) ?? HomeLine { icon: "", danger: false, text: "" }
+    assert s.number == 0 && line.text == "#2 in be could not be opened. GitHub did not answer." && !(line.again is .None)
+    s.repos = ["fe", "be"]
+    take_click(mut s, id)
+    open_event(mut s, "{\"type\": \"error\", \"text\": \"Not Found\", \"why\": \"gone\", \"who\": \"rr\"}")?
+    let lost = std.mem.take(mut s.home_line) ?? HomeLine { icon: "", danger: false, text: "" }
+    assert lost.text == "rr can no longer see #2 in be." && lost.again is .None
+    s.repos = ["fe"]
+    take_click(mut s, id)
+    let gone = std.mem.take(mut s.home_line) ?? HomeLine { icon: "", danger: false, text: "" }
+    assert gone.missing && gone.text == "be is no longer in BReview."
+}

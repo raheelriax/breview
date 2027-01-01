@@ -67,6 +67,7 @@ fn submit(mut s: State) {
     if s.asks && !s.confirm { s.confirm = true; return }
     s.confirm = false
     s.sending = true
+    s.posting_said = ""
     s.notice = "Posting to ${origin_name(s, s.repo)}"
     s.saved_summary = value_of(s.summary)
     s.changes.push(Post { path: "/submit", body: std.json.encode(SubmitRequest {

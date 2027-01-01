@@ -215,7 +215,7 @@ async def review(root: Path, indexed: bool, title: str, names: str, files: list[
         todo += waiting
 
     def progress():
-        emit({"type": "progress", "done": len(finished), "total": len(files), "notes": len(noted), "seconds": int(time.monotonic() - began)})
+        emit({"type": "progress", "done": len(finished), "total": len(files), "notes": len(noted), "bugs": sum(n["kind"] == "bug" for n in noted), "seconds": int(time.monotonic() - began)})
 
     async def one(batch: list[dict]):
         async with gate, seat():

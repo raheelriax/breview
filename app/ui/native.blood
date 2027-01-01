@@ -6,4 +6,25 @@ extern service Native {
 
     @target(os = "macos")
     fn free_close_key() = "breview_free_close_key"
+
+    @target(os = "macos")
+    fn mac_read() = "breview_mac_read"
+
+    @target(os = "macos")
+    fn mac_ask() = "breview_mac_ask"
+
+    @target(os = "macos")
+    fn mac_settings() = "breview_mac_settings"
+
+    @target(os = "macos")
+    fn to_front() = "breview_to_front"
+
+    @target(os = "macos")
+    fn mac_allows() -> i32 = "breview_mac_allows"
+
+    @target(os = "macos")
+    fn mac_busy() -> bool = "breview_mac_busy"
+
+    @target(os = "macos")
+    fn start_again() = "breview_start_again"
 }

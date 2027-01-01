@@ -69,7 +69,9 @@ your Mac unless the model's name contains `cloud`. The model above is a 19 GB do
 
 ## 4. Notifications, optional
 
-Turn them on in the guide to be told when a review finishes while you use another app. Your Mac asks once whether BReview may notify you.
+Turn on "Show Mac notifications" in the guide, or "Turn on" in the agent panel while a review runs. Your Mac asks once; choose Allow. You are told when a review finishes or fails, when the agent answers, and when something could not be posted. Untick what you do not want.
+
+BReview sends them only while another app is in front, and nothing when you stop something yourself. They name the repository and the number, never code, titles or comments. A click opens the pull request. If none appear, use "Send a test", then check Focus and System Settings > Notifications > BReview.
 
 ## 5. Code index, optional
 
