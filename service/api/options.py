@@ -90,7 +90,7 @@ class Options:
             self.emit_prs(emit)
         if args["open_repo"] in self.repos and args["open_number"]:
             repo = self.repos[args["open_repo"]]
-            self.emit_answers(get(repo).bare_clone(repo, self.cache), repo["name"], int(args["open_number"]), emit)
+            self.answers.emit(get(repo).bare_clone(repo, self.cache), repo["name"], int(args["open_number"]), emit)
 
     def add_repo(self, config, name) -> str:
         """Takes OWNER/NAME, SERVER/PATH or the address that git uses."""

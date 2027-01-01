@@ -59,7 +59,7 @@ class Reviews:
         todo = [f for f in files if f not in skipped and seen.get(f["path"]) != f["digest"]]
         if not todo:
             drafted = self.after_review(repo, number, tree, head, True, time.time(), emit)
-            self.emit_answers(clone, name, number, emit)
+            self.answers.emit(clone, name, number, emit)
             emit({"type": "status", "text": review.outcome(0, 0, len(skipped)) + drafted})
             return
         (root, indexed), rest, waited = setup.ready(lambda tell: self.workspaces.prepare(clone, name, number, tell, cli.indexable(repo)),
@@ -69,7 +69,7 @@ class Reviews:
         emit({"type": "step", "kind": "start", "text": commands.check(prompt, repo.get("path"))[0], "words": "", "seconds": 0})
         browse = not settings.unattended(repo)
         lead, folders = review.guides(repo["skills"], browse, asked, whole.SYSTEM)
-        known = [a for a in self.notes(repo, number, tree, head, {f["path"] for f in (files if lead else todo)}) if not (a["source"] and a["outdated"])]
+        known = [a for a in self.answers.notes(repo, number, tree, head, {f["path"] for f in (files if lead else todo)}) if not (a["source"] and a["outdated"])]
         drafts = self.store.all_drafts(name, number)
         known = [a for a in known if taken(a, drafts) != "posted"]
         posted = [d for d in drafts if d["state"] == "posted"]
@@ -83,13 +83,13 @@ class Reviews:
             self.store.add_note(name, number, {**note, "oid": tree.get(note["path"], "missing")}, repo["save_notes"])
             if time.time() - shown > 1:
                 shown = time.time()
-                self.emit_answers(clone, name, number, emit)
+                self.answers.emit(clone, name, number, emit)
 
         if lead:
             report = self.follow(repo, number, clone, root, indexed, prompt, files, todo, known, names, save, emit, lead, folders, rest, browse, posted)
             emit({"type": "progress", "done": len(todo), "total": len(todo), "notes": sum(k != "about" for k in kinds), "bugs": kinds.count("bug"), "seconds": int(time.time() - began)})
             drafted = self.after_review(repo, number, tree, head, True, began, emit, report) + self.share_notes(repo, clone, number)
-            self.emit_answers(clone, name, number, emit)
+            self.answers.emit(clone, name, number, emit)
             emit({"type": "status", "text": review.outcome(len(todo), 0, len(skipped)) + drafted})
             return
         work = review.review(root, indexed, title, names, todo, known, seen,
@@ -101,7 +101,7 @@ class Reviews:
             drafted = self.after_review(repo, number, tree, head, len(done) == len(todo), began, emit)
             drafted += self.share_notes(repo, clone, number)
         finally:
-            self.emit_answers(clone, name, number, emit)
+            self.answers.emit(clone, name, number, emit)
         emit({"type": "status", "text": review.outcome(len(done), len(todo) - len(done), len(skipped)) + drafted})
 
     def follow(self, repo, number, clone, root, indexed, prompt, files, todo, known, names, save, emit, lead, folders, rest, browse, posted) -> str:

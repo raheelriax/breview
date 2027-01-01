@@ -35,7 +35,7 @@ change = lambda action, **more: app.draft({"repo": "o/r", "number": 1, "action":
 
 
 def shown():
-    app.emit_answers(None, "o/r", 1, events.append)
+    app.answers.emit(None, "o/r", 1, events.append)
     return {a["id"]: a["taken"] for a in events[-1]["answers"] if a["kind"] != "draft"}
 
 

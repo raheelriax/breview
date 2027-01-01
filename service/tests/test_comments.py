@@ -58,7 +58,7 @@ hear.closed = lambda: False
 chats.get = drafts.get = lambda repo: PretendHost
 chats.localgit = drafts.localgit = PretendGit
 chats.sdk.ask, service.workspaces.prepare, chats.others.gather = answer, lambda *_: (folder, False), lambda *_: ([], (folder,))
-service.emit_answers = lambda *_: heard.append({"type": "answers"})
+service.answers.emit = lambda *_: heard.append({"type": "answers"})
 ask = lambda: service.chat({"repo": "acme/orders", "number": 7, "question": "Post it", "again": 0}, hear)
 cards = lambda: [[(c["id"], c["state"], c["body"]) for c in t["comments"]] for t in [e for e in heard if e["type"] == "chat"][-1]["talks"]]
 act = lambda action, id, body="", head="h1": service.draft({"repo": "acme/orders", "number": 7, "action": action, "id": id, "body": body, "verdict": "comment", "head": head}, hear)

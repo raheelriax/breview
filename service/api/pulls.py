@@ -109,11 +109,11 @@ class Pulls:
         emit({"type": "files", "head": pr["head"], "files": listed, "total": len(rows), "start": self.auto_start(repo, pr)})
         for at in range(0, len(rows), BATCH):
             emit({"type": "rows", "rows": rows[at:at + BATCH]})
-        self.emit_answers(clone, repo["name"], number, emit)
+        self.answers.emit(clone, repo["name"], number, emit)
         if self.shares(repo):
             try:
                 if share.sync(self.store, repo, clone, number):
-                    self.emit_answers(clone, repo["name"], number, emit)
+                    self.answers.emit(clone, repo["name"], number, emit)
             except (RuntimeError, OSError, subprocess.SubprocessError) as error:
                 emit({"type": "status", "text": f"Team notes not updated: {error}"})
         if total > len(threads):

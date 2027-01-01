@@ -19,7 +19,7 @@ class Questions:
         clone = get(repo).bare_clone(repo, self.cache)
         head, tree = localgit.tree(clone, number)
         here = [a for a in self.store.answers(repo["name"], number, tree, head) if same_place(a, args)]
-        thread = [a for a in self.notes(repo, number, tree, head, {args["path"]}) if a["id"] in args["thread"]]
+        thread = [a for a in self.answers.notes(repo, number, tree, head, {args["path"]}) if a["id"] in args["thread"]]
         label = ":".join(settings.brain(repo)).removeprefix("claude:")
         same = [a for a in here if (a["asked"], a["code"], a["model"]) == (question, args["code"], label)]
         saved = same[-1] if same else None
@@ -41,4 +41,4 @@ class Questions:
                 answer = self.place_comments(clone, repo["name"], number, answer, wrote)
             basis = {name: tree.get(name, "missing") for name in {args["path"], *files}}
             self.store.save_answer(args, label, answer, basis, head if searched else None, repo["save_notes"])
-        self.emit_answers(clone, repo["name"], number, emit)
+        self.answers.emit(clone, repo["name"], number, emit)

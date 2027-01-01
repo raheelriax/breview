@@ -79,7 +79,7 @@ def turn(key, value, repo="o/r", action="set"):
 teammate = {**note, "id": "s9", "number": 1, "author": "bo", "text": "from bo", "created": 1}
 old = {**note, "kind": "about", "text": "old summary", "oid": "gone"}
 app.store.replace_shared("o/r", [teammate]); app.store.add_note("o/r", 2, old); app.store.add_note("o/r", 3, {**note, "text": "elsewhere"})
-texts = lambda: {a["answer"] for a in app.notes(app.repos["o/r"], 1, {"a.ts": "1"}, "h1", {"a.ts"})}
+texts = lambda: {a["answer"] for a in app.answers.notes(app.repos["o/r"], 1, {"a.ts": "1"}, "h1", {"a.ts"})}
 assert "old summary" not in texts() and "elsewhere" in texts() and "from bo" not in texts()
 turn("other_prs", "all"); assert "old summary" in texts()
 turn("other_prs", "none", ""); assert "old summary" in texts(), "a repository's own value wins"

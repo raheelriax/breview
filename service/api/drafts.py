@@ -74,7 +74,7 @@ class Drafts:
 
     def show_draft(self, repo, number, emit):
         name, clone = repo["name"], get(repo).bare_clone(repo, self.cache)
-        self.emit_answers(clone, name, number, emit)
+        self.answers.emit(clone, name, number, emit)
         if self.store.chat_drafts(name, number):
             self.emit_chat(clone, name, number, emit)
 

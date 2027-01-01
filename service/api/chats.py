@@ -27,7 +27,7 @@ class Chats:
             about, rest = about.result(), rest.result()
         more, *tools = self.elsewhere.offer(repo, question, emit)
         names, _ = localgit.changes(clone, number, [])
-        notes = [prompts.recall(a) for a in self.notes(repo, number, tree, head, set()) if not a["source"] and a["kind"] in ("bug", "concern")]
+        notes = [prompts.recall(a) for a in self.answers.notes(repo, number, tree, head, set()) if not a["source"] and a["kind"] in ("bug", "concern")]
         root, indexed = self.workspaces.prepare(clone, name, number, emit, cli.indexable(repo))
         emit({"type": "status", "text": "Thinking"})
 
@@ -38,7 +38,7 @@ class Chats:
         answer, _, _ = asyncio.run(sdk.until_stopped(sdk.ask(root, indexed, prompt, tell, settings.brain(repo), prompts.CHAT, 30, rest[1], *tools), emit.closed))
         if comments.BLOCK.search(answer):
             answer = self.place_comments(clone, name, number, answer, f"chat{id}")
-            self.emit_answers(clone, name, number, emit)
+            self.answers.emit(clone, name, number, emit)
         self.store.answer_chat(id, answer)
         self.emit_chat(clone, name, number, emit)
 

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from agents import workspace
 from api.adding import Adding
+from api.answers import Answers
 from api.chats import Chats
 from api.connections import Connections
 from api.drafts import Drafts
@@ -19,9 +20,7 @@ from api.reviews import Reviews
 from api.standing import Standing
 from api.updates import Updates
 from config import settings
-import localgit
-from pulls import diff
-from notes.store import Store, taken
+from notes.store import Store
 
 
 class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Adding):
@@ -29,6 +28,7 @@ class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Adding):
         self.store, self.cache, self.repos = store, cache, Repos(config, folder, asked)
         self.workspaces, self.posting = workspace.Workspaces(cache), threading.Lock()
         self.stopping = threading.Event()
+        self.answers = Answers(store, self.repos)
         self.pictures = Pictures(store, cache)
         self.updates = Updates(store, cache, config)
         self.home = Home(store, self.repos)
@@ -36,28 +36,3 @@ class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Adding):
         self.elsewhere = Elsewhere(store, self.repos)
         self.overview = Overview(store, self.repos)
         self.connections = Connections(self.repos)
-
-    def notes(self, repo, number, tree, head, paths) -> list[dict]:
-        """Everything known about these files that this repository's settings allow."""
-        def wanted(a):
-            if a["author"] and not repo["share"]:
-                return False
-            if not a["source"] or repo["other_prs"] == "all":
-                return True
-            return repo["other_prs"] == "current" and not (a["kind"] == "about" and a["outdated"])
-        return [a for a in self.store.annotations(repo["name"], number, tree, head, paths) if wanted(a)]
-
-    def emit_answers(self, clone, name, number, emit):
-        head, tree = localgit.tree(clone, number)
-        drafts = self.store.all_drafts(name, number)
-        found = [{**a, "taken": taken(a, drafts)} for a in self.notes(self.repos[name], number, tree, head, localgit.changed(clone, number))]
-        found += [{**d, "id": f"d{d['id']}", "source": 0, "kind": "draft", "question": "", "answer": d["body"], "outdated": False, "author": ""}
-                  for d in self.store.drafts(name, number)]
-        summary, verdict = self.store.summary(name, number)
-        emit({"type": "answers", "repo": name, "number": number, "answers": [for_app(a) for a in found], "summary": summary, "verdict": verdict})
-
-
-def for_app(item: dict) -> dict:
-    shown = ("id", "source", "path", "side", "first", "last", "code", "kind", "question", "answer", "outdated", "author")
-    reply = {"thread": item.get("thread", ""), "resolve": bool(item.get("resolve"))}
-    return {**{k: item[k] for k in shown}, **reply, "taken": item.get("taken", ""), "when": diff.ago(item["created"])}
