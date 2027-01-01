@@ -6,7 +6,7 @@
 
 **Your review and the agent's, side by side in one diff.**
 
-A native Mac app for GitHub pull requests. The agent reads ahead and leaves notes on the lines.<br>
+A native Mac app for pull requests on GitHub, GitLab and Bitbucket. The agent reads ahead and leaves notes on the lines.<br>
 You read the code, question it, and decide what gets posted.
 
 [![Latest release](https://img.shields.io/github/v/release/raheelriax/breview?label=release)](https://github.com/raheelriax/breview/releases/latest)
@@ -15,11 +15,11 @@ You read the code, question it, and decide what gets posted.
 
 `brew install raheelriax/tap/breview && breview install`
 
-[Get started](#get-started) · [Guide](docs/guide.md) · [Setup](docs/setup.md) · [Design](docs/design.md)
+[Get started](#get-started) · [Services](#github-gitlab-and-bitbucket) · [Guide](docs/guide.md) · [Setup](docs/setup.md) · [Design](docs/design.md)
 
 </div>
 
-![A pull request in BReview: the diff in the middle, an agent note under the line it is about, and the list of notes beside it](docs/images/notes.png)
+![A pull request in BReview: the diff in the middle, an agent note and a comment box under the lines they are about, and the list of notes beside it](docs/images/notes.png)
 
 ## Two reviews, one screen
 
@@ -29,74 +29,97 @@ list of findings about code you never read. BReview puts both in the same place,
 | | You | The agent |
 |---|---|---|
 | **Good at** | Judgement, intent, what the team agreed on | Reading every file, finding callers, checking the details |
-| **In BReview** | Read the diff, comment, approve or request changes | Explains each file, flags bugs and concerns on the exact lines |
-| **On GitHub** | You decide what is posted | Findings wait in your draft until you submit |
+| **In BReview** | Read the diff, comment, reply, approve or request changes | Explains each file, flags bugs and concerns on the exact lines |
+| **On the pull request** | You decide what is posted | Findings wait in your draft until you submit |
 
-Agent notes, your questions, your comments and your teammates' GitHub comments sit in **one conversation under the lines they
-are about**. No second window, no pasting code into a chat.
+Agent notes, your questions, your comments and your teammates' comments sit in **one conversation under the lines they are
+about**. No second window, no pasting code into a chat.
 
 ## How a review goes
 
-1. **Open a pull request.** They are grouped by repository, author or ticket, and each one gets a tab.
+1. **Open a pull request.** It starts on Overview: what it is for, which threads are open and what people said.
 2. **Press Start agent review.** The agent says what each file is for and pins notes to lines while you start reading.
-3. **Ask about anything.** Start with the whole pull request: "what should I read first?". Or point at a line, press `A` and
-   ask "what calls this?". It looks through the whole repository, not just the diff.
-4. **Write your own comments.** Press `C`. The box has a Markdown toolbar and a preview, like GitHub's, and can suggest a
-   change the author accepts in one click.
+3. **Ask about anything.** Point at a line, press `A` and ask "what calls this?". It looks through the whole repository, not
+   just the diff.
+4. **Write your own comments.** Press `C`. The box has a Markdown toolbar and a preview, and can suggest a change.
 5. **Keep what is right.** Edit or delete the agent's findings, and add any answer to your review with one click.
-6. **Submit once.** One GitHub review, with your summary and your verdict.
+6. **Submit once.** One review with your comments, your replies, your summary and your verdict.
 
 New commits? Start the review again and it only looks at the files that changed. Notes move with their code.
 
 ## A closer look
 
-### Home: what needs you, and what you did
+### Overview: the whole discussion on one page
 
-Reviews to submit, pull requests waiting for you, new commits since your last review and what the agent found while you were
-away. The numbers count the pull requests you reviewed today, this week and this month.
+The description, every thread in the code and the conversation, with a mark on what is new since your last visit. Reply and
+resolve without leaving the page, or in the diff. A reply can wait for your review or be posted at once. Press `O` to go between
+Overview and the diff; both keep their place.
 
-![Home, with counts of reviews at the top and lists of pull requests that need attention](docs/images/home.png)
-
-### Filter: only what you want to see
-
-Combine repository, author, state, your own review, the agent's review and the last change. Each choice shows how many pull
-requests it leaves. Then group and sort the list your way.
-
-![The filter panel, with six groups of choices and a count beside each one](docs/images/filter.png)
+![The Overview page, with a reply being written in a thread and a tick to resolve the thread with it](docs/images/overview.png)
 
 ### Chat: ask about the whole pull request
 
-Every pull request has its own private chat. Answers link to the lines they are about.
+"What should I read first?" "What could break?" "Does another pull request undo this?" Every pull request has its own private
+chat, and answers link to the lines they are about.
 
 ![The chat beside the diff, answering what to read first with links to files and lines](docs/images/chat.png)
 
-### Activity: see what the agent is doing
+### Home: what needs you, across all your repositories
 
-Follow a review while it runs: which files it reads, what it searches for and how far it is. Keep reading, or ask something, in
-the meantime.
+Reviews to submit, pull requests waiting for you, new commits since your last review and what the agent found while you were
+away. The list beside it can be filtered, grouped and sorted, and shows failed checks, conflicts and review decisions.
 
-![The activity list of a running review, with each search and file and when it happened](docs/images/activity.png)
+![Home, with counts of reviews at the top and lists of pull requests that need attention](docs/images/home.png)
 
 The shop in these pictures is made up. The agent's review and answer on its "Retry failed refunds" are real, including the bug.
 
+## GitHub, GitLab and Bitbucket
+
+Use one of them or all at once, also with several accounts. BReview shows only what a service can do, and calls things by the
+service's own name.
+
+![The Connections page, with GitHub, GitLab and Bitbucket connected](docs/images/connections.png)
+
+| | GitHub | GitLab | Bitbucket Cloud |
+|---|:-:|:-:|:-:|
+| Your own server | Yes, Enterprise | Yes | |
+| Comment, reply and resolve | Yes | Yes | Yes |
+| Approve and request changes | Yes | Yes | Yes |
+| How a review is posted | All at once | All at once | One comment after another |
+| Checks and conflicts | Yes | Yes | Yes |
+| Labels | Yes | Yes | |
+| Viewed files in step with the website | Yes | | |
+| Agent notes shared with your team | Yes | | |
+| You sign in with | GitHub CLI | GitLab CLI | API token, kept in your Keychain |
+
+GitLab and Bitbucket are new. Bitbucket, and approving on GitLab, have only been tested with sample data so far, so please
+[open an issue](https://github.com/raheelriax/breview/issues) if something is wrong. Bitbucket Data Center and Azure DevOps are
+not supported yet.
+
 ## Why you might like it
 
-- **Uses the agent you already have.** Claude, Codex, OpenCode, or a local model with Ollama. Sign in with your Claude or
-  ChatGPT plan; no API key needed.
-- **Follows your team's rules.** Give each repository its own review command, prompt or skill files, such as `/review-pr focus on security`.
-  The agent then follows them step by step over the whole pull request. Whatever they say, nothing is posted until you submit, unless you
-  turn that on.
-- **Remembers.** Answers are saved with the code and reused until that code changes.
-- **Shows if it can be merged.** Failed checks, conflicts, the review decision and labels are in the list and above the diff.
-- **One column or two.** Read the diff unified or side by side.
-- **Reviews several at once.** Start one, read another, and a green tick tells you when the first is done.
-- **Private questions stay private.** What you ask the agent is never posted unless you add the answer to your review.
-  Sharing notes with your team is off until you turn it on.
-- **Turn a talk into a comment.** Ask the agent to post what you agreed on. It puts the comment on the right lines, and one click posts it.
-- **The agent only reads.** It cannot edit your code or approve a pull request. Want its findings posted without a check?
-  That is a setting, and it is off.
+**The agent is yours**
 
-BReview has no server of its own. It runs on your Mac and talks to GitHub and to the agent you pick.
+- **Uses the one you already have.** Claude, Codex, OpenCode, or a local model with Ollama. Sign in with your Claude or
+  ChatGPT plan; no API key needed.
+- **Follows your team's rules.** Give each repository its own review command, prompt or skill files, such as
+  `/review-pr focus on security`.
+- **Only reads.** It cannot edit your code or approve a pull request. Nothing is posted until you submit, unless you turn that on.
+- **Turns a talk into a comment.** Ask it to post what you agreed on. It puts the comment on the right lines, and one click
+  posts it.
+- **Remembers.** Answers are saved with the code and reused until that code changes.
+
+**It fits a busy day**
+
+- **Several reviews at once.** Start one, read another. A Mac notification tells you when a review is done, when the agent
+  answers, or when something could not be posted.
+- **Nothing gets lost.** If a service does not answer or you are signed out, your comments stay in the draft.
+- **Your way of reading.** One column or two, dark or light, and keys for what you do most.
+
+**It stays on your Mac**
+
+- BReview has no server of its own. It talks to the services you connect and to the agent you pick.
+- What you ask the agent is never posted unless you add the answer to your review.
 
 ## Get started
 
@@ -112,7 +135,8 @@ Homebrew only adds the `breview` command. `breview install` makes it an app you 
 - It puts BReview in the Applications folder of your home folder, `~/Applications`. Press Cmd+Space and type BReview.
 - The first time, it downloads the Python packages the agent needs. They get a folder of their own, so your other Python
   projects are not touched.
-- It remembers where `gh` and your agent are installed, because apps opened from Spotlight do not know your terminal's `PATH`.
+- It remembers where your agent and tools such as `gh` and `glab` are installed, because apps opened from Spotlight do not
+  know your terminal's `PATH`.
 
 It needs no password. You can also skip it and start BReview by typing `breview` in a terminal.
 
@@ -134,26 +158,34 @@ link again and run `breview install`.
 
 ### First start
 
-Open BReview from Spotlight, or run `breview`. It opens a guide for connecting GitHub and your agent. The same steps are in
-[docs/setup.md](docs/setup.md).
+Open BReview from Spotlight, or run `breview`. A guide asks three things:
+
+1. **Your repositories.** Choose the folders you cloned. BReview reads where their pull requests are.
+2. **Your accounts,** only for the services those repositories use.
+3. **Your agent.**
+
+The same steps are in [docs/setup.md](docs/setup.md).
 
 Run `breview install` again if BReview can no longer find a tool you reinstalled.
 
-### Use it in any repository
+### Add your repositories
 
-There is nothing to set up. Go to a clone of the repository and start BReview:
+To always list a repository, press "Add repository" in Settings. Choose one or more folders, clone it with an SSH address, or type
+`OWNER/NAME` or its web address if you have no clone.
+
+To look at one just now, start BReview inside its clone. It is listed until you close BReview:
 
     cd path/to/your/repo
     breview
 
-Its pull requests are listed until you close BReview. To always list a repository, also when you open BReview from Spotlight, add
-it in Settings as `OWNER/NAME`; you do not need a clone for that. You can also go straight to one pull request:
+You can also go straight to one pull request:
 
     breview OWNER/REPO#NUMBER
 
 #### Share the agent's notes with your team
 
-`breview init` is optional. Run it inside a repository when your team wants to see each other's agent notes:
+This is optional and works for repositories on GitHub. Run `breview init` inside a repository when your team wants to see each
+other's agent notes:
 
     cd path/to/your/repo
     breview init
@@ -182,7 +214,8 @@ Quit BReview, then choose what happens to your data:
 Both list what they delete and ask before they start. With Homebrew, they also remove the package. Built from source? Delete the
 folder and the link yourself afterwards.
 
-Reviews you posted and notes you shared with your team stay on GitHub. `gh`, Python and your agent are not touched.
+Reviews you posted and notes you shared with your team stay where they are. `gh`, `glab`, Python and your agent are not touched.
+A Bitbucket token stays in your Keychain; to delete it, remove the connection in Settings before you uninstall.
 
 <details>
 <summary>Where BReview keeps its files</summary>
