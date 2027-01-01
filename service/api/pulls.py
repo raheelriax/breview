@@ -35,7 +35,7 @@ class Pulls:
               "zoom": int(self.store.pref("zoom", "100")), "sort": OLD_SORTS.get(sort, sort),
               "flip": bool(self.store.pref("flip", "yes" if sort == "oldest" else "")), "filters": self.filters(), "repos": list(self.repos), "shut": json.loads(self.store.pref("shut", "[]")), "opened": bool(self.store.pref("opened", "")), "agent": bool(self.store.pref("agent", "")), "notify": bool(self.store.pref("notify", "")), "mute": json.loads(self.store.pref("mute", "[]")), "offered": bool(self.store.pref("offered", ""))})
         self.emit_prs(emit)
-        self.visit_folder()
+        self.repos.visit_folder()
         with ThreadPoolExecutor(8) as pool:
             jobs = {name: pool.submit(self.refresh, repo) for name, repo in self.repos.items()}
             jobs["Your reviews"] = pool.submit(self.refresh_mine)

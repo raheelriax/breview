@@ -44,7 +44,7 @@ class Adding:
             self.move(action, args["repo"], args["value"], args, said)
 
     def added(self, name: str) -> bool:
-        return name.lower() in (r["name"].lower() for r in settings.read(self.config).get("repos", []))
+        return name.lower() in (r["name"].lower() for r in settings.read(self.repos.config).get("repos", []))
 
     def look(self, ask: dict, emit=lambda _: None) -> tuple[dict | None, dict]:
         """What to write in the config, or None when it cannot be added now, and the row that the app shows."""
@@ -166,15 +166,15 @@ class Adding:
                         break
                     told("failed", f"The code could not be copied. {copy_error(error, row['remote'])}")
                     continue
-            with self.changing:
-                config = settings.read(self.config)
+            with self.repos.changing:
+                config = settings.read(self.repos.config)
                 if not settings.entry(config, entry["name"]):
                     config.setdefault("repos", []).append(entry)
                     if found:
                         hosts.CONNECTIONS.setdefault(found.origin.connection.id, found.origin)
                         hosts.keep(config, entry, found.origin)
-                    settings.save(config, self.config)
-                    self.load()
+                    settings.save(config, self.repos.config)
+                    self.repos.load()
             done.append(entry["name"])
             told("done", "Added")
         self.show_settings(done[0] if len(done) == 1 else "", done, args, emit, bool(done))
@@ -193,14 +193,14 @@ class Adding:
         if removed:
             found, told = None, {**told, "state": "attention", "why": "removed", "action": "", "text": "This connection was removed. Choose an account to see its pull requests."}
         if found and waiting:
-            with self.changing:
-                config = settings.read(self.config)
+            with self.repos.changing:
+                config = settings.read(self.repos.config)
                 if entry := settings.entry(config, name):
                     entry.pop("connection", None)
                     hosts.CONNECTIONS.setdefault(found.origin.connection.id, found.origin)
                     hosts.keep(config, entry, found.origin)
-                    settings.save(config, self.config)
-                    self.load()
+                    settings.save(config, self.repos.config)
+                    self.repos.load()
         choices = [{"value": o.connection.id, "label": f"{o.name} · {account}"} for o, account in hosts.signed_accounts(server)]
         current = found.origin if found else origin
         last_name, _, last = repo.get("remote", "").partition(" · ")
@@ -249,12 +249,12 @@ class Adding:
             if not origin:
                 raise ValueError(f"BReview has no connection {value}")
             origin.lookup(hosts.short_name(name))
-        with self.changing:
-            config = settings.read(self.config)
+        with self.repos.changing:
+            config = settings.read(self.repos.config)
             entry = settings.entry(config, name)
             if not entry:
                 config.setdefault("repos", []).append(entry := {"name": name})
-            self.keep_path(config, name)
+            self.repos.keep_path(config, name)
             if action == "path":
                 entry["path"] = root
             elif action == "service":
@@ -278,9 +278,9 @@ class Adding:
                 hosts.keep(config, entry, origin)
             if action in ("path", "remote"):
                 entry["remote"] = f"{remote.name} · {without_password(remote.url)}"
-            settings.save(config, self.config)
-            self.visiting = [v for v in self.visiting if v["name"] != name]
-            self.load()
+            settings.save(config, self.repos.config)
+            self.repos.forget_visit(name)
+            self.repos.load()
         self.show_settings(entry["name"], [entry["name"]] if action != "path" else [], args, emit)
 
 

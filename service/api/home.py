@@ -1,11 +1,11 @@
 """The Home page: what waits for the user, and what they reviewed."""
 import subprocess
-from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime, timedelta
 from functools import cache
 
+from api.repos import Repos
 from pulls import diff
 from hosts import grouped
 from hosts.answers import PullRequest
@@ -18,14 +18,14 @@ NONE.set_result([])
 
 
 class Home:
-    def __init__(self, store: Store, repos: Callable[[], dict]):
+    def __init__(self, store: Store, repos: Repos):
         self.store, self.repos, self.reviewed_there = store, repos, None
 
     def show(self, _args, emit):
         """Sends what is on this Mac at once, and what the hosts know when it arrives."""
         emit(self.event(self.reviewed_there, "ok" if self.reviewed_there else "loading"))
         try:
-            for found in from_hosts(list(self.repos().values())):
+            for found in from_hosts(list(self.repos.values())):
                 if found["whole"]:
                     self.reviewed_there = found
                 if found["whole"] or not self.reviewed_there:
@@ -37,7 +37,7 @@ class Home:
         self.store.see(args["repo"], int(args["number"]))
 
     def event(self, remote: dict | None, reach: str) -> dict:
-        repos, known = self.repos(), {(p["repo"], p["number"]): p for p in self.store.prs()}
+        repos, known = self.repos, {(p["repo"], p["number"]): p for p in self.store.prs()}
 
         def row(key, about, pr=None, **more):
             settings = repos.get(key[0])

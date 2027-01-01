@@ -103,9 +103,9 @@ assert {"kept"} == {a["answer"] for a in app.store.annotations("o/r", 1, {"a.ts"
 assert app.store.reviewed("o/r", 1) == {"b.ts": "d"}, "a file whose notes are gone is reviewed again"
 
 none = service.Service(app.store, work, config.with_name("missing.json"), "", "o/new#7")
-assert list(none.repos) == ["o/new"] and none.repos["o/new"]["save_notes"] and not none.config.exists(), "works with no setup, and writes nothing"
+assert list(none.repos) == ["o/new"] and none.repos["o/new"]["save_notes"] and not none.repos.config.exists(), "works with no setup, and writes nothing"
 none.settings({"action": "set", "repo": "o/new", "key": "fold_viewed", "value": "off", "open_repo": "", "open_number": 0}, events.append)
-assert json.loads(none.config.read_text())["repos"] == [{"name": "o/new", "fold_viewed": False}]
+assert json.loads(none.repos.config.read_text())["repos"] == [{"name": "o/new", "fold_viewed": False}]
 none.settings({"action": "remove", "repo": "o/new", "key": "", "value": "", "open_repo": "", "open_number": 0}, events.append); assert not none.repos
 turn("save_notes", "", action="reset"); turn("confirm_submit", "", "", "reset"); app.store.replace_shared("o/r", [])
 fake = app.repos["o/r"]
@@ -116,7 +116,7 @@ assert "written by bo's agent" in prompts.recall(next(a for a in app.store.annot
 events.clear()
 app.prompt({"repo": "o/r", "number": 1, "text": None}, events.append)
 assert events[-1]["text"] == "" and not events[-1]["own"] and events[-1]["place"] == ""
-app.save_prompt("o/r", "Look at {link}")
+app.repos.save_prompt("o/r", "Look at {link}")
 app.prompt({"repo": "o/r", "number": 1, "text": None}, events.append)
 assert events[-1]["own"] and events[-1]["first"].startswith("Look at https://github.com/o/r/pull/1\n\nPull request data:")
 app.store.set_pref("prompt o/r#1", "Only tests")

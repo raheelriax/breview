@@ -27,12 +27,12 @@ class Reviews:
         return json.dumps({key: str(pr.get(key, ""))[:300] for key in ("title", "branch", "base")}, ensure_ascii=False)
 
     def default_prompt(self) -> str:
-        return settings.read(self.config).get("defaults", {}).get("prompt", "")
+        return settings.read(self.repos.config).get("defaults", {}).get("prompt", "")
 
     def prompt(self, args, emit):
         """What the popup and the settings show about a prompt. Without a text it is the one of the last review, or the saved one."""
         repo, number = self.repos.get(args["repo"], {"name": args["repo"] or "acme/orders", "prompt": self.default_prompt()}), int(args["number"])
-        entry = settings.entry(settings.read(self.config), args["repo"]) or {}
+        entry = settings.entry(settings.read(self.repos.config), args["repo"]) or {}
         last = self.store.pref(f"prompt {repo['name']}#{number}", repo["prompt"]) if number else repo["prompt"]
         text = last if args["text"] is None else args["text"]
         used = text.strip() or self.default_prompt()
@@ -49,7 +49,7 @@ class Reviews:
         if args.get("prompt") is not None:
             self.store.set_pref(f"prompt {name}#{number}", prompt)
         if args.get("save") and args.get("prompt"):
-            self.save_prompt(name, prompt)
+            self.repos.save_prompt(name, prompt)
         asked = commands.expand(prompt, repo.get("path"), self.values(repo, number))
         if prompt:
             mark = hashlib.sha256(commands.expand(prompt, repo.get("path")).encode()).hexdigest()[:8]

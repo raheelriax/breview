@@ -1,5 +1,5 @@
 """What the app can ask for. Each group of requests has its own file."""
-import re, threading
+import threading
 from pathlib import Path
 
 from agents import workspace
@@ -14,6 +14,7 @@ from api.overview import Overview
 from api.pictures import Pictures
 from api.pulls import Pulls
 from api.questions import Questions
+from api.repos import Repos
 from api.reviews import Reviews
 from api.standing import Standing
 from api.updates import Updates
@@ -22,24 +23,19 @@ import localgit
 from pulls import diff
 from notes.store import Store, taken
 
-ASKED = re.compile(rf"({settings.REPO.pattern})#\d+")
-
 
 class Service(Pulls, Options, Drafts, Reviews, Questions, Chats, Connections, Adding):
     def __init__(self, store: Store, cache: Path, config: Path = settings.CONFIG, folder: str = "", asked: str = ""):
-        self.store, self.cache, self.config, self.folder = store, cache, config, folder
+        self.store, self.cache, self.repos = store, cache, Repos(config, folder, asked)
         self.workspaces, self.posting = workspace.Workspaces(cache), threading.Lock()
         self.steps_told = {}
-        self.changing, self.stopping, self.visiting = threading.Lock(), threading.Event(), []
-        if named := ASKED.fullmatch(asked):
-            self.visiting.append({"name": named[1]})
+        self.stopping = threading.Event()
         self.pictures = Pictures(store, cache)
         self.updates = Updates(store, cache, config)
-        self.home = Home(store, lambda: self.repos)
-        self.standing = Standing(lambda: self.repos)
-        self.elsewhere = Elsewhere(store, lambda: self.repos)
-        self.overview = Overview(store, lambda: self.repos)
-        self.load()
+        self.home = Home(store, self.repos)
+        self.standing = Standing(self.repos)
+        self.elsewhere = Elsewhere(store, self.repos)
+        self.overview = Overview(store, self.repos)
 
     def notes(self, repo, number, tree, head, paths) -> list[dict]:
         """Everything known about these files that this repository's settings allow."""

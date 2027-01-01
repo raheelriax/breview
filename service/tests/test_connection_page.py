@@ -78,7 +78,7 @@ try:
     SIGNED["github.com"] = ["rr-acme", "rr-home"]
 
     gone = ask(action="remove", id="rr-home@github.com")
-    kept = settings.read(app.config)
+    kept = settings.read(app.repos.config)
     assert kept["connections"] == [] and "rr-home/notes" in [r["name"] for r in kept["repos"]] and not hosts.get(app.repos["rr-home/notes"]).features.pulls
     assert gone["rr-home@github.com"]["state"] == "todo" and gone["github.com"]["spare"] == ["rr-home"], "signed in is not the same as connected"
     assert gone["rr-home@github.com"]["account"] == "" and gone["rr-home@github.com"]["spare"] == ["rr-home"]
@@ -89,7 +89,7 @@ try:
         return path, True
 
     GitHub.lookup = lookup
-    assert "was removed" in app.place("rr-home/notes")["text"] and settings.read(app.config)["connections"] == [], "looking does not bring it back"
+    assert "was removed" in app.place("rr-home/notes")["text"] and settings.read(app.repos.config)["connections"] == [], "looking does not bring it back"
     assert app.place("ghe.acme.example/acme/api")["action"] == "connect"
     back = ask(action="use", server="github.com", account="rr-home")
     assert back["rr-home@github.com"]["state"] == "done" and hosts.get(app.repos["rr-home/notes"]).connection.account == "rr-home"

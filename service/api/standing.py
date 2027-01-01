@@ -1,17 +1,17 @@
 """Shows the status of pull requests, and opens their checks in the browser."""
 import json, subprocess
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from urllib.parse import urlparse
 
+from api.repos import Repos
 from hosts import get
 
 NOTHING = {"checks": "", "checks_text": "", "conflict": False}
 
 
 class Standing:
-    def __init__(self, repos: Callable[[], dict]):
+    def __init__(self, repos: Repos):
         self.repos, self.known = repos, {}
 
     def of(self, repo: str, number: int) -> dict:
@@ -26,7 +26,7 @@ class Standing:
             except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
                 pass
         with ThreadPoolExecutor(4) as pool:
-            list(pool.map(lambda item: load(*item), self.repos().items()))
+            list(pool.map(lambda item: load(*item), self.repos.items()))
 
     def status(self, args, emit):
         name, number = args["repo"], int(args["number"])
@@ -35,11 +35,11 @@ class Standing:
                 raise ValueError("Only https links can be opened")
             subprocess.run(["open", args["url"]], check=True, timeout=10)
             return
-        host = get(self.repos()[name])
+        host = get(self.repos[name])
         if not host.features.status:
             return
         try:
-            found, seen = host.status(self.repos()[name], number)
+            found, seen = host.status(self.repos[name], number)
         except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
             emit({"type": "status_failed", "repo": name, "number": number, "text": reason(error, host.name)})
             return

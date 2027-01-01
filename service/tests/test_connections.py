@@ -5,7 +5,8 @@ from pathlib import Path
 import hosts, localgit
 from api.connections import remote_of
 from api.elsewhere import Elsewhere
-from api.service import ASKED, Service
+from api.repos import ASKED
+from api.service import Service
 from config import settings
 from hosts import remotes, steps
 from hosts.contract import Connection
@@ -87,7 +88,7 @@ refused_run(lambda: work.origin.lookup("evil.example/tools/build"), "is not a re
 refused_run(lambda: work.origin.open_prs({"name": "evil.example/tools/build", "connection": "rr-work@ghe.acme.example"}), "is not a repository")
 assert not [c for c, _ in asked[before:] if c[0] == "gh"], "the token of one server never goes to another"
 listed = {"ghe.acme.example/acme/orders": {}, "acme/web": {}}
-both = Elsewhere(None, lambda: listed)
+both = Elsewhere(None, listed)
 assert both.named({"name": "acme/web"}, "https://github.com/acme/orders/pull/7") == ([], ["acme/orders#7"]), "a link means its own server"
 assert both.named({"name": "acme/web"}, "acme/orders#7")[0] == [("ghe.acme.example/acme/orders", 7)]
 listed["acme/orders"] = {}
@@ -100,9 +101,9 @@ settings.save({"guided": True, "repos": [{"name": "acme/orders"}]}, place / "con
 app, said = Service(Store(place / "s.sqlite"), place, place / "config.json", str(folder)), []
 app.refresh = app.emit_prs = lambda *_: None
 add = lambda text: app.settings({"action": "add", "repo": "", "key": "", "value": text, "open_repo": "", "open_number": 0}, said.append)
-add("acme/orders"); assert "connection" not in json.dumps(settings.read(app.config)), "the first connection is never written"
+add("acme/orders"); assert "connection" not in json.dumps(settings.read(app.repos.config)), "the first connection is never written"
 add("rr-home/notes"); add("git@code:tools/build.git"); add("rr-home/notes")
-kept = settings.read(app.config)
+kept = settings.read(app.repos.config)
 assert kept["repos"][1:] == [{"name": "rr-home/notes", "connection": "rr-home@github.com"}, {"name": work.name, "connection": "rr-work@ghe.acme.example"}]
 assert kept["connections"] == [{"service": "github", "server": "github.com", "account": "rr-home"}, {"service": "github", "server": "ghe.acme.example", "account": "rr-work"}] and "secret" not in json.dumps(kept)
 told = {o["id"]: o["repos"] for o in [e for e in said if e["type"] == "origins"][-1]["origins"]}
@@ -111,7 +112,7 @@ refused(lambda: add("orders"), "OWNER/NAME")
 
 for key in [key for key in hosts.CONNECTIONS if key != "github.com"]:
     del hosts.CONNECTIONS[key]
-app.load()
+app.repos.load()
 assert hosts.get(app.repos["rr-home/notes"]).connection.account == "rr-home", "the config file brings the connections back"
 refused(lambda: hosts.connect({"connections": [{"service": "github", "server": "-x"}]}), "not one that BReview knows")
 refused(lambda: hosts.connect({"connections": [{"server": "ghe.acme.example"}]}), "needs a service")
@@ -120,8 +121,8 @@ NAMES["github-home"], visitor = "github.com", Path(tempfile.mkdtemp())
 settings.save({}, visitor / "config.json")
 git("remote", "remove", "upstream"); git("remote", "set-url", "origin", "git@github-home:rr-home/notes.git")
 app = Service(Store(visitor / "s.sqlite"), visitor, visitor / "config.json", str(folder), "rr-home/notes#3")
-app.visit_folder()
-assert app.repos["rr-home/notes"]["connection"] == "rr-home@github.com" and settings.read(app.config) == {}, "a visit is not saved"
+app.repos.visit_folder()
+assert app.repos["rr-home/notes"]["connection"] == "rr-home@github.com" and settings.read(app.repos.config) == {}, "a visit is not saved"
 
 there = remotes.read("git@github-home:acme/orders.git")
 state = lambda text, worked=False: steps.told(there, worked, text)

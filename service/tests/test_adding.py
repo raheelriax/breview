@@ -150,7 +150,7 @@ assert kept(asks("acme/refunds"))["acme/refunds"][1].startswith("The code could 
 hosts.GitHub.clone_url = lambda self, repo: str(place / "code.git")
 real("git", "init", "-q", "--bare", place / "code.git")
 assert kept(asks("acme/refunds"), asks(plain)) == {"acme/refunds": ("done", "Added"), plain: ("failed", "This is not a Git repository.")}
-assert settings.read(app.config)["repos"] == [{"name": "acme/refunds"}] and (place / "repos/acme/refunds.git").is_dir()
+assert settings.read(app.repos.config)["repos"] == [{"name": "acme/refunds"}] and (place / "repos/acme/refunds.git").is_dir()
 assert found("acme/refunds")["text"] == "acme/refunds is already in BReview."
 hosts.GitHub.clone_url = clone_url
 stopped = threading.Event()
@@ -162,10 +162,10 @@ except RuntimeError as error:
     assert str(error) == "Stopped" and time.monotonic() - began < 5
 else:
     raise AssertionError("it was not stopped")
-settings.save({}, app.config); app.load()
+settings.save({}, app.repos.config); app.repos.load()
 
 said = send("keep", folders=[asks(one, connection="github.com"), asks(fork, "origin"), asks(notes), asks(lab, service="other"), asks(own, service="bitbucket"), asks(lone), asks(plain)])
-config = settings.read(app.config)
+config = settings.read(app.repos.config)
 assert [r["name"] for r in config["repos"]] == ["acme/orders", "rr-home/orders", "rr-home/notes", "git.old.example/acme/payments", "git.acme.example/billing"]
 assert config["repos"][0] == {"name": "acme/orders", "path": one, "remote": "origin · git@github-work:acme/orders.git"} and config["repos"][2]["connection"] == "rr-home@github.com" and config["repos"][4]["service"] == "bitbucket" and "secret" not in json.dumps(config)
 assert [e for e in said if e["type"] == "settings"][0]["repo"] == "", "with more than one, All repositories opens"
@@ -182,32 +182,32 @@ assert (first["remote"], first["alias"], first["connection"], first["state"]) ==
 assert first["connections"] == [{"value": "github.com", "label": "GitHub · rr-acme"}, {"value": "rr-home@github.com", "label": "GitHub · rr-home"}]
 assert shown("rr-home/orders")["remotes"][0]["value"] == "upstream" and shown("git.old.example/acme/payments")["state"] == "off" and shown("git.acme.example/billing")["state"] == "off"
 send("connection", repo="acme/orders", value="rr-home@github.com")
-assert settings.entry(settings.read(app.config), "acme/orders")["connection"] == "rr-home@github.com" and shown("acme/orders")["connection"] == "rr-home@github.com"
+assert settings.entry(settings.read(app.repos.config), "acme/orders")["connection"] == "rr-home@github.com" and shown("acme/orders")["connection"] == "rr-home@github.com"
 send("connection", repo="acme/orders", value="github.com")
-assert "connection" not in settings.entry(settings.read(app.config), "acme/orders")
+assert "connection" not in settings.entry(settings.read(app.repos.config), "acme/orders")
 refused(lambda: send("connection", repo="acme/orders", value="x@github.com"), "no connection")
 refused(lambda: send("remote", repo="rr-home/orders", value="upstream"), "already in BReview")
 assert "holds rr-home/notes, not acme/orders. Nothing was changed." in send("path", repo="acme/orders", value=notes)[0]["problem"] and app.repos["acme/orders"]["path"] == one
 send("path", repo="acme/orders", value=nas)
 refused(lambda: send("remote", repo="acme/orders", value="origin"), "full name")
 send("path", repo="acme/orders", value=fork)
-assert settings.entry(settings.read(app.config), "acme/orders")["path"] == fork
+assert settings.entry(settings.read(app.repos.config), "acme/orders")["path"] == fork
 app.settings({"action": "remove", "repo": "rr-home/orders", "key": "", "value": "", "open_repo": "", "open_number": 0}, lambda _: None)
 app.settings({"action": "set", "repo": "acme/orders", "key": "show_notes", "value": "off", "open_repo": "", "open_number": 0}, lambda _: None)
-config = settings.read(app.config)
+config = settings.read(app.repos.config)
 settings.entry(config, "acme/orders").update(share=True, after_review="post")
-settings.save(config, app.config); app.load()
+settings.save(config, app.repos.config); app.repos.load()
 send("remote", repo="acme/orders", value="origin")
-moved = settings.entry(settings.read(app.config), "rr-home/orders")
-assert moved["path"] == fork and moved["show_notes"] is False and "share" not in moved and "after_review" not in moved and not settings.entry(settings.read(app.config), "acme/orders")
+moved = settings.entry(settings.read(app.repos.config), "rr-home/orders")
+assert moved["path"] == fork and moved["show_notes"] is False and "share" not in moved and "after_review" not in moved and not settings.entry(settings.read(app.repos.config), "acme/orders")
 
-config = settings.read(app.config)
+config = settings.read(app.repos.config)
 config["defaults"] = {"after_review": "post"}
 settings.entry(config, "rr-home/orders")["after_review"] = "notes"
-settings.save(config, app.config); app.load()
+settings.save(config, app.repos.config); app.repos.load()
 send("remote", repo="rr-home/orders", value="upstream"); send("remote", repo="acme/orders", value="origin")
 assert app.repos["rr-home/orders"]["after_review"] == "notes", "a stricter choice is never loosened"
-settings.save({k: v for k, v in settings.read(app.config).items() if k != "defaults"}, app.config); app.load()
+settings.save({k: v for k, v in settings.read(app.repos.config).items() if k != "defaults"}, app.repos.config); app.repos.load()
 
 late = folder("build", origin="git@ghe.acme.example:tools/build.git")
 send("keep", folders=[asks(late, service="github")])
@@ -225,10 +225,10 @@ assert shown("rr-home/orders")["text"] == "rr-acme cannot see rr-home/orders. Ch
 DOWN.add("github.com")
 assert shown("rr-home/orders")["text"] == "github.com did not answer. BReview tries again by itself."
 DOWN.clear()
-config = settings.read(app.config)
+config = settings.read(app.repos.config)
 settings.entry(config, "rr-home/orders")["path"] = str(place / "gone")
 settings.entry(config, "rr-home/notes")["path"] = "/Volumes/No Such Drive/notes"
-settings.save(config, app.config); app.load()
+settings.save(config, app.repos.config); app.repos.load()
 gone = shown("rr-home/orders")
 assert gone["problem"].endswith("It was moved or deleted.") and gone["last"] and gone["remote"] and gone["address"]
 assert "Connect the drive" in shown("rr-home/notes")["problem"]

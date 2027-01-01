@@ -196,7 +196,7 @@ assert told == [{"type": "connection_signed", "id": "", "text": "Type a date, su
 told.clear()
 app.connections({"action": "sign_in", "server": "bitbucket.org", "email": "rr@acme.example", "token": "SECRET-4", "expires": ""}, told.append)
 assert told[0] == {"type": "connection_signed", "id": "rr-acme@bitbucket.org", "text": ""} and "SECRET" not in json.dumps(told)
-assert [one["account"] for one in settings.read(app.config)["connections"]] == ["rr-acme"] and not [f for f in place.rglob("*") if f.is_file() and b"SECRET" in f.read_bytes()]
+assert [one["account"] for one in settings.read(app.repos.config)["connections"]] == ["rr-acme"] and not [f for f in place.rglob("*") if f.is_file() and b"SECRET" in f.read_bytes()]
 assert hosts.get(app.repos[repo["name"]]).connection.account == "rr-acme"
 listed = steps.listing(host, None)
 assert [(s["title"], s["state"], s["form"]) for s in listed] == [("Create an API token", "done", ""), ("Add the token", "done", "token"), ("Test", "todo", "")] and "SECRET" not in str(listed)
