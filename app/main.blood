@@ -3,6 +3,8 @@ namespace breview
 // args: PORT_FILE THEME [OWNER/REPO#NUMBER]. The window opens while the service is still starting; the service then fills the file
 pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
     provide { std.sys.Host, ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live, Native } {
+        // A click on a notification after BReview was quit starts the app alone, without its service
+        if std.os.args().is_empty() { Native.start_again(); return 0 }
         let auth: Vec<str> = []
         let port: u16 = 0
         let s = new_state()

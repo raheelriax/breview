@@ -24,4 +24,7 @@ extern service Native {
 
     @target(os = "macos")
     fn mac_busy() -> bool = "breview_mac_busy"
+
+    @target(os = "macos")
+    fn start_again() = "breview_start_again"
 }

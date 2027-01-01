@@ -52,7 +52,7 @@ fn notes_text(job: Job) -> str {
 }
 
 fn failed_text(s: State, job: Job) -> str {
-    if job.why == "signed_out" { return "You are signed out of ${agent_name(s)}." }
+    if job.why == "signed_out" { let name = agent_name(s); return "You are signed out of ${if name == "The agent" { "the agent" } else { name }}." }
     if job.why == "limit" { return "${agent_name(s)} has reached its limit." }
     if job.why != "closed" { return "${agent_name(s)} did not answer." }
     let kept = if job.notes == 0 { "" } else if job.notes == 1 { " 1 note is kept." } else { " ${job.notes} notes are kept." }
