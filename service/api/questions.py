@@ -1,16 +1,26 @@
 """Questions about a line, a range or a file."""
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import localgit
 from agents import cli, comments, prompts, sdk
+from agents.workspace import Workspaces
+from api.answers import Answers
+from api.chats import Chats
+from api.elsewhere import Elsewhere
+from api.repos import Repos
 from config import settings
 from pulls import others
 from hosts import get
-from notes.store import same_place, same_question
+from notes.store import Store, same_place, same_question
 
 
 class Questions:
+    def __init__(self, store: Store, cache: Path, repos: Repos, workspaces: Workspaces, answers: Answers, elsewhere: Elsewhere, chats: Chats):
+        self.store, self.cache, self.repos, self.workspaces = store, cache, repos, workspaces
+        self.answers, self.elsewhere, self.chats = answers, elsewhere, chats
+
     def ask(self, args, emit):
         repo, number = self.repos[args["repo"]], int(args["number"])
         question = same_question(args["question"])

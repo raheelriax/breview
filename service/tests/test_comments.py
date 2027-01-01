@@ -91,7 +91,7 @@ questions.sdk.ask, service.workspaces.prepare, questions.others.gather = answer,
 line = {"repo": "acme/orders", "number": 7, "path": "a.py", "side": "new", "first": 2, "last": 2, "code": "two!\n", "excerpt": "two!", "question": "Post it here", "fresh": False, "thread": []}
 before = len(asked)
 for turn in (1, 2):
-    service.ask(line, hear)
+    service.questions.ask(line, hear)
     waiting = store.drafts("acme/orders", 7)
     assert [d["body"] for d in waiting] == ["Please rename this."] and len(asked) == before + turn, "asked again, because a saved answer would not place the comment"
 act("post", f"d{waiting[0]['id']}")
