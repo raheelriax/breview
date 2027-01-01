@@ -17,7 +17,7 @@ fn tool_groups(s: State, which: Which) -> Vec<Vec<Tool>> {
     out.push([tool(.Heading, ICON_HEADING, "Heading", ""), bold, italic])
     out.push([tool(.Quote, ICON_QUOTE, "Quote", "⇧⌘."), code, link])
     out.push([bullets, numbers, tool(.Tasks, ICON_TASKS, "Task list", "")])
-    out.push([tool(.Mention, ICON_MENTION, "Mention", "@"), tool(.Reference, ICON_REFERENCE, "Reference", "#")])
+    if which != Which.Say { out.push([tool(.Mention, ICON_MENTION, "Mention", "@"), tool(.Reference, ICON_REFERENCE, "Reference", "#")]) }
     out
 }
 
@@ -52,7 +52,7 @@ fn see_tab(mut v: ui.View<Msg>, t: Theme, key: str, label: str, on: bool, which:
 
 fn draw_tools(s: State, mut v: ui.View<Msg>, which: Which, wide: f32) {
     let t = s.theme
-    let c = if which == Which.Comment { s.box } else { s.summary }
+    let c = match which { Which.Comment => s.box, Which.Reply => s.page.reply.box, Which.Say => s.page.say.box, _ => s.summary }
     let seen = previewing(s, which)
     v.row("tools", ui.Box { h: .Fixed { pt: TOOLBAR }, align: .Center }) { mut v =>
         see_tab(mut v, t, "w", "Write", !seen, which)

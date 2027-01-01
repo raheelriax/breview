@@ -1,0 +1,37 @@
+namespace breview
+
+fn draw_talking(s: State, mut v: ui.View<Msg>, which: Which) {
+    let t = s.theme
+    let say = which == Which.Say
+    let k = if say { s.page.say.clone() } else { s.page.reply.clone() }
+    let dim = v.style(words(.Small, t.muted))
+    let empty = value_of(k.box).trim().is_empty()
+    let service = origin_name(s, s.repo)
+    v.col("write", ui.Box { h: .Fixed { pt: talk_tall(s, which) }, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: SPACE_4 } }) { mut v =>
+        draw_tools(s, mut v, which, talk_wide(s) - SPACE_8 * 2.0)
+        draw_mid(s, mut v, which, if say { "Comment on the whole pull request" } else { "Reply in this thread" })
+        if !k.failed.is_empty() { v.row("failed", ui.Box { h: .Fixed { pt: SPACE_24 }, gap: SPACE_6, align: .End }) { mut v => draw_refusal(s, mut v, k.failed) } }
+        v.row("foot", ui.Box { h: .Fixed { pt: BOX_FOOT }, gap: SPACE_8, align: .Center }) { mut v =>
+            if say { v.text_box("hint", "Posted to $service at once. It is not part of your review.", .Fill, .Fixed { pt: LINE_BODY }, dim) } else {
+                if thread_named(s, k.id) is .Some(x) && x.resolve && !x.resolved {
+                    v.row("with", ui.Box { w: .Hug, h: .Fixed { pt: CONTROL }, gap: SPACE_8, align: .Center }) { mut v =>
+                        v.on_click(Msg.ReplyResolves)
+                        v.describe_switch(k.resolve)
+                        check_box(mut v, t, k.resolve)
+                        v.text("l", "Resolve the thread with this reply", v.style(words(.Body, t.text)))
+                    }
+                }
+                v.row("room", ui.Box { w: .Fill }) { _v => }
+                if !k.sending { press_button(mut v, "cancel", "Cancel", false, plain_look(t, t.muted), Msg.LeaveReply) }
+            }
+            if k.editing.is_empty() {
+                let label = if k.sending { "Posting…" } else if k.sure { "Post to $service now?" } else if say { "Post comment" } else { "Reply now" }
+                if empty || k.sending { idle_button(mut v, t, "now", label, .Hug, .Body) } else if say && k.sure { primary(mut v, t, "now", label, Msg.PostTalk { which: which }) } else { button(mut v, t, "now", label, Msg.PostTalk { which: which }) }
+            }
+            if !say && !k.sending {
+                let label = if k.editing.is_empty() { "Add to review" } else { "Update reply" }
+                if empty { idle_button(mut v, t, "keep", label, .Hug) } else { primary(mut v, t, "keep", label, Msg.KeepReply) }
+            }
+        }
+    }
+}

@@ -26,7 +26,7 @@ priv fn page_shape(s: State) -> str {
     for r in s.page.rows { out.push(match r {
         OverviewRow.About => "about ", OverviewRow.AboutBars => "bars ", OverviewRow.AboutFailed => "about! ", OverviewRow.ThreadsTitle => "threads ", OverviewRow.Pending => "pending ",
         OverviewRow.Thread { at } => "$at ", OverviewRow.Folded { at } => "($at) ", OverviewRow.NoThreads => "none ", OverviewRow.Partly => "partly ", OverviewRow.TalkTitle => "talk ",
-        OverviewRow.Said { at } => "said$at ", OverviewRow.Bots => "bots ", OverviewRow.NoTalk => "quiet ", OverviewRow.TalkBars => "bars ", OverviewRow.TalkFailed => "talk! ", OverviewRow.End => "",
+        OverviewRow.Said { at } => "said$at ", OverviewRow.Bots => "bots ", OverviewRow.NoTalk => "quiet ", OverviewRow.TalkBars => "bars ", OverviewRow.TalkFailed => "talk! ", OverviewRow.Say => "", OverviewRow.End => "",
     }) }
     out
 }

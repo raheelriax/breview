@@ -36,6 +36,10 @@ Overview and the diff, which both keep their place. The page shows open threads 
 Resolve closes a thread at once, for everyone, and is not part of your review. It is on every open thread that you may resolve,
 on Overview and in the diff. The thread folds where it stands, and Reopen undoes it.
 
+Reply opens an editor in the thread, on Overview and in the diff. "Add to review" keeps the reply on this Mac and posts it when you
+submit. "Reply now" posts it at once, after a second click. "Resolve the thread with this reply" resolves it once the reply is
+posted. The field at the end of Overview comments on the whole pull request. It posts at once and is not part of your review.
+
 ## Notes in the diff
 
 "Start agent review" describes each changed file and pins notes to lines. After a push it only reviews files that changed.

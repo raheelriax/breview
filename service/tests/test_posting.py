@@ -12,7 +12,7 @@ assert posting.anchor(rows, {**d, "side": "old", "first": 2, "last": 2, "code": 
 made = posting.build([{"path": "a", "from": "was", "rows": rows}], [d, {**d, "id": 2, "side": "file", "body": "whole"}, {**d, "id": 3, "path": "gone", "body": "lost"}], "Sum", "request_changes", "h")
 assert made == {"head": "h", "verdict": "request_changes", "body": "Sum\n\n- `a`: whole\n- `gone`: lost",
                 "comments": [{"draft_id": 1, "path": "a", "from": "was", "side": "new", "first": 2, "last": 3, "start": {"kind": "add", "old": 3, "new": 2},
-                              "end": {"kind": "ctx", "old": 3, "new": 3}, "body": "b"}], "folded": [2, 3]}
+                              "end": {"kind": "ctx", "old": 3, "new": 3}, "body": "b"}], "folded": [2, 3], "replies": []}
 assert posting.places(rows)[1:5] == [(1, 1), (2, 2), (3, 2), (3, 3)] and posting.places([diff.row("add", "x", 0, 1), diff.row("add", "y", 0, 2)]) == [(0, 1), (0, 2)]
 ends = [diff.row("hunk", "f"), diff.row("del", "x", 9, 0), diff.row("note", "no newline"), diff.row("add", "y", 0, 9)]
 assert posting.places(ends)[3] == (10, 9), "a remark between the lines changes nothing"

@@ -13,12 +13,15 @@ class Drafts:
     def draft(self, args, emit):
         repo, number, action = self.repos[args["repo"]], int(args["number"]), args["action"]
         name, body = repo["name"], str(args["body"]).strip()
-        if action in ("add", "edit") and not body:
+        if action in ("add", "edit", "reply") and not body:
             raise ValueError("Type a comment first")
         if action == "add":
             self.store.add_draft(name, number, args, own=True)
+        elif action == "reply":
+            get(repo).require("reply", "replying in a thread")
+            self.store.add_reply(name, number, args, args["thread"], bool(args["resolve"]))
         elif action == "edit":
-            self.store.edit_draft(name, number, int(args["id"][1:]), body)
+            self.store.edit_draft(name, number, int(args["id"][1:]), body, bool(args.get("resolve")))
         elif action == "remove":
             self.store.close_drafts(name, number, [int(args["id"][1:])], "removed")
         elif action == "summary":
@@ -48,9 +51,16 @@ class Drafts:
             text = self.post(repo, number, summary, verdict, drafts, head)
         except posting.Unfinished:
             self.show_draft(repo, number, emit)
+            self.resolve_posted(repo, number, drafts, emit)
             raise
+        self.resolve_posted(repo, number, drafts, emit)
         self.store.keep_review(repo["name"], number, DECISIONS[verdict], head)
         return text
+
+    def resolve_posted(self, repo, number, drafts, emit):
+        waiting = {d["id"] for d in self.store.drafts(repo["name"], number)}
+        for thread in dict.fromkeys(d["thread"] for d in drafts if d["resolve"] and d["id"] not in waiting):
+            self.resolve({"repo": repo["name"], "number": number, "id": thread, "on": True}, emit)
 
     def show_draft(self, repo, number, emit):
         name, clone = repo["name"], get(repo).bare_clone(repo, self.cache)
@@ -78,9 +88,11 @@ class Drafts:
             if not host.features.line_ranges:
                 review["comments"] = [{**c, "first": c["last"], "start": c["end"]} for c in review["comments"]]
             left = posting.unposted(review["comments"], host.own_comments(repo, number)) if review["comments"] else []
-            twice, result = len(review["comments"]) - len(left), posting.NOTHING_SENT
-            if left or not twice or verdict != "comment" or review["body"] != posting.BELOW:
-                result = host.submit(repo, number, {**review, "comments": left})
+            replies = posting.unsaid(review["replies"], host.threads(repo, number)[0], host.viewer()) if review["replies"] else []
+            twice, result = len(review["comments"]) - len(left) + len(review["replies"]) - len(replies), posting.NOTHING_SENT
+            more = verdict != "comment" or review["body"] not in ("", posting.BELOW)
+            if left or replies or not twice or more:
+                result = host.submit(repo, number, {**review, "comments": left, "replies": replies})
             posted = posting.arrived(review, left, result.comments)
             self.store.close_drafts(name, number, posted, "posted")
             problem = posting.missing(len(drafts), len(posted), result)
@@ -89,7 +101,7 @@ class Drafts:
             if problem:
                 raise posting.Unfinished(problem)
         count = len(drafts) - twice
-        told = f"Posted {count} comment{'' if count == 1 else 's'} to {host.name}" if count else f"Posted your review to {host.name}" if not twice or review["body"] != posting.BELOW else "Nothing new to post"
+        told = f"Posted {count} comment{'' if count == 1 else 's'} to {host.name}" if count else f"Posted your review to {host.name}" if not twice or more else "Nothing new to post"
         return f"{told}, {twice} already there" if twice else told
 
     def after_review(self, repo, number, tree, head, complete, since, report="") -> str:

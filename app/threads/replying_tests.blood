@@ -1,0 +1,164 @@
+namespace breview
+
+priv fn threaded() -> State {
+    let s = reviewed()
+    s.origins[0].features.conversation = true
+    s.loading = false
+    to_overview(mut s)
+    let thread = CodeThread { id: "t1", path: "src/a.ts", side: "new", line: 5, first: 5, last: 5, outdated: false, resolved: false, by: "", resolve: true, reply: true, url: "", review: "", code: [], more: 0, comments: [ThreadSaid { author: "ana", body: "Why?", when: "2 h ago", fresh: false }] }
+    s.page.about = .Some(AboutEvent { r#type: "about", repo: s.repo.clone(), number: s.number, author: "mira", body: "Hello" })
+    s.page.talk = .Some(TalkEvent { r#type: "talk", repo: s.repo.clone(), number: s.number, total: 2, threads: [thread.clone(), CodeThread { id: "t2", ..thread.clone() }], remarks: [] })
+    s.changes = []
+    s.marks_out = []
+    lay_overview(mut s)
+    s
+}
+
+priv fn replied(mut s: State, id: str, failed: str) {
+    replied_event(mut s, RepliedEvent { r#type: "replied", repo: s.repo.clone(), number: s.number, id: id.clone(), failed: failed.clone() })
+}
+
+priv fn draft_reply(id: str, thread: str, resolve: bool) -> Answer { Answer { id: id.clone(), path: "src/a.ts", side: "new", first: 5, last: 5, answer: "Done", thread: thread.clone(), resolve: resolve, ..blank() } }
+
+test "a reply is kept with the review, and says when it resolves the thread" {
+    let s = threaded()
+    let plain = s.page.tall
+    press(mut s, Msg.ReplyTo { id: "t1" })
+    press(mut s, Msg.KeepReply)
+    assert s.changes.is_empty() && s.page.reply.id == "t1" && s.page.tall > plain
+    press(mut s, box_event(.Reply, .Text { text: "Done" }))
+    press(mut s, Msg.ReplyResolves)
+    press(mut s, Msg.KeepReply)
+    let sent = try { std.json.decode<DraftRequest>(s.changes[0].body)? } catch { _ => { assert false; return } }
+    assert sent.action == "reply" && sent.thread == "t1" && sent.resolve && sent.body == "Done" && sent.last == 5
+    assert s.page.reply.id.is_empty() && s.page.tall == plain && s.marks_out.is_empty()
+    s.answers = [draft_reply("d1", "t1", true)]
+    weave(mut s)
+    lay_overview(mut s)
+    assert s.page.tall > plain && pending_replies(s, "t1").len() == 1 && kind_tag(s.answers[0]) == "Pending · resolves the thread when posted"
+    press(mut s, Msg.EditDraft { answer: 0 })
+    assert s.page.reply.editing == "d1" && s.page.reply.resolve && value_of(s.page.reply.box) == "Done" && pending_replies(s, "t1").is_empty()
+    press(mut s, Msg.ReplyResolves)
+    press(mut s, Msg.KeepReply)
+    let edited = try { std.json.decode<DraftRequest>(s.changes[1].body)? } catch { _ => { assert false; return } }
+    assert edited.action == "edit" && edited.id == "d1" && !edited.resolve
+}
+
+test "Reply now asks once more, posts, and then resolves the thread" {
+    let s = threaded()
+    press(mut s, Msg.ReplyTo { id: "t1" })
+    press(mut s, box_event(.Reply, .Text { text: "Done" }))
+    press(mut s, Msg.ReplyResolves)
+    press(mut s, Msg.PostTalk { which: .Reply })
+    assert s.page.reply.sure && s.marks_out.is_empty()
+    press(mut s, Msg.Calm)
+    assert !s.page.reply.sure
+    press(mut s, Msg.PostTalk { which: .Reply })
+    press(mut s, box_event(.Reply, .Text { text: "!" }))
+    assert !s.page.reply.sure
+    press(mut s, Msg.PostTalk { which: .Reply })
+    press(mut s, Msg.PostTalk { which: .Reply })
+    press(mut s, Msg.PostTalk { which: .Reply })
+    press(mut s, Msg.KeepReply)
+    press(mut s, Msg.LeaveReply)
+    assert s.marks_out.len() == 1 && s.changes.is_empty() && s.page.reply.sending
+    let sent = try { std.json.decode<ReplyRequest>(s.marks_out[0].body)? } catch { _ => { assert false; return } }
+    assert sent.id == "t1" && sent.body == "Done!" && sent.resolve
+    s.want_overview = ""
+    replied(mut s, "t1", "")
+    assert s.page.reply.id.is_empty() && s.page.sending.contains("t1") && !s.want_overview.is_empty()
+    end_tick(mut s, "There was no answer.")
+    assert s.page.sending.is_empty() && refusal(s, "t1") == "Not resolved. There was no answer."
+}
+
+test "text that was not posted is kept, also when the connection ends" {
+    let s = threaded()
+    press(mut s, box_event(.Say, .Text { text: "Nice" }))
+    press(mut s, Msg.PostTalk { which: .Say })
+    press(mut s, Msg.PostTalk { which: .Say })
+    s.ticked = .Some(s.marks_out[0].clone())
+    end_tick(mut s, "There was no answer.")
+    assert value_of(s.page.say.box) == "Nice" && !s.page.say.sending && s.page.say.failed == "Not posted. There was no answer. Your text is kept."
+    press(mut s, box_event(.Say, .Text { text: "!" }))
+    assert s.page.say.failed.is_empty()
+    replied(mut s, "", "")
+    assert value_of(s.page.say.box).is_empty()
+}
+
+test "a reply that is not saved is never dropped without a question" {
+    let s = threaded()
+    press(mut s, Msg.ReplyTo { id: "t1" })
+    press(mut s, box_event(.Reply, .Text { text: "Half" }))
+    press(mut s, Msg.ReplyTo { id: "t2" })
+    assert s.question == Question.DropReply && s.page.reply.id == "t1"
+    press(mut s, Msg.Keep)
+    assert value_of(s.page.reply.box) == "Half"
+    press(mut s, Msg.LeaveReply)
+    press(mut s, Msg.Sure)
+    assert s.page.reply.id.is_empty()
+    press(mut s, Msg.ReplyTo { id: "t2" })
+    press(mut s, Msg.LeaveReply)
+    assert s.question == Question.None && s.page.reply.id.is_empty()
+}
+
+test "in the diff a pending reply and the editor belong to their thread" {
+    let s = threaded()
+    s.files = [s.files[0].clone()]
+    s.lines = []
+    s.slots = []
+    s.tops = []
+    s.noted = []
+    s.diff_list = empty_list(DIFF_ROW)
+    for r in [Row { k: "file", o: 0, n: 0, t: "src/a.ts" }, Row { k: "add", o: 0, n: 5, t: "new" }, Row { k: "author", o: 0, n: 0, t: "ana\t\t2 h ago\tt1" }, Row { k: "comment", o: 0, n: 0, t: "Why?" }, Row { k: "author", o: 0, n: 0, t: "bo\t\t1 h ago\tt2" }] { add_row(mut s, r) }
+    s.answers = [draft_reply("d1", "t1", false), draft_reply("d2", "gone", false)]
+    to_diff(mut s)
+    weave(mut s)
+    press(mut s, Msg.ReplyTo { id: "t1" })
+    assert !on_overview(s) && talk_field(s, .Reply) != ui.Id.none()
+    let keys = ""
+    for e in entries(s, 1) { keys.push("${e.key} ") }
+    assert keys == "c2 d1 reply c4 d2 "
+    let w = ui.Scene.open<Msg>(4096, 1560.0, 900.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+}
+
+test "a tab that is parked while it posts gets its answer" {
+    let s = threaded()
+    let (repo, number) = (s.repo.clone(), s.number)
+    press(mut s, box_event(.Say, .Text { text: "Nice" }))
+    press(mut s, Msg.PostTalk { which: .Say })
+    press(mut s, Msg.PostTalk { which: .Say })
+    park(mut s)
+    s.number = 0
+    replied_event(mut s, RepliedEvent { r#type: "replied", repo: repo.clone(), number: number, id: "", failed: "No." })
+    for p in s.parked { if p.repo == repo && p.number == number { assert !p.page.say.sending && value_of(p.page.say.box) == "Nice" } }
+}
+
+test "Reply and the comment field take the caret when they are clicked" {
+    let s = threaded()
+    let w = ui.Scene.open<Msg>(4096, 1560.0, 1400.0)
+    w.prefer(.Instant)
+    s.height = 1400.0
+    let sh = ui.FakeShell {}
+    lay_overview(mut s)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let say = w.rect_of(talk_field(s, .Say)) ?? { assert false; return }
+    w.input_with(mut s, .Down { x: say.x + 20.0, y: say.y + 12.0 }, draw, routed)
+    w.input_with(mut s, .Up { x: say.x + 20.0, y: say.y + 12.0 }, draw, routed)
+    assert w.focused() == talk_field(s, .Say)
+    press(mut s, box_event(.Say, .Text { text: "Hi @" }))
+    assert value_of(s.page.say.box) == "Hi @" && offers(s, .Say).is_empty()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let above: f32 = 0.0
+    for r in s.page.rows { above += overview_height(s, r); if r is .Thread { .. } { break } }
+    let row = w.rect_of(frame("split").child("diff").child("overview").child("page")) ?? { assert false; return }
+    let foot = row.y + above - SPACE_12 - CARD_FOOT / 2.0
+    let left = say.x + SPACE_12
+    w.input_with(mut s, .Down { x: left, y: foot }, draw, routed)
+    w.input_with(mut s, .Up { x: left, y: foot }, draw, routed)
+    assert s.page.reply.id == "t1"
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert w.focused() == talk_field(s, .Reply)
+}

@@ -106,5 +106,8 @@ class Full(Bare):
     def comment(self, repo, number, body):
         self.sent.append(body)
 
+    def reply(self, repo, number, thread, body):
+        self.sent.append((thread, body))
+
     def set_viewed(self, repo, number, head, path, on):
         self.seen = self.seen | {path} if on else self.seen - {path}

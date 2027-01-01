@@ -127,7 +127,7 @@ def seen(mr: dict, jobs: list[Check]) -> Seen:
 class GitLab(Origin):
     name = "GitLab"
     features = Features(pulls=True, approve=True, request_changes=True, own_verdict=True, line_ranges=True, draft_state=True, decision=True, checks=True, merge_state=True, labels=True,
-                        resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, resolve=True, conversation=True)
+                        resolved=True, outdated=True, waiting=True, reviewed=True, pictures=True, resolve=True, conversation=True, reply=True)
     posting = "All comments together"
     kept = "Signed in with the GitLab CLI. BReview does not keep your password or token."
     requests = "merge request"
@@ -272,6 +272,9 @@ class GitLab(Origin):
 
     def set_resolved(self, repo: dict, number: int, thread: str, on: bool):
         gitlab_review.send(self, "PUT", self.rest(repo, number, f"/discussions/{quote(thread.rsplit('/', 1)[-1], safe='')}"), {"resolved": on})
+
+    def reply(self, repo: dict, number: int, thread: str, body: str):
+        gitlab_review.send(self, "POST", self.rest(repo, number, f"/discussions/{quote(thread.rsplit('/', 1)[-1], safe='')}/notes"), {"body": gitlab_review.safe(body)})
 
     def comment(self, repo: dict, number: int, body: str):
         gitlab_review.send(self, "POST", self.rest(repo, number, "/notes"), {"body": gitlab_review.safe(body)})

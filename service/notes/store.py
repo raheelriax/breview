@@ -26,6 +26,7 @@ class Store:
                 CREATE TABLE IF NOT EXISTS seen(repo, number, at, PRIMARY KEY(repo, number));
                 CREATE TABLE IF NOT EXISTS visits(repo, number, at, before, PRIMARY KEY(repo, number));
                 CREATE TABLE IF NOT EXISTS edited(draft PRIMARY KEY, at);
+                CREATE TABLE IF NOT EXISTS replies(draft PRIMARY KEY, thread, resolve);
                 CREATE TABLE IF NOT EXISTS unsaved(source, ref, PRIMARY KEY(source, ref));
                 CREATE TABLE IF NOT EXISTS reviewed(repo, number, path, digest, PRIMARY KEY(repo, number, path));""")
 
@@ -155,11 +156,20 @@ class Store:
                 db.execute("INSERT OR REPLACE INTO edited VALUES(?,?)", (row.lastrowid, time.time()))
         return True
 
+    def add_reply(self, repo: str, number: int, draft: dict, thread: str, resolve: bool):
+        with self.db() as db:
+            if db.execute("SELECT 1 FROM drafts JOIN replies ON draft=id WHERE repo=? AND number=? AND state='open' AND thread=? AND body=?", (repo, number, thread, draft["body"])).fetchone():
+                return
+            row = db.execute("INSERT INTO drafts VALUES(NULL,?,?,?,?,?,?,'',?,'','open',?)",
+                             (repo, number, *(draft[k] for k in ("path", "side", "first", "last", "body")), time.time())).lastrowid
+            db.execute("INSERT INTO replies VALUES(?,?,?)", (row, thread, resolve))
+            db.execute("INSERT OR REPLACE INTO edited VALUES(?,?)", (row, time.time()))
+
     def all_drafts(self, repo: str, number: int) -> list[dict]:
         """The pending, posted and removed comments, to tell which notes they came from."""
         names = ("path", "side", "first", "last", "code", "body", "origin", "state", "created")
         with self.db() as db:
-            return [dict(zip(names, row)) for row in db.execute(f"SELECT {', '.join(names)} FROM drafts WHERE repo=? AND number=? ORDER BY id", (repo, number))]
+            return [dict(zip(names, row)) for row in db.execute(f"SELECT {', '.join(names)} FROM drafts WHERE repo=? AND number=? AND id NOT IN (SELECT draft FROM replies) ORDER BY id", (repo, number))]
 
     def draft_from_chat(self, repo: str, number: int, draft: dict):
         """Asked for by the reviewer, so it is added even when the same one was posted or removed before."""
@@ -179,9 +189,10 @@ class Store:
                 out.setdefault(row[-1], []).append(dict(zip(names, row)))
         return out
 
-    def edit_draft(self, repo: str, number: int, id: int, body: str):
+    def edit_draft(self, repo: str, number: int, id: int, body: str, resolve: bool = False):
         with self.db() as db:
             db.execute("UPDATE drafts SET body=? WHERE id=? AND repo=? AND number=? AND state='open'", (body, id, repo, number))
+            db.execute("UPDATE replies SET resolve=? WHERE draft=?", (resolve, id))
             db.execute("INSERT OR REPLACE INTO edited VALUES(?,?)", (id, time.time()))
 
     def close_drafts(self, repo: str, number: int, ids: list[int], state: str):
@@ -191,8 +202,8 @@ class Store:
     def drafts(self, repo: str, number: int) -> list[dict]:
         names = ("id", "path", "side", "first", "last", "code", "body", "origin", "created")
         with self.db() as db:
-            rows = db.execute(f"SELECT {', '.join(names)}, id IN (SELECT draft FROM edited) FROM drafts WHERE repo=? AND number=? AND state='open' ORDER BY created", (repo, number))
-            return [dict(zip((*names, "own"), row)) for row in rows]
+            rows = db.execute(f"SELECT {', '.join(names)}, id IN (SELECT draft FROM edited), coalesce(thread, ''), coalesce(resolve, 0) FROM drafts LEFT JOIN replies ON draft=id WHERE repo=? AND number=? AND state='open' ORDER BY created", (repo, number))
+            return [dict(zip((*names, "own", "thread", "resolve"), row)) for row in rows]
 
     def waiting_drafts(self) -> list[tuple]:
         """Pull requests with pending comments: which one, how many, and the last edit, newest first."""

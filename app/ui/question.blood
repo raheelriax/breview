@@ -1,6 +1,6 @@
 namespace breview
 
-@derive(Eq) pub enum Question { None, CloseTab { repo: str, number: u64 }, Quit, Restart, RemoveRepo { repo: str }, DropLink { id: str }, DropPrompt { item: u64 }, Discard, ClearChat }
+@derive(Eq) pub enum Question { None, CloseTab { repo: str, number: u64 }, Quit, Restart, RemoveRepo { repo: str }, DropLink { id: str }, DropPrompt { item: u64 }, Discard, DropReply, ClearChat }
 
 pub struct Wording { title: str, about: str, yes: str, no: str }
 
@@ -96,6 +96,7 @@ fn wording(s: State) -> Wording {
         },
         Question.DropPrompt { .. } => Wording { title: "Delete this repository’s prompt?", about: "${s.scope} goes back to the default prompt. The text cannot be brought back.", yes: "Use default", no: "Keep my prompt" },
         Question.Discard => Wording { title: "Discard this comment?", about: "The text has not been saved.", yes: "Discard", no: "Keep writing" },
+        Question.DropReply => Wording { title: "Discard this reply?", about: "The text has not been saved.", yes: "Discard", no: "Keep writing" },
         Question.ClearChat => Wording { title: "Clear this chat?", about: "Its questions and answers are deleted from this Mac. Notes and comments stay.", yes: "Clear chat", no: "Keep it" },
         Question.None => Wording { title: "", about: "", yes: "", no: "" },
     }
@@ -134,6 +135,7 @@ fn agree(mut s: State, mut cmds: ui.Cmds<Msg>) {
         Question.DropLink { id } => { s.links = []; s.link_id = ""; s.link_from = ""; ask_links(mut s, "remove", id) },
         Question.DropPrompt { item } => { let at = s.scope.clone(); let key = s.items[item].key.clone(); setting(mut s, "reset", at, key, "") },
         Question.Discard => { s.box = Composer {}; close_dock(mut s); cmds.focus(ui.Id.none()) },
+        Question.DropReply => close_reply(mut s, mut cmds),
         Question.ClearChat => { if chatting(s, s.repo, s.number) { s.chat_typing = Typing {}; s.chat_busy = false; s.stop_chat = true }; s.talks = []; lay_agent(mut s); chats(mut s, "clear", 0) },
         Question.None => {},
     }

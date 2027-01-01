@@ -83,6 +83,11 @@ pub enum Msg {
     FoldThread { id: str }
     FoldBots
     Resolve { id: str, on: bool }
+    ReplyTo { id: str }
+    LeaveReply
+    KeepReply
+    ReplyResolves
+    PostTalk { which: Which }
     ShowThread { at: u64 }
     ReviewThreads { review: str }
     StepFile { down: bool }

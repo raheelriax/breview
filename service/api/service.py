@@ -57,4 +57,5 @@ class Service(Pulls, Overview, Options, Drafts, Reviews, Questions, Chats, Elsew
 
 def for_app(item: dict) -> dict:
     shown = ("id", "source", "path", "side", "first", "last", "code", "kind", "question", "answer", "outdated", "author")
-    return {**{k: item[k] for k in shown}, "taken": item.get("taken", ""), "when": diff.ago(item["created"])}
+    reply = {"thread": item.get("thread", ""), "resolve": bool(item.get("resolve"))}
+    return {**{k: item[k] for k in shown}, **reply, "taken": item.get("taken", ""), "when": diff.ago(item["created"])}

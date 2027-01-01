@@ -69,9 +69,9 @@ fn box_shortcuts(s: State, mut v: ui.View<Msg>, which: Which) {
         v.on_key(.Down, ui.Mods {}, Msg.MoveOffer { which: which, down: true })
     } else {
         if which == Which.Chat { v.on_key(.Enter, ui.Mods {}, Msg.SendChat) }
-        v.on_key(.Escape, ui.Mods {}, match which { Which.Comment => Msg.Leave, Which.Summary => Msg.TogglePanel, Which.Chat => Msg.LeaveChat, Which.Prompt => if s.settings { Msg.LeaveChat } else { Msg.CloseStart } })
+        v.on_key(.Escape, ui.Mods {}, match which { Which.Comment => Msg.Leave, Which.Summary => Msg.TogglePanel, Which.Chat => Msg.LeaveChat, Which.Reply => Msg.LeaveReply, Which.Say => Msg.LeaveChat, Which.Prompt => if s.settings { Msg.LeaveChat } else { Msg.CloseStart } })
     }
-    if which != Which.Summary { v.on_key(.Enter, ui.Mods { cmd: true }, match which { Which.Comment => Msg.Send, Which.Chat => Msg.SendChat, _ => if s.settings { Msg.SavePrompt } else { Msg.StartReview } }) }
+    if which != Which.Summary { v.on_key(.Enter, ui.Mods { cmd: true }, match which { Which.Comment => Msg.Send, Which.Chat => Msg.SendChat, Which.Reply => Msg.KeepReply, Which.Say => Msg.PostTalk { which: which }, _ => if s.settings { Msg.SavePrompt } else { Msg.StartReview } }) }
     let cmd = ui.Mods { cmd: true }
     v.on_key(.Char { ch: 'b' }, cmd, Msg.Format { which: which, how: .Bold })
     v.on_key(.Char { ch: 'i' }, cmd, Msg.Format { which: which, how: .Italic })
@@ -80,24 +80,25 @@ fn box_shortcuts(s: State, mut v: ui.View<Msg>, which: Which) {
     let shifted: [(u32, Format); 6] = [('8', .Bullets), ('*', .Bullets), ('7', .Numbers), ('&', .Numbers), ('.', .Quote), ('>', .Quote)]
     for p in shifted { v.on_key(.Char { ch: p.0 }, ui.Mods { cmd: true, shift: true }, Msg.Format { which: which, how: p.1 }) }
     if which == Which.Comment { v.on_key(.Char { ch: 'g' }, cmd, Msg.Format { which: which, how: .Suggest }) }
-    if which == Which.Comment || which == Which.Summary { see_keys(mut v, which) }
+    if which == Which.Comment || which == Which.Summary || talking(which) { see_keys(mut v, which) }
 }
 
-fn least_rows(s: State, which: Which) -> u64 { match which { Which.Comment => 2, Which.Summary => 3, Which.Chat => 1, Which.Prompt => if s.settings { 3 } else { PROMPT_LEAST } } }
+fn least_rows(s: State, which: Which) -> u64 { match which { Which.Comment => 2, Which.Reply => 2, Which.Say => 2, Which.Summary => 3, Which.Chat => 1, Which.Prompt => if s.settings { 3 } else { PROMPT_LEAST } } }
 
 fn box_tall(s: State, which: Which) -> f32 {
-    let rows = match which { Which.Comment => box_lines(s.box), Which.Summary => box_lines(s.summary), Which.Chat => box_lines(s.chat_box), Which.Prompt => box_lines(s.prompt_box) }
+    let rows = match which { Which.Comment => box_lines(s.box), Which.Summary => box_lines(s.summary), Which.Chat => box_lines(s.chat_box), Which.Prompt => box_lines(s.prompt_box), Which.Reply => box_lines(s.page.reply.box), Which.Say => box_lines(s.page.say.box) }
     rows_height(rows, least_rows(s, which))
 }
 
 fn box_id(s: State, which: Which) -> ui.Id {
-    match which { Which.Comment => if s.picked is .Some(held) { field_id(held.1) } else { ui.Id.none() }, Which.Summary => summary_id(), Which.Chat => chat_id(s), Which.Prompt => prompt_id(s) }
+    match which { Which.Comment => if s.picked is .Some(held) { field_id(held.1) } else { ui.Id.none() }, Which.Summary => summary_id(), Which.Chat => chat_id(s), Which.Prompt => prompt_id(s), _ => talk_field(s, which) }
 }
 
 fn take_box(mut s: State, which: Which) -> Composer {
     match which {
         Which.Comment => std.mem.replace(mut s.box, Composer {}), Which.Summary => std.mem.replace(mut s.summary, Composer {}),
         Which.Chat => std.mem.replace(mut s.chat_box, Composer {}), Which.Prompt => std.mem.replace(mut s.prompt_box, Composer {}),
+        Which.Reply => std.mem.replace(mut s.page.reply.box, Composer {}), Which.Say => std.mem.replace(mut s.page.say.box, Composer {}),
     }
 }
 
@@ -113,6 +114,8 @@ fn put_box(mut s: State, which: Which, move c: Composer, changed: bool) {
         Which.Summary => { s.summary = move c; if changed { s.confirm = false } },
         Which.Chat => { s.chat_box = move c; if changed { lay_agent(mut s) } },
         Which.Prompt => { s.prompt_box = move c; if changed { s.prompt_dirty = true } },
+        Which.Reply => { s.page.reply.box = move c; if changed { s.page.reply.sure = false; s.page.reply.failed = ""; lay_talk(mut s) } },
+        Which.Say => { s.page.say.box = move c; if changed { s.page.say.sure = false; s.page.say.failed = ""; lay_talk(mut s) } },
     }
     if changed { s.offer_at = 0; s.offer_off = false }
 }

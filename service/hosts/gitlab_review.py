@@ -93,7 +93,7 @@ def submit(host, repo: dict, number: int, review: dict) -> ReviewResult:
     check(host, me, mr, review)
     if call(host, "GET", drafts):
         raise RuntimeError(f"You have pending comments on {host.name} itself. Submit or delete them there first, because {host.name} would post them together with these")
-    ids = [c["draft_id"] for c in review["comments"]] + list(review.get("folded", []))
+    ids = [c["draft_id"] for c in review["comments"]] + list(review.get("folded", [])) + [r["draft_id"] for r in review.get("replies", [])]
     result = lambda outcome, error: ReviewResult(url=mr["webUrl"], comments={i: outcome for i in ids}, body=outcome, verdict=outcome, error=error)
     made, sent = {}, []
     try:
@@ -104,6 +104,9 @@ def submit(host, repo: dict, number: int, review: dict) -> ReviewResult:
                 made[call(host, "POST", drafts, note)["id"]] = comment["draft_id"]
             except Refused as error:
                 raise Refused(f"{comment['path']}, line {comment['last']}: {error}") from None
+        for reply in review.get("replies", []):
+            sent.append(safe(reply["body"]))
+            made[call(host, "POST", drafts, {"note": sent[-1], "in_reply_to_discussion_id": reply["thread"].rsplit("/", 1)[-1]})["id"]] = reply["draft_id"]
         if review["body"]:
             sent.append(safe(review["body"]))
             made[call(host, "POST", drafts, {"note": sent[-1]})["id"]] = "body"
@@ -118,7 +121,7 @@ def submit(host, repo: dict, number: int, review: dict) -> ReviewResult:
             return result("unknown", f"{error}. It may still have received the review")
     left = unpublished(host, drafts, made, sent)
     body = "skipped" if not review["body"] else "failed" if "body" in left else "posted"
-    comments = {c["draft_id"]: "failed" if c["draft_id"] in left else "posted" for c in review["comments"]} | {i: "posted" if body == "skipped" else body for i in review.get("folded", [])}
+    comments = {c["draft_id"]: "failed" if c["draft_id"] in left else "posted" for c in [*review["comments"], *review.get("replies", [])]} | {i: "posted" if body == "skipped" else body for i in review.get("folded", [])}
     if left:
         return ReviewResult(url=mr["webUrl"], comments=comments, body=body, verdict="failed", error=f"{host.name} did not accept all comments")
     try:

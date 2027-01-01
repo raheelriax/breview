@@ -24,7 +24,8 @@ fn draw_draft(mut v: ui.View<Msg>, t: Theme, a: Answer, i: u64) {
     let back = v.style(fill(t.pending_soft).with_border(EDGE, rgb(t.pending_border)).with_radius(RADIUS))
     let path = v.style(words(.CodeBlock, t.text))
     let body = v.style(words(.Body, t.text))
-    let at = if a.side == "file" { file_name(a.path) } else { "${file_name(a.path)}:${a.last}" }
+    let spot = if a.side == "file" || a.last == 0 { file_name(a.path) } else { "${file_name(a.path)}:${a.last}" }
+    let at = if a.thread.is_empty() { spot } else if a.path.is_empty() { "Reply" } else { "Reply in $spot" }
     v.col(a.id, ui.Box { h: .Fixed { pt: draft_height(a) }, style: back, pad: ui.Insets { left: SPACE_12, right: SPACE_12, top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
         v.row("q", ui.Box { h: .Fixed { pt: CONTROL_SMALL }, gap: SPACE_4, align: .Center }) { mut v =>
             v.row("go", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>

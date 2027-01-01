@@ -1,6 +1,6 @@
 namespace breview
 
-@derive(Copy, Eq) pub enum Which { Comment, Summary, Prompt, Chat }
+@derive(Copy, Eq) pub enum Which { Comment, Summary, Prompt, Chat, Reply, Say }
 @derive(Copy) pub enum Pane { Prs, Files, Diff, Overview, Agent, Repos, Authors }
 
 fn wheel(pane: Pane, move e: ui.InputEvent) -> ui.Reply<Msg> {

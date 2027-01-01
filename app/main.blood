@@ -64,7 +64,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
             if s.prompt_dirty { sh.every("check", std.time.millis(CHECK_AFTER), Msg.CheckPrompt) }
             if !s.unseen.is_empty() && s.number > 0 { sh.every("look", std.time.seconds(1), Msg.Look) }
             if !(s.typing is .None) && !s.still { sh.every("blink", std.time.millis(BLINK_EVERY), Msg.Blink) }
-            if s.confirm { sh.every("calm", std.time.millis(CALM_AFTER), Msg.Calm) }
+            if s.confirm || s.page.reply.sure || s.page.say.sure { sh.every("calm", std.time.millis(CALM_AFTER), Msg.Calm) }
             sh.on_close(Msg.Quit)
             sh.on_quit(Msg.Quit)
             sh.on_change { info => Msg.WindowIs { w: info.w, h: info.h, focused: info.focused } }
