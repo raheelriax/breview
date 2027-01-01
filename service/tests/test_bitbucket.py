@@ -116,7 +116,7 @@ neutral(host, repo)
 threads, total = host.threads(repo, 7)
 assert total == 3 and [(t.path, t.line, t.side, t.resolved, [c.author for c in t.comments]) for t in threads] == [("a.ts", 3, "new", False, ["Bo", "Rae R"]), ("a.ts", 2, "old", True, ["Rae R"]), ("b.ts", 1, "new", False, ["Bo", "Bo"])]
 assert threads[2].comments[0].body == "This comment was deleted." and [(c.path, c.side, c.lines) for c in host.own_comments(repo, 7)] == [("a.ts", "old", [2])]
-assert [(t.id, t.lines, t.resolved_by, t.may_resolve) for t in threads] == [("1", [3, 3], "", True), ("3", [2, 2], "Bo", True), ("6", [1, 1], "", False)]
+assert [(t.id, t.lines, t.resolved_by, t.may_resolve, t.may_reply) for t in threads] == [("1", [3, 3], "", True, True), ("3", [2, 2], "Bo", True, True), ("6", [1, 1], "", False, False)]
 moved = bitbucket.thread([said(9, "Gone", inline={"path": "a.ts", "to": 9, "from": None, "start_to": 7, "outdated": True})])
 assert (moved.line, moved.lines, moved.outdated) == (None, [7, 9], True)
 assert [(r.author, r.verdict, r.body) for r in host.conversation(repo, 7)] == [("Bo", "", "Looks good")] and host.description(repo, 7).body == ""
@@ -132,7 +132,8 @@ assert [(r.author, r.verdict) for r in host.conversation(repo, 7)] == [("Bo", ""
 host.set_resolved(repo, 7, "1", True)
 host.set_resolved(repo, 7, "1", False)
 host.comment(repo, 7, "Good")
-assert bitbucket.call.sent == [("resolve", None), ("DELETE", "/pullrequests/7/comments/1/resolve"), ("comments", {"content": {"raw": "Good"}})]
+host.reply(repo, 7, "1", "Yes")
+assert bitbucket.call.sent == [("resolve", None), ("DELETE", "/pullrequests/7/comments/1/resolve"), ("comments", {"content": {"raw": "Good"}}), ("comments", {"content": {"raw": "Yes"}, "parent": {"id": 1}})]
 refused(lambda: host.set_resolved(repo, 7, "1/../2", True), "invalid literal")
 assert host.waiting_for([repo]) == [] and host.my_reviews([repo])[0].decision == "CHANGES_REQUESTED" and host.one_pr(repo, 7).review == "changes_requested"
 for wrong in ("orders", "../orders", "a/b/c", "https://evil.example/a"):
@@ -171,6 +172,16 @@ assert not server.sent
 server = Server()
 assert post(server, "request_changes", body="", comments=[], folded=[]).body == "skipped" and [what for what, _ in server.sent] == ["request-changes"]
 assert post(Server(), "comment").verdict == "posted"
+REPLIES = [{"draft_id": 5, "thread": "1", "body": "fifth"}, {"draft_id": 6, "thread": "3", "body": "sixth"}]
+server = Server()
+done = post(server, comments=GIVEN[:1], folded=[], replies=REPLIES)
+assert done.comments == {1: "posted", 5: "posted", 6: "posted"} and [(body or {}).get("parent") for _, body in server.sent] == [None, {"id": 1}, {"id": 3}, None, None]
+server = Server(fifth="no")
+done = post(server, comments=[], folded=[], replies=REPLIES)
+assert done.comments == {5: "failed", 6: "posted"} and (done.body, done.verdict) == ("failed", "failed") and "A reply: No" in done.error and len(server.sent) == 1
+server = Server(fifth="late")
+done = post(server, comments=[], folded=[], replies=REPLIES)
+assert done.comments == {5: "unknown", 6: "failed"} and done.verdict == "failed" and not server.sent
 
 bitbucket.call = Server()
 bitbucket.call.__class__ = type("Any", (Server,), {"__call__": lambda self, method, address, sign_in, *_, **__: json.dumps(ME)})
