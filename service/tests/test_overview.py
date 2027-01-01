@@ -50,6 +50,9 @@ full.talk = [talk(comments=[Comment(author="bo", body="old", created=1.0), Comme
 marks = lambda found: [c["fresh"] for c in found["talk"]["threads"][0]["comments"]]
 assert marks(load(app)) == [False, True, False] and marks(load(app, fresh=False)) == [False, True, False], "loading again keeps the marks"
 
+full.talk = [talk(path="a.ts"), talk(id="T2", path=None, line=None, lines=[])]
+assert [(t["id"], t["path"], t["line"]) for t in load(app)["talk"]["threads"]][0] == ("T2", "", 0), "a thread without a file comes first"
+
 
 full.talk, full.read_pr = [talk(line=23, lines=[23, 23])], lambda *_: (None, PATCH)
 assert load(app)["talk"]["threads"][0]["code"] == [{"k": "add", "n": 23, "t": "four"}], "a service that sends no code gets it from the patch"

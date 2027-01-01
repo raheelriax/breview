@@ -174,3 +174,9 @@ test "a resolved thread whose first comment shows no text is drawn" {
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
     assert page_shape(s) == "about threads (0) talk said0 bots " && first_words("\n\nTwo\n") == "Two"
 }
+
+test "a folded thread shows its first words without the Markdown marks" {
+    assert first_words("Retry on **4xx** too? See `retry` in [docs](http://x).\nMore") == "Retry on 4xx too? See retry in docs."
+    assert first_words("## Why\nMore") == "Why" && first_words("```ts\nlet a\n```") == "let a" && first_words("2 ** 3") == "2 ** 3"
+    assert first_words("") == ""
+}
