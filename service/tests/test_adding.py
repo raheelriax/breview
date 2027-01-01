@@ -170,7 +170,7 @@ assert [r["name"] for r in config["repos"]] == ["acme/orders", "rr-home/orders",
 assert config["repos"][0] == {"name": "acme/orders", "path": one, "remote": "origin · git@github-work:acme/orders.git"} and config["repos"][2]["connection"] == "rr-home@github.com" and config["repos"][4]["service"] == "bitbucket" and "secret" not in json.dumps(config)
 assert [e for e in said if e["type"] == "settings"][0]["repo"] == "", "with more than one, All repositories opens"
 assert look(one)["lines"][0]["text"] == "Already in BReview." and not look(one)["counted"]
-app.list_prs({}, lambda _: None)
+app.pulls.list_prs({}, lambda _: None)
 
 
 def shown(name):

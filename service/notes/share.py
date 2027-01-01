@@ -22,6 +22,10 @@ def git(clone: Path, *args, send: bytes | None = None, env: dict | None = None) 
     return _run("git", "-C", clone, *args, send=send, env=env)
 
 
+def on(repo: dict) -> bool:
+    return bool(repo["share"] and repo["save_notes"] and get(repo).features.shared_notes)
+
+
 def auth(repo: dict) -> list[str]:
     return get(repo).git_options(repo)
 

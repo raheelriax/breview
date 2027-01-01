@@ -134,11 +134,8 @@ class Reviews:
             self.chats.emit_chat(clone, name, number, emit)
         return report
 
-    def shares(self, repo) -> bool:
-        return bool(repo["share"] and repo["save_notes"] and get(repo).features.shared_notes)
-
     def share_notes(self, repo, clone, number) -> str:
-        if not self.shares(repo):
+        if not share.on(repo):
             return ""
         try:
             share.sync(self.store, repo, clone, number)

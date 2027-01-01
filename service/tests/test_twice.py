@@ -19,7 +19,7 @@ app = service.Service(Store(Path(tempfile.mkdtemp()) / "s.sqlite"), Path(tempfil
 host.bare_clone, localgit.tree, localgit.changed = lambda *_: None, lambda *_: ("h1", {"a.ts": "1"}), lambda *_: set()
 host.one_pr, host.viewer = lambda *_: pull(), lambda: "me"
 localgit.stored_patch = lambda *_: (git("diff", "-M", "--raw", "--no-abbrev", "-z", "base", "HEAD"), git("diff", "-M", "base", "HEAD"))
-app.emit_prs = lambda *_: None
+app.pulls.emit_prs = lambda *_: None
 
 
 def submit(_repo, _number, payload):

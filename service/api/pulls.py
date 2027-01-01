@@ -3,13 +3,19 @@ import json, subprocess
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime
+from pathlib import Path
 
 import localgit
+from agents.workspace import Workspaces
 from api import home, trouble
+from api.answers import Answers
+from api.repos import Repos
+from api.standing import Standing
 from config import settings
 from pulls import diff
 from hosts import described, get, grouped, signed_out
 from notes import share
+from notes.store import Store
 
 BATCH = 400
 OLD_SORTS = {"newest": "created", "oldest": "created"}
@@ -27,6 +33,9 @@ def about(pr: dict, facts: dict, now: datetime) -> dict:
 
 
 class Pulls:
+    def __init__(self, store: Store, cache: Path, repos: Repos, workspaces: Workspaces, answers: Answers, standing: Standing):
+        self.store, self.cache, self.repos, self.workspaces, self.answers, self.standing = store, cache, repos, workspaces, answers, standing
+
     def list_prs(self, _args, emit):
         sort = self.store.pref("sort", "updated")
         emit(described(list(self.repos.values())))
@@ -110,7 +119,7 @@ class Pulls:
         for at in range(0, len(rows), BATCH):
             emit({"type": "rows", "rows": rows[at:at + BATCH]})
         self.answers.emit(clone, repo["name"], number, emit)
-        if self.shares(repo):
+        if share.on(repo):
             try:
                 if share.sync(self.store, repo, clone, number):
                     self.answers.emit(clone, repo["name"], number, emit)

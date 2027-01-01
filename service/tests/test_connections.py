@@ -99,7 +99,7 @@ assert not gone.features.pulls and hosts.get({"name": "git.acme.example/a/b"}).n
 place = Path(tempfile.mkdtemp())
 settings.save({"guided": True, "repos": [{"name": "acme/orders"}]}, place / "config.json")
 app, said = Service(Store(place / "s.sqlite"), place, place / "config.json", str(folder)), []
-app.refresh = app.emit_prs = lambda *_: None
+app.pulls.refresh = app.pulls.emit_prs = lambda *_: None
 add = lambda text: app.settings({"action": "add", "repo": "", "key": "", "value": text, "open_repo": "", "open_number": 0}, said.append)
 add("acme/orders"); assert "connection" not in json.dumps(settings.read(app.repos.config)), "the first connection is never written"
 add("rr-home/notes"); add("git@code:tools/build.git"); add("rr-home/notes")

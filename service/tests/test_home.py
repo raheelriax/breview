@@ -77,6 +77,6 @@ assert pulls.about({**known, "number": 99}, facts, now)["mine"] == "" and facts[
 assert github.summary(service.repos["acme/orders"], {**node, "author": {"login": "a"}, "additions": 3, "deletions": 4}).size == 7
 
 store.set_pref("hidden", '["acme/other"]')
-assert service.filters() == ["repo:acme/orders"], "hidden repositories become a filter"
-service.set_prefs({"group": "repo", "then": "none", "sort": "size", "flip": True, "filters": ["state:draft"], "shut": []}, None)
-assert service.filters() == ["state:draft"] and store.pref("flip", "") == "yes"
+assert service.pulls.filters() == ["repo:acme/orders"], "hidden repositories become a filter"
+service.pulls.set_prefs({"group": "repo", "then": "none", "sort": "size", "flip": True, "filters": ["state:draft"], "shut": []}, None)
+assert service.pulls.filters() == ["state:draft"] and store.pref("flip", "") == "yes"

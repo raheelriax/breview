@@ -81,13 +81,13 @@ class Options:
         emit({"type": "settings", "repo": name, "repos": list(self.repos), "items": items})
         if not changed:
             return
-        self.emit_prs(emit)
+        self.pulls.emit_prs(emit)
         for one in added:
             try:
-                self.refresh(self.repos[one])
+                self.pulls.refresh(self.repos[one])
             except (RuntimeError, OSError, subprocess.SubprocessError):
                 continue
-            self.emit_prs(emit)
+            self.pulls.emit_prs(emit)
         if args["open_repo"] in self.repos and args["open_number"]:
             repo = self.repos[args["open_repo"]]
             self.answers.emit(get(repo).bare_clone(repo, self.cache), repo["name"], int(args["open_number"]), emit)

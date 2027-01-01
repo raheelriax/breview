@@ -45,7 +45,7 @@ class Drafts:
             raise ValueError("Your draft changed. Check it, then submit again")
         text = self.send(repo, number, args["summary"], args["verdict"], drafts, args["head"], emit)
         self.show_draft(repo, number, emit)
-        self.emit_prs(emit)
+        self.pulls.emit_prs(emit)
         emit({"type": "posted", "text": text})
 
     def send(self, repo, number, summary, verdict, drafts, head, emit) -> str:
