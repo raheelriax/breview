@@ -204,3 +204,28 @@ try:
 except RuntimeError as error:
     assert "new commits" in str(error) and "graphql" not in sent[-1]
 localgit.run = real
+
+
+class Away(Bare):
+    error, known = "", True
+
+    def signed_in(self):
+        return self.known
+
+    def open_prs(self, repo):
+        raise RuntimeError(self.error)
+
+
+def told(**state):
+    away = Away()
+    vars(away).update(state)
+    hosts.CONNECTIONS["test"], events = away, []
+    bare_app.list_prs({}, events.append)
+    return next(e["ids"] for e in events if e["type"] == "signed_out")
+
+
+assert told(error="HTTP 401: Bad credentials (https://code.example/graphql)") == ["test"]
+assert told(error="To get started, please run: gh auth login") == ["test"]
+assert told(error="nobody here", known=False) == ["test"]
+assert told(error="dial tcp: no such host") == [] and told(error="HTTP 403: no access") == [], "away or refused is not signed out"
+hosts.CONNECTIONS["test"] = bare

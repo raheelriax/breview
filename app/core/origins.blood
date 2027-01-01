@@ -36,6 +36,11 @@ fn picture_name(s: State) -> str {
     ""
 }
 
+// The connections in use that have to sign in again.
+fn locked(s: State) -> Vec<Origin> { s.origins.filter({ o => !o.repos.is_empty() && s.signed_out.contains(o.id) }) }
+
+fn all_locked(s: State) -> bool { !locked(s).is_empty() && !s.origins.any({ o => !o.repos.is_empty() && o.features.pulls && !s.signed_out.contains(o.id) }) }
+
 fn unreached(s: State) -> str { if s.origins.len() == 1 { s.origins[0].name.clone() } else { "A service" } }
 
 fn take_origins(mut s: State, line: str) fails { std.json.Bad } {

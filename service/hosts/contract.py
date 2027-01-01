@@ -1,5 +1,5 @@
 """What BReview can do with an origin, and what an adapter supplies for it. A feature is off until the adapter turns it on."""
-import fcntl, shutil, subprocess
+import fcntl, re, shutil, subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -64,6 +64,9 @@ class Connection:
         return f"{self.account}@{self.server}" if self.account else self.server
 
 
+UNSIGNED = re.compile(r"HTTP 401|401 Unauthorized|Bad credentials|gh auth login|did not accept this email and token")
+
+
 class Silent(RuntimeError):
     """The server did not answer, which says nothing about the repository."""
 
@@ -123,6 +126,13 @@ class Origin(ABC):
     def setup_steps(self) -> list[dict]:
         """For the setup guide: title, about, command, check and link."""
         return []
+
+    def signed_in(self) -> bool:
+        return True
+
+    def signed_out(self, error: Exception) -> bool:
+        """Whether reading failed because this account has to sign in, and not because the service is away."""
+        return bool(UNSIGNED.search(str(error))) or not self.signed_in()
 
     def viewer(self) -> str:
         """The name of the signed-in person."""

@@ -15,11 +15,17 @@ fn draw_side(s: State, mut v: ui.View<Msg>, over: bool) {
         draw_list_buttons(s, mut v)
         let over = s.over
         v.col("body", ui.Box { h: .Fill }) { mut v =>
-            if !s.prs.is_empty() && s.nav.is_empty() && s.search.value.trim().is_empty() { nothing_here(mut v, t, ICON_FILTER, "No pull requests match", hidden_all(s), "Clear filters", Msg.ClearFilters) } else if !s.prs.is_empty() && s.nav.is_empty() { nothing_found(mut v, t, "Nothing matches “${s.search.value.trim()}”", "Try a title, number, author, ticket or branch.", Msg.ClearSearch) } else if s.prs.is_empty() { empty_state(mut v, t, ICON_NO_PRS, if s.list_status == "0 pull requests" { "No pull requests found" } else { s.list_status.clone() }, "") } else { draw_prs(s, mut v) }
+            if !s.prs.is_empty() && s.nav.is_empty() && s.search.value.trim().is_empty() { nothing_here(mut v, t, ICON_FILTER, "No pull requests match", hidden_all(s), "Clear filters", Msg.ClearFilters) } else if !s.prs.is_empty() && s.nav.is_empty() { nothing_found(mut v, t, "Nothing matches “${s.search.value.trim()}”", "Try a title, number, author, ticket or branch.", Msg.ClearSearch) } else if s.prs.is_empty() { draw_no_prs(s, mut v) } else { draw_prs(s, mut v) }
         }
         v.on_input_masked(ui.InputMask.of(.Move).with(.Leave)) { move e => match move e.kind { .Leave => .Send(Msg.OverList { on: false }), _ => if over { .Pass } else { .Send(Msg.OverList { on: true }) } } }
     }
     if over || !covered(s) { v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Prs, move e) } }
+}
+
+fn draw_no_prs(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    if !locked(s).is_empty() { return }
+    if s.list_status == "0 pull requests" { nothing_here(mut v, t, ICON_NO_PRS, "No pull requests found", "Nothing is waiting in your repositories.", "Refresh", Msg.Refresh) } else if s.list_status != OFFLINE { empty_state(mut v, t, ICON_NO_PRS, s.list_status, "") }
 }
 
 fn draw_waiting(s: State, mut v: ui.View<Msg>) {
@@ -42,8 +48,13 @@ fn draw_main(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         draw_tabs(s, mut v)
-        if s.list_status == OFFLINE && s.prs.is_empty() {
-            empty_state(mut v, t, ICON_OFFLINE, OFFLINE, "Close BReview and open it again if this does not go away.")
+        if s.list_status == OFFLINE && (s.prs.is_empty() || s.number == 0) {
+            problem(mut v, t, ICON_OFFLINE, t.danger, OFFLINE, "It may still be starting. Your pending comments are kept.", { mut v => labelled(mut v, "again", ICON_REFRESH, "Try again", false, t.text, second_look(t), Msg.Refresh) })
+            return
+        }
+        if s.number == 0 && all_locked(s) {
+            let o = locked(s)[0]
+            problem(mut v, t, ICON_SIGN_IN, t.pending, "${o.name} needs you to sign in again", "Pull requests from ${o.server} are from the last update. Your pending comments are kept.", { mut v => primary(mut v, t, "open", "Open connection", Msg.OpenConnection { id: o.id.clone(), service: "" }) })
             return
         }
         if s.number == 0 { draw_home(s, mut v); return }

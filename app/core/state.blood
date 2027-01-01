@@ -123,6 +123,10 @@ pub struct State {
     folds: bool = true
     split: bool = false
     agent_on: bool = false
+    notify: bool = false
+    alerts: Vec<Alert> = []
+    say: str = ""
+    signed_out: Vec<str> = []
     agent_view: AgentView = .Chat
     agent_chosen: bool = false
     talks: Vec<Talk> = []

@@ -179,6 +179,7 @@ pub enum Msg {
     OpenPick { key: str }
     Guide
     OpenPart { part: u64 }
+    SwapNotify
     UnfoldLink { id: str }
     Links
     OpenConnection { id: str, service: str }

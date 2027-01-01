@@ -67,6 +67,8 @@ service it is. `python -m tests origins` fails when something does.
 - The app gets the features of each connection in the `origins` event and asks `can(s, repo)` in `app/core/origins.blood`. What is off takes no space:
   no button, no empty line, no filter choice. The data of a feature that is off is cleared when it arrives, so views need no condition for it.
 - Texts name the service with `origin_name(s, repo)`, never with a fixed name.
+- After a list could not be read, `origin.signed_out(error)` tells whether the account has to sign in again. Being offline or refused is not that. The app gets
+  the connections in the `signed_out` event. Home is replaced only when no other connection works.
 - Adapters translate and never decide. Drafts, duplicates and wording stay in the shared code.
 - Adapters answer with the frozen classes in `hosts/answers.py`. A missing field or a wrong value fails in the adapter that made it, not later in a view.
   Shared code turns them into plain data only where they are stored or sent to the app.

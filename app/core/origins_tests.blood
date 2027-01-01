@@ -125,3 +125,20 @@ test "the submit panel offers only what the origin supports" {
     s.panel = true
     assert !seen_at(s, panel.child("verdicts")) && seen_at(s, panel.child("foot"))
 }
+
+test "a connection that needs a sign-in fills Home only when no other one works" {
+    let s = new_state()
+    hosted(mut s, "GitHub", everything(), ["fe"])
+    hosted(mut s, "GitLab", everything(), ["be"])
+    hosted(mut s, "Bitbucket", everything(), [])
+    list_event(mut s, "{\"type\": \"signed_out\", \"ids\": [\"gitlab\", \"bitbucket\"]}")?
+    assert locked(s).len() == 1 && locked(s)[0].name == "GitLab" && !all_locked(s)
+    list_event(mut s, "{\"type\": \"signed_out\", \"ids\": [\"gitlab\", \"github\"]}")?
+    assert all_locked(s)
+    s.want_list = false
+    press(mut s, Msg.WindowIs { w: 1560.0, h: 900.0, focused: false })
+    press(mut s, Msg.WindowIs { w: 1560.0, h: 900.0, focused: true })
+    assert s.want_list
+    list_event(mut s, "{\"type\": \"signed_out\", \"ids\": []}")?
+    assert locked(s).is_empty() && !all_locked(s)
+}

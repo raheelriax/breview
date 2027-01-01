@@ -109,3 +109,15 @@ test "a restart asks first while an agent works, and ends with the work" {
     change_event(mut s, "{\"type\": \"stored\"}")?
     assert s.leaving
 }
+
+test "VoiceOver hears a new version once" {
+    let s = version_known(false)
+    version_said(mut s, "ready", "1.5.0")
+    assert s.say == "BReview 1.5.0 is ready. Restart to update."
+    s.say = ""
+    version_said(mut s, "ready", "1.5.0")
+    assert s.say.is_empty()
+    let hidden = version_known(false, "1.5.0")
+    version_said(mut hidden, "ready", "1.5.0")
+    assert hidden.say.is_empty()
+}

@@ -233,8 +233,13 @@ def grouped(repos: list[dict]) -> list[tuple[Origin, list[dict]]]:
 
 def described(repos: list[dict]) -> dict:
     """What the app needs to show only what each repository's origin supports."""
-    return {"type": "origins", "origins": [{"id": key, "name": origin.name, "features": asdict(origin.features),
+    return {"type": "origins", "origins": [{"id": key, "name": origin.name, "server": origin.connection.server, "features": asdict(origin.features),
                                             "repos": [r["name"] for r in repos if get(r) is origin]} for key, origin in CONNECTIONS.items()]}
+
+
+def signed_out(failed: dict[str, Exception], repos: dict) -> list[str]:
+    """The connections that have to sign in again, from the repositories that could not be read."""
+    return [key for key, origin in CONNECTIONS.items() if any(origin.signed_out(error) for name, error in failed.items() if get(repos[name]) is origin)]
 
 
 def parse_link(link: str) -> tuple[str, int] | None:

@@ -110,11 +110,24 @@ fn draw_ended(s: State, mut v: ui.View<Msg>, j: u64) {
     v.row("under", ui.Box { h: .Fixed { pt: SPACE_8 } }) { _v => }
 }
 
+fn draw_nothing_found(s: State, mut v: ui.View<Msg>, job: Job) {
+    let t = s.theme
+    let center = ui.Style { text_align: .Some(.Center), ..words(.Body, t.muted) }
+    v.col("nothing", ui.Box { w: .Fill, h: .Fill, gap: SPACE_8, align: .Center, justify: .Center }) { mut v =>
+        icon(mut v, "i", s.mark, GLYPH_NOTHING, t.agent)
+        v.text("t", "No notes from this review", v.style(words(.Title, t.text)))
+        v.text_box("a", "${if job.total == 0 { "" } else { "The agent read ${job.done} of ${counted(job.total, "file")}. " }}This is not an approval.", .Fixed { pt: AGENT_EMPTY }, .Hug, v.style(center))
+        labelled(mut v, "again", s.mark, review_label(s), false, t.agent, agent_look(t), Msg.Review)
+    }
+}
+
 fn draw_agent_empty(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     let center = ui.Style { text_align: .Some(.Center), ..words(.Body, t.muted) }
     let running = reviewing(s)
-    let done = !(job_of(s, s.repo, s.number) is .None)
+    let job = job_of(s, s.repo, s.number)
+    let done = !(job is .None)
+    if job is .Some(j) { if !running && !s.jobs[j].failed && !s.jobs[j].stopped { draw_nothing_found(s, mut v, s.jobs[j]); return } }
     v.col("none", ui.Box { w: .Fill, h: .Fill, gap: SPACE_8, align: .Center, justify: .Center }) { mut v =>
         icon(mut v, "i", if running { s.mark } else { ICON_COMMENT }, GLYPH_NOTHING, if running { t.agent } else { t.muted })
         v.text("t", if done { "No notes yet" } else { "No review yet" }, v.style(words(.Title, t.text)))

@@ -22,3 +22,29 @@ test "the setup guide shows its steps, and Copy and an agent button say which on
     press(mut s, Msg.CloseGuide)
     assert !s.guiding
 }
+
+test "a finished review notifies only when it is turned on and another app is in front" {
+    let s = reviewed()
+    start_review(mut s, .None, false)
+    s.jobs[0].notes = 2
+    s.focused = false
+    end_review(mut s, 0)
+    assert s.alerts.is_empty()
+    press(mut s, Msg.SwapNotify)
+    assert s.notify && s.outbox.any({ p => p.path == "/prefs" && p.body.contains("\"notify\":true") })
+    s.jobs[0].running = true
+    end_review(mut s, 0)
+    assert s.alerts.len() == 1 && s.alerts[0].body == "fe #1: 2 notes"
+    s.jobs[0].running = true
+    s.jobs[0].failed = true
+    s.jobs[0].status = "No answer"
+    end_review(mut s, 0)
+    assert s.alerts.len() == 2 && s.alerts[1].title == "The review failed"
+    s.jobs[0].running = true
+    stop_review(mut s)
+    end_review(mut s, 0)
+    s.jobs[0].running = true
+    s.focused = true
+    end_review(mut s, 0)
+    assert s.alerts.len() == 2
+}

@@ -1,10 +1,12 @@
 namespace breview
 
+const NOTIFY: str = "Notify me when a review finishes"
+
 fn tour() -> Vec<(str, str)> { [
     ("Select lines", "Click a line, and Shift-click another to take the lines between. C comments and A asks on the line under the pointer."),
     ("Tabs keep working", "Agents review while you read another pull request."),
     ("Nothing posts by itself", "Comments stay pending until you submit the review, unless you choose otherwise in Settings."),
-    ("Group your list", "The buttons above the list group, sort and choose repositories."),
+    ("Group your list", "The buttons above the list filter, group and sort."),
 ] }
 
 fn draw_agents(s: State, mut v: ui.View<Msg>) {
@@ -48,7 +50,7 @@ fn draw_guide_part(s: State, mut v: ui.View<Msg>, part: u64, name: str, about: s
     v.col("part$part", ui.Box { w: .Fill, style: v.style(ui.Style.plain().with_border(EDGE, rgb(t.border)).with_radius(RADIUS_CARD)) }) { mut v =>
         v.row("head", ui.Box { h: .Fixed { pt: AGENT_CARD }, gap: SPACE_12, align: .Center, style: v.style(row_look(t).with_radius(RADIUS_CARD)), pad: ui.Insets { left: SPACE_12, right: SPACE_16 } }) { mut v =>
             v.on_click(Msg.OpenPart { part: if open { LATER } else { part } })
-            icon(mut v, "mark", if done { ICON_DONE } else { ICON_STEP }, GLYPH_STEP - GLYPH_ROOM, if done { t.success } else { t.text })
+            icon(mut v, "mark", if done { ICON_DONE } else if part == 4 { ICON_STEP_OPTIONAL } else { ICON_STEP }, GLYPH_STEP - GLYPH_ROOM, if done { t.success } else if part == 4 { t.muted } else { t.text })
             v.text("n", "$part. $name", v.style(words(.Section, t.text)))
             v.text_box("a", about, .Fill, .Fixed { pt: LINE_BODY }, v.style(words(.Body, t.muted)))
             icon(mut v, "fold", if open { ICON_FOLD_OPEN } else { ICON_FOLD_SHUT }, GLYPH_TINY, t.muted)
@@ -63,9 +65,11 @@ fn draw_guide_part(s: State, mut v: ui.View<Msg>, part: u64, name: str, about: s
 
 fn about_repos(s: State) -> str {
     let n = link_repos(s)
-    let on = used_links(s).len()
+    let servers: Vec<str> = []
+    for l in used_links(s) { if !servers.contains(l.server) { servers.push(l.server.clone()) } }
+    let on = servers.len()
     if n == 0 { return if s.folders.is_empty() { "" } else if s.folders.len() == 1 { "1 folder found" } else { "${s.folders.len()} folders found" } }
-    "${if n == 1 { "1 repository" } else { "$n repositories" }} on ${if on == 1 { "1 server" } else { "$on servers" }}"
+    "${if n == 1 { "1 repository" } else { "$n repositories" }} on ${if on == 1 { "1 service" } else { "$on services" }}"
 }
 
 fn about_links(s: State) -> str {
@@ -146,6 +150,17 @@ fn draw_agent_part(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+fn draw_notify_part(s: State, mut v: ui.View<Msg>) {
+    let t = s.theme
+    v.row("notify", ui.Box { min_h: SETTING, gap: SPACE_24, align: .Center, pad: ui.Insets { top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
+        v.col("words", ui.Box { w: .Fill }) { mut v =>
+            v.text("l", NOTIFY, v.style(words(.BodyStrong, t.text)))
+            v.text_box("a", "Only while you use another app.", .Fill, .Hug, v.style(words(.Small, t.muted)))
+        }
+        switch_box(mut v, t, "knob notify", NOTIFY, s.notify, Msg.SwapNotify)
+    }
+}
+
 fn draw_guide_end(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     if !s.settings { press_button(mut v, "later", "Set up later", false, plain_look(t, t.muted), Msg.CloseGuide); v.row("room", ui.Box { w: .Fill }) { _v => } }
@@ -168,6 +183,7 @@ fn draw_guide(s: State, mut v: ui.View<Msg>) {
             draw_guide_part(s, mut v, 1, "Repositories", about_repos(s), { mut v => draw_repo_part(s, mut v) })
             draw_guide_part(s, mut v, 2, "Connections", about_links(s), { mut v => draw_link_part(s, mut v) })
             draw_guide_part(s, mut v, 3, "Agent", about_agent(s), { mut v => draw_agent_part(s, mut v) })
+            draw_guide_part(s, mut v, 4, "Notifications", if s.notify { "On" } else { "Optional. Get told when a review finishes." }, { mut v => draw_notify_part(s, mut v) })
             if !bar { v.row("go", ui.Box { gap: SPACE_8, justify: .End, pad: ui.Insets { bottom: SPACE_24 } }) { mut v => draw_guide_end(s, mut v) } }
             if !s.settings { return }
             v.row("using", ui.Box { pad: ui.Insets { bottom: SPACE_10 } }) { mut v => v.text("t", "Using BReview", v.style(words(.Section, t.muted))) }

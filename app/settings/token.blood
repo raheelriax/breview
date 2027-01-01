@@ -49,6 +49,7 @@ fn signed_event(mut s: State, line: str) fails { std.json.Bad } {
     s.form.wrong = move e.text
     if !s.form.wrong.is_empty() { return }
     s.form = TokenForm {}
+    if !s.signed_out.is_empty() { s.want_list = true; s.want_home = true }
     s.link_more = false
     if s.linking && !s.link_id.is_empty() { s.link_id = e.id.clone() }
     if s.guiding { s.guide_link = move e.id }

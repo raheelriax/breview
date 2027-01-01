@@ -34,13 +34,14 @@ namespace breview
 @derive(std.Json) struct PrsEvent { r#type: str, prs: Vec<Pr> }
 @derive(std.Json) struct FilesEvent { r#type: str, files: Vec<File>, total: u64, head: str, start: str = "off" }
 @derive(std.Json) struct RowsEvent { r#type: str, rows: Vec<Row> }
-@derive(std.Json) struct PrefsEvent { r#type: str, group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64, sort: str = "", flip: bool = false, filters: Vec<str> = [], repos: Vec<str> = [], shut: Vec<str> = [], opened: bool = false, agent: bool = false }
+@derive(std.Json) struct PrefsEvent { r#type: str, group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64, sort: str = "", flip: bool = false, filters: Vec<str> = [], repos: Vec<str> = [], shut: Vec<str> = [], opened: bool = false, agent: bool = false, notify: bool = false }
 @derive(Copy, std.Json) pub struct Features {
     pulls: bool = false, approve: bool = false, request_changes: bool = false, draft_state: bool = false, decision: bool = false, checks: bool = false
     merge_state: bool = false, labels: bool = false, waiting: bool = false, reviewed: bool = false, pictures: bool = false, resolve: bool = false, conversation: bool = false
 }
-@derive(std.Json) pub struct Origin { id: str, name: str, features: Features, repos: Vec<str> }
+@derive(std.Json) pub struct Origin { id: str, name: str, features: Features, repos: Vec<str>, server: str = "" }
 @derive(std.Json) struct OriginsEvent { r#type: str, origins: Vec<Origin> }
+@derive(std.Json) struct SignedOutEvent { r#type: str, ids: Vec<str> }
 @derive(std.Json) pub struct Label { name: str, color: u64 }
 
 // One check of a pull request. "kind" is failed, running, passed or skipped.
@@ -103,4 +104,4 @@ namespace breview
 // A prompt as the service sees it. "place" is where its command was found.
 @derive(std.Json) pub struct PromptEvent { r#type: str = "", repo: str = "", number: u64 = 0, fresh: bool = false, text: str = "", saved: str = "", own: bool = false, command: str = "", place: str = "", first: str = "", rules: str = "" }
 @derive(std.Json) struct ViewedRequest { repo: str, number: u64, head: str, path: str, digest: str, on: bool }
-@derive(std.Json) struct PrefsRequest { group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64, sort: str, flip: bool, filters: Vec<str>, shut: Vec<str>, opened: bool, agent: bool }
+@derive(std.Json) struct PrefsRequest { group: str, then: str, hide_list: bool, hide_tree: bool, zoom: u64, sort: str, flip: bool, filters: Vec<str>, shut: Vec<str>, opened: bool, agent: bool, notify: bool }
