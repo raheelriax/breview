@@ -1,15 +1,24 @@
 """Private questions about a whole pull request. They are never shared or posted."""
 import asyncio, subprocess
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import localgit
 from agents import cli, comments, prompts, review, sdk
+from agents.workspace import Workspaces
+from api.answers import Answers
+from api.elsewhere import Elsewhere
+from api.repos import Repos
 from config import settings
 from pulls import diff, others
 from hosts import get
+from notes.store import Store
 
 
 class Chats:
+    def __init__(self, store: Store, cache: Path, repos: Repos, workspaces: Workspaces, answers: Answers, elsewhere: Elsewhere):
+        self.store, self.cache, self.repos, self.workspaces, self.answers, self.elsewhere = store, cache, repos, workspaces, answers, elsewhere
+
     def chat(self, args, emit):
         repo, number = self.repos[args["repo"]], int(args["number"])
         name, question = repo["name"], args["question"].strip()
@@ -50,7 +59,7 @@ class Chats:
             self.store.draft_from_chat(name, number, {**one, "origin": origin})
         return answer
 
-    def chats(self, args, emit):
+    def show(self, args, emit):
         repo, number = self.repos[args["repo"]], int(args["number"])
         if args["action"] == "copy":
             answer = next((c["answer"] for c in self.store.chat(repo["name"], number) if c["id"] == int(args["id"])), "")

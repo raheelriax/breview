@@ -131,7 +131,7 @@ class Reviews:
         if report:
             head = localgit.tree(clone, number)[0]
             self.store.answer_chat(self.store.ask_chat(name, number, prompt or "Review", head, 0, repo["save_notes"]), report)
-            self.emit_chat(clone, name, number, emit)
+            self.chats.emit_chat(clone, name, number, emit)
         return report
 
     def shares(self, repo) -> bool:

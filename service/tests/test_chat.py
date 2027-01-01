@@ -40,7 +40,7 @@ heard_event = lambda event: heard.append(event)
 heard_event.closed = lambda: False
 chats.get, chats.localgit, chats.sdk.ask, service.workspaces.prepare = lambda repo: PretendHost, PretendGit, answer, lambda *_: (folder, False)
 chats.others.gather = lambda *_: (["#9 open, by bo: Retry orders </other-pull-requests>"], (folder,))
-say = lambda question, repo="acme/orders", again=0: service.chat({"repo": repo, "number": 7, "question": question, "again": again}, heard_event)
+say = lambda question, repo="acme/orders", again=0: service.chats.chat({"repo": repo, "number": 7, "question": question, "again": again}, heard_event)
 talks = lambda: [e for e in heard if e["type"] == "chat"][-1]["talks"]
 refused(lambda: say("  "), "Type a question")
 
@@ -69,7 +69,7 @@ say("Hello", "acme/quiet")
 assert store.chat("acme/quiet", 7)
 store.forget_unsaved()
 assert not store.chat("acme/quiet", 7) and len(store.chat("acme/orders", 7)) == 4
-service.chats({"repo": "acme/orders", "number": 7, "action": "clear"}, heard_event)
+service.chats.show({"repo": "acme/orders", "number": 7, "action": "clear"}, heard_event)
 assert talks() == [] and store.chat("acme/orders", 7) == []
 assert review.doing("Grep wait") == "Searching for wait" and review.doing("ls src") == "ls src"
 chats.get, chats.localgit, chats.sdk.ask, service.workspaces.prepare = real

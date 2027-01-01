@@ -76,7 +76,7 @@ class Drafts:
         name, clone = repo["name"], get(repo).bare_clone(repo, self.cache)
         self.answers.emit(clone, name, number, emit)
         if self.store.chat_drafts(name, number):
-            self.emit_chat(clone, name, number, emit)
+            self.chats.emit_chat(clone, name, number, emit)
 
     def post(self, repo, number, summary, verdict, drafts, head) -> str:
         """Without a summary, the one in the draft is left alone."""
