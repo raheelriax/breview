@@ -18,4 +18,5 @@ ends = [diff.row("hunk", "f"), diff.row("del", "x", 9, 0), diff.row("note", "no 
 assert posting.places(ends)[3] == (10, 9), "a remark between the lines changes nothing"
 assert posting.spot(rows, "old", 2) == {"kind": "del", "old": 2, "new": 2}
 assert posting.build([], [], "", "approve", "h")["body"] == ""
+assert posting.build([{"path": "a", "from": "was", "rows": rows}], [d], "", "comment", "h")["body"] == "", "only GitHub needs a text, and GitLab would make a thread of it"
 assert posting.unread("ask @sam ![x](http://e.c) <img> `a` #12") == "ask @\u200bsam \\!\\[x\\]\\(http:\u200b//e.c\\) &lt;img&gt; \\`a\\` \\#12"

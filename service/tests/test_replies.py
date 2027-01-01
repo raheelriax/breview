@@ -114,3 +114,7 @@ for step in ("reply", "submit"):
 done, steps = review(submit=subprocess.TimeoutExpired("gh", 60))
 assert steps[-1] == "submit" and {*done.comments.values()} == {"unknown"} and "may still have" in done.error
 assert "Delete it there" in review(start=subprocess.TimeoutExpired("gh", 60))[0].error and "Delete it there" in review(reply=RuntimeError("No"), delete=RuntimeError("No"))[0].error
+for verdict, comments, body in (("comment", REVIEW["comments"], "Comments are on the lines below."), ("comment", [], ""), ("request_changes", [], "Comments are on the lines below."), ("approve", REVIEW["comments"], "")):
+    calls.clear(); broken.clear()
+    github.submit({"name": "o/r"}, 1, {**REVIEW, "verdict": verdict, "comments": comments, "body": ""})
+    assert calls[-1][1]["body"] == body, "GitHub wants a text for some reviews"
