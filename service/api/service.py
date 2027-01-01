@@ -1,5 +1,4 @@
 """What the app can ask for. Each group of requests has its own file."""
-import threading
 from pathlib import Path
 
 from agents import workspace
@@ -23,11 +22,10 @@ from config import settings
 from notes.store import Store
 
 
-class Service(Adding):
+class Service:
     def __init__(self, store: Store, cache: Path, config: Path = settings.CONFIG, folder: str = "", asked: str = ""):
-        self.store, self.cache, self.repos = store, cache, Repos(config, folder, asked)
+        self.store, self.repos = store, Repos(config, folder, asked)
         self.workspaces = workspace.Workspaces(cache)
-        self.stopping = threading.Event()
         self.answers = Answers(store, self.repos)
         self.pictures = Pictures(store, cache)
         self.updates = Updates(store, cache, config)
@@ -42,3 +40,4 @@ class Service(Adding):
         self.drafts = Drafts(store, cache, self.repos, self.answers, self.chats, self.pulls, self.overview)
         self.reviews = Reviews(store, cache, self.repos, self.workspaces, self.answers, self.chats, self.drafts)
         self.options = Options(cache, self.repos, self.answers, self.pulls)
+        self.adding = Adding(cache, self.repos, self.options)

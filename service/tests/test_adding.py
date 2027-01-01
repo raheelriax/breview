@@ -66,7 +66,7 @@ def asks(path, remote="", service="", connection=""):
 
 def send(action, **more):
     said = []
-    app.add({"action": action, "folders": [], "address": "", "into": "", "repo": "", "value": "", "open_repo": "", "open_number": 0, **more}, said.append)
+    app.adding.add({"action": action, "folders": [], "address": "", "into": "", "repo": "", "value": "", "open_repo": "", "open_number": 0, **more}, said.append)
     return said
 
 

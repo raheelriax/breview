@@ -89,8 +89,8 @@ try:
         return path, True
 
     GitHub.lookup = lookup
-    assert "was removed" in app.place("rr-home/notes")["text"] and settings.read(app.repos.config)["connections"] == [], "looking does not bring it back"
-    assert app.place("ghe.acme.example/acme/api")["action"] == "connect"
+    assert "was removed" in app.adding.place("rr-home/notes")["text"] and settings.read(app.repos.config)["connections"] == [], "looking does not bring it back"
+    assert app.adding.place("ghe.acme.example/acme/api")["action"] == "connect"
     back = ask(action="use", server="github.com", account="rr-home")
     assert back["rr-home@github.com"]["state"] == "done" and hosts.get(app.repos["rr-home/notes"]).connection.account == "rr-home"
     for wrong in ({"action": "remove", "id": "github.com"}, {"action": "use", "server": "github.com", "account": "stranger"}):

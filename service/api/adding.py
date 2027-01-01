@@ -5,6 +5,8 @@ from pathlib import Path
 
 import hosts, localgit
 from api.connections import remote_of
+from api.options import Options
+from api.repos import Repos
 from config import settings
 from hosts import remotes, steps
 
@@ -15,6 +17,9 @@ PATH = re.compile(r"[\w.-]+(/[\w.-]+)+")
 
 
 class Adding:
+    def __init__(self, cache: Path, repos: Repos, options: Options):
+        self.cache, self.repos, self.options, self.stopping = cache, repos, options, threading.Event()
+
     def add(self, args, emit):
         action, lock = args["action"], threading.Lock()
         hosts.ask_accounts_again()
