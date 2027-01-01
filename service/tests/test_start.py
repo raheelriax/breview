@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory() as folder:
             time.sleep(0.05)
         assert port.exists() and port.read_text(), "the service did not start"
         modes = {p.name: oct(p.stat().st_mode & 0o777) for p in (cache, cache / "sessions.sqlite", port)}
+        assert port.read_text().splitlines()[2:] == ["dark", server.motion(), "violet", "en"]
         assert modes == {"breview": "0o700", "sessions.sqlite": "0o600", "port": "0o600"}, modes
     finally:
         running.kill()

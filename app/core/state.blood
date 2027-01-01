@@ -40,6 +40,7 @@ pub struct State {
     tab: Tab = .Write
     preview: Option<Which> = .None
     theme: Theme
+    language: i18n.Locale
     tree: Vec<Leaf> = []
     rails: Vec<Vec<bool>> = []
     shut_folders: Vec<str> = []
@@ -259,7 +260,7 @@ fn empty_list(row: f32) -> ui.VList { ui.VList.from(MAX_ROWS, 0, [], [], LIST_ST
 
 fn new_state() -> State {
     State {
-        theme: theme_named(""), nav_list: empty_list(PR_ROW), files_list: empty_list(FILE_ROW), diff_list: empty_list(DIFF_ROW), agent_list: empty_list(FILE_ROW), repo_list: empty_list(FILTER_ROW), author_list: empty_list(FILTER_ROW),
+        theme: theme_named(""), language: language_named(""), nav_list: empty_list(PR_ROW), files_list: empty_list(FILE_ROW), diff_list: empty_list(DIFF_ROW), agent_list: empty_list(FILE_ROW), repo_list: empty_list(FILTER_ROW), author_list: empty_list(FILTER_ROW),
         listing: std.bytes.Bytes.new(), home_in: std.bytes.Bytes.new(), opening: std.bytes.Bytes.new(), asking: std.bytes.Bytes.new(), chat_in: std.bytes.Bytes.new(), picture_in: std.bytes.Bytes.new(), add_in: std.bytes.Bytes.new(), changing: std.bytes.Bytes.new(), status_in: std.bytes.Bytes.new(), version_in: std.bytes.Bytes.new(),
     }
 }

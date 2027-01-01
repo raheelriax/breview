@@ -1,0 +1,57 @@
+namespace breview
+
+priv fn in_settings(language: str) -> str {
+    "{\"type\": \"settings\", \"repo\": \"\", \"repos\": [], \"items\": [{\"key\": \"theme\", \"section\": \"Appearance\", \"label\": \"Theme\", \"about\": \"\", \"value\": \"dark\", \"own\": false, \"options\": []}, {\"key\": \"language\", \"section\": \"Appearance\", \"label\": \"Language\", \"about\": \"\", \"value\": \"$language\", \"own\": true, \"options\": [{\"value\": \"en\", \"label\": \"English\"}]}]}"
+}
+
+priv fn source_of(key: str, text: str) -> i18n.gen.SourceFile { i18n.gen.SourceFile { path: "$key.json", locale: .Some(key.clone()), source: text.clone() } }
+
+test "texts.blood is made from the texts as they are now" {
+    provide { std.sys.Host } {
+        match breview.languages.make(breview.languages.read()?) {
+            .Ok(text) => { assert text == std.sys.Fs.read_text(breview.languages.MADE)? }
+            .Err(why) => { assert why == "" }
+        }
+    }
+}
+
+test "a text that is missing in one language is refused by its key" {
+    match breview.languages.make([source_of("en", "{\"a\": \"One\", \"b\": \"Two\"}"), source_of("es", "{\"a\": \"Uno\"}")]) {
+        .Ok(_) => { assert false }
+        .Err(why) => { assert why.contains("es:b") }
+    }
+}
+
+test "choosing a language changes the words at once, and a page without the setting keeps it" {
+    let s = new_state()
+    assert tr.settings_title(spoken(s)) == "Settings"
+    change_event(mut s, in_settings("es"))?
+    assert tr.settings_title(spoken(s)) == "Ajustes" && s.items[0].options[0].label == "Oscuro" && setting_words(s, s.items[0]).0 == "Tema"
+    change_event(mut s, "{\"type\": \"settings\", \"repo\": \"a/b\", \"repos\": [], \"items\": []}")?
+    assert tr.settings_title(spoken(s)) == "Ajustes"
+    change_event(mut s, in_settings("fr"))?
+    assert tr.settings_title(spoken(s)) == "Réglages"
+    for gone in ["", "de", "not a language"] {
+        change_event(mut s, in_settings(gone))?
+        assert tr.settings_title(spoken(s)) == "Settings"
+    }
+}
+
+test "a setting without a translation keeps the words of the service" {
+    let s = new_state()
+    change_event(mut s, in_settings("es"))?
+    let x = s.items[0].clone()
+    x.key = "save_notes"
+    x.label = "Save notes"
+    assert setting_words(s, x).0 == "Save notes"
+}
+
+test "the words of the sidebar fit in every language" {
+    for key in breview.languages.LANGUAGES {
+        let named = language_named(key)
+        let l = i18n.Translator.for_locale(named)
+        for text in [tr.settings_appearance(l), tr.settings_connections(l), tr.settings_guide(l), tr.settings_about(l), tr.settings_all_repositories(l), tr.settings_add_repository(l)] {
+            assert text_width(text) + SPACE_10 + SPACE_8 * 2.0 + ICON_WIDTH < SIDEBAR
+        }
+    }
+}

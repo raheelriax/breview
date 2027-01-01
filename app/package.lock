@@ -17,12 +17,40 @@ Lock {
       path: "pkg/color"
     }
     LockedDep {
+      name: "decimal"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.28"
+      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+      hash: "blake3:992744add7e6f3988f56de7721a2575f4702796a19ef3696916824eddeaa8969"
+      path: "pkg/decimal"
+    }
+    LockedDep {
       name: "gpu"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
       commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
       hash: "blake3:14f987f5e5e323d6b967e596dc8ad8fe59b2482de8b419df4a7c73a579993510"
       path: "pkg/gpu"
+    }
+    LockedDep {
+      name: "html"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.28"
+      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+      hash: "blake3:7b44134901587554e30a2448af4589fe8e8bf7d1c7ee732c5e4f19dc48d4404c"
+      path: "pkg/html"
+    }
+    LockedDep {
+      name: "i18n"
+      url: "https://github.com/FernandoX7/blood-i18n.git"
+      version: "1.3.1"
+      ref: "refs/tags/v1.3.1"
+      commit: "1bc364bb8ac85bc705f9261c4dd553ac90b092f9"
+      hash: "blake3:b0bf3dd67f66f20f6a9d5c8b66514ca07b03a11c02cabd180686748186098177"
+      path: "pkg/i18n"
+      deps: ["decimal", "html"]
     }
     LockedDep {
       name: "motion"

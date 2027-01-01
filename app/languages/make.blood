@@ -1,0 +1,26 @@
+namespace breview.languages
+
+pub const LANGUAGES: [str; 3] = ["en", "es", "fr"]
+pub const MADE: str = "languages/texts.blood"
+
+/// The Blood file with one function per text, or why it cannot be made.
+pub fn make(sources: [i18n.gen.SourceFile]) -> Result<str, str> {
+    let made = i18n.gen.generate_from_sources(sources, i18n.gen.CodegenOptions { target_namespace: "breview.tr", base_locale: "en", output_path: MADE, ..i18n.gen.CodegenOptions.default() })
+    if made.file is .Some(f) { .Ok(f.content.clone()) } else { .Err(i18n.gen.render_diagnostics(made.diagnostics.view_of())) }
+}
+
+pub fn read() -> Vec<i18n.gen.SourceFile> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let out: Vec<i18n.gen.SourceFile> = []
+    for l in LANGUAGES { out.push(i18n.gen.SourceFile { path: "$l.json", locale: .Some(l.clone()), source: std.sys.Fs.read_text("languages/$l.json")? }) }
+    out
+}
+
+// Run in app after changing a text: blood run breview.languages.main
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        match make(read()?) {
+            .Ok(text) => { std.sys.write_text(MADE, text)?; 0 }
+            .Err(why) => { std.sys.Stdio.write_out("$why\n")?; 1 }
+        }
+    }
+}

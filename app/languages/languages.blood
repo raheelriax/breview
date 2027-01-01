@@ -1,0 +1,19 @@
+namespace breview
+
+const LANGUAGE_SETTING: str = "language"
+
+// A language that is not there is shown in English.
+fn language_named(key: str) -> i18n.Locale {
+    match (try i18n.Locale.parse(key)) { .Ok(l) => l, .Err(_) => language_named("en") }
+}
+
+fn spoken(s: State) -> i18n.Translator { i18n.Translator.for_locale(s.language) }
+
+// The name and the explanation of a setting. The service knows them in English only.
+fn setting_words(s: State, x: Item) -> (str, str) {
+    let l = spoken(s)
+    if x.key == LANGUAGE_SETTING { (tr.language_label(l), tr.language_about(l)) }
+    else if x.key == THEME_SETTING { (tr.theme_label(l), tr.theme_about(l)) }
+    else if x.key == TINT_SETTING { (tr.tint_label(l), tr.tint_about(l)) }
+    else { (x.label.clone(), x.about.clone()) }
+}

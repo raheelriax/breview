@@ -2,12 +2,12 @@ namespace breview
 
 const THEME_SETTING: str = "theme"
 
-pub struct Named { key: str, label: str, colours: Theme }
+pub struct Named { key: str, label: fn(i18n.Translator) -> str, colours: Theme }
 
 // The themes to choose from. The first one is used when the chosen one is missing.
 fn themes() -> Vec<Named> { [
-    Named { key: "dark", label: "Dark", colours: dark() },
-    Named { key: "light", label: "Light", colours: light() },
+    Named { key: "dark", label: tr.theme_dark, colours: dark() },
+    Named { key: "light", label: tr.theme_light, colours: light() },
 ] }
 
 fn theme_named(key: str) -> Theme {
@@ -16,8 +16,8 @@ fn theme_named(key: str) -> Theme {
     all[0].colours
 }
 
-fn theme_choices() -> Vec<Choice> {
+fn theme_choices(l: i18n.Translator) -> Vec<Choice> {
     let out: Vec<Choice> = []
-    for x in themes() { out.push(Choice { value: x.key.clone(), label: x.label.clone() }) }
+    for x in themes() { out.push(Choice { value: x.key.clone(), label: (x.label)(l).clone() }) }
     out
 }

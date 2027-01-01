@@ -1,0 +1,80 @@
+{
+  "settings": {
+    "title": "Ajustes",
+    "back": "Volver",
+    "appearance": "Apariencia",
+    "connections": "Conexiones",
+    "guide": "Guía de configuración",
+    "about": "Acerca de",
+    "all_repositories": "Todos los repositorios",
+    "add_repository": "Añadir repositorio",
+    "remove_repository": "Quitar de BReview",
+    "use_default": "Restablecer"
+  },
+  "language": {
+    "label": "Idioma",
+    "about": "El idioma de BReview. Lo que aún no está traducido sigue en inglés."
+  },
+  "theme": {
+    "label": "Tema",
+    "about": "Los colores de la aplicación.",
+    "dark": "Oscuro",
+    "light": "Claro"
+  },
+  "tint": {
+    "label": "Color del agente",
+    "about": "Marca todo lo que escribe el agente y los botones que le preguntan algo.",
+    "violet": "Violeta",
+    "blue": "Azul",
+    "teal": "Verde azulado",
+    "green": "Verde",
+    "orange": "Naranja",
+    "pink": "Rosa",
+    "grey": "Gris"
+  },
+  "appearance": {
+    "about": "El aspecto de BReview en este Mac.",
+    "colours": "Colores",
+    "pictures": "Imágenes",
+    "preview": "Vista previa"
+  },
+  "picture": {
+    "mine": "Mi imagen",
+    "mine_about": "Se muestra junto a tus comentarios solo en BReview.",
+    "mine_about_service": "Se muestra junto a tus comentarios solo en BReview. {service} conserva tu imagen de {service}.",
+    "agent": "Imagen del agente",
+    "agent_about": "Se muestra junto a todo lo que escribe el agente. Solo tú ves tu elección.",
+    "change": "Cambiar",
+    "from_service": "Imagen de {service}",
+    "icons": "Iconos incluidos",
+    "choose": "Elegir imagen",
+    "choose_another": "Elegir otra imagen"
+  },
+  "look": {
+    "initials": "Iniciales",
+    "image": "Tu imagen",
+    "person": "Persona",
+    "sparkle": "Destello",
+    "wand": "Varita",
+    "star": "Estrella",
+    "bolt": "Rayo",
+    "flame": "Llama",
+    "leaf": "Hoja",
+    "moon": "Luna",
+    "eye": "Ojo",
+    "cube": "Cubo",
+    "hexagon": "Hexágono",
+    "chip": "Chip",
+    "terminal": "Terminal"
+  },
+  "sample": {
+    "agent": "Agente",
+    "bug": "Posible error",
+    "lines": "líneas 44–46 · solo tú ves esto",
+    "note": "Un reintento puede reembolsar dos veces. Si la primera solicitud llega al proveedor pero la respuesta tarda demasiado, se envía otra vez el mismo reembolso.",
+    "you_asked": "Preguntaste",
+    "question": "¿El proveedor acepta una clave de idempotencia?",
+    "private": "privado",
+    "answer": "Sí, para los cobros, pero todavía no para los reembolsos."
+  }
+}
