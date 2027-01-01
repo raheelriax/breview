@@ -20,7 +20,7 @@ tar --no-xattrs --uid 0 --gid 0 --uname root --gname wheel -czf "$out/$name-arm6
 sum=$(shasum -a 256 "$out/$name-arm64.tar.gz" | cut -d' ' -f1)
 cat > "$out/breview.rb" <<FORMULA
 class Breview < Formula
-  desc "Review GitHub pull requests next to your own coding agent"
+  desc "Review pull requests next to your own coding agent"
   homepage "https://github.com/raheelriax/breview"
   url "https://github.com/raheelriax/breview/releases/download/v$version/$name-arm64.tar.gz"
   sha256 "$sum"
