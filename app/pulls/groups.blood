@@ -65,6 +65,8 @@ fn list_event(mut s: State, line: str) fails { std.json.Bad } {
         s.then = group_named(e.then)
         s.hide_list = e.hide_list
         s.hide_tree = e.hide_tree
+        s.list_wide = e.list_wide.to_f32()
+        s.tree_wide = e.tree_wide.to_f32()
         s.zoom = e.zoom
         s.agent_on = e.agent
         s.notify = e.notify

@@ -153,7 +153,7 @@ fn draw_home(s: State, mut v: ui.View<Msg>) {
     v.col("home", ui.Box { w: .Fill, h: .Fill, gap: SPACE_16, pad: ui.Insets { left: edge, right: edge, top: if narrow(s) { SPACE_20 } else { SPACE_24 } } }) { mut v =>
         v.row("title", ui.Box { gap: SPACE_12, align: .End }) { mut v =>
             v.text("t", "Home", v.style(words(.PageTitle, t.text)))
-            v.text("d", if picked_in(s, "repo").is_empty() { s.home.date.clone() } else { "${s.home.date} · ${chip_text("repo", picked_in(s, "repo"))}" }, dim)
+            v.text("d", if picked_in(s, "repo").is_empty() { s.home.date.clone() } else { "${s.home.date} · ${chip_text("repo", picked_in(s, "repo"), chip_room(s))}" }, dim)
         }
         if s.home.known.is_empty() && s.home.reach == "loading" && !busy { draw_home_waiting(s, mut v); return }
         draw_numbers(s, mut v)
