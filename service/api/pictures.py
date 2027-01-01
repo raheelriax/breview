@@ -3,6 +3,7 @@ import os, re, struct, subprocess, tempfile, time
 from pathlib import Path
 
 from hosts import CONNECTIONS, having
+from notes.store import Store
 
 SIDE = 64
 LOGO = Path(__file__).resolve().parents[2] / "assets/logo.rgba"
@@ -72,6 +73,9 @@ def person(name: str):
 
 
 class Pictures:
+    def __init__(self, store: Store, cache: Path):
+        self.store, self.cache = store, cache
+
     def picture(self, name, origin, login, emit):
         place = self.cache / "pictures"
         path = (place / origin.connection.server if " " in name else place) / f"{login.lower()}.rgba"
@@ -97,7 +101,7 @@ class Pictures:
               "agent": self.store.pref("agent_picture", "sparkle"), "mark": self.store.pref("agent_mark", "sparkle"),
               "wrong_for": who, "wrong": wrong})
 
-    def pictures(self, args, emit):
+    def show(self, args, emit):
         action, who, value = args["action"], args.get("who", ""), args.get("value", "")
         if action in ("choose", "image") and who not in CHOICES:
             raise ValueError("Unknown picture")

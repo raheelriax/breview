@@ -42,7 +42,7 @@ origin.picture = lambda login: fetched.append(login) or wide
 
 def ask(**args):
     events = []
-    service.pictures(args, events.append)
+    service.pictures.show(args, events.append)
     return [e["name"] for e in events if e["type"] == "picture"], [e for e in events if e["type"] == "looks"][-1]
 
 

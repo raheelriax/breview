@@ -25,7 +25,7 @@ from notes.store import Store, taken
 ASKED = re.compile(rf"({settings.REPO.pattern})#\d+")
 
 
-class Service(Pulls, Overview, Options, Drafts, Reviews, Questions, Chats, Elsewhere, Home, Pictures, Standing, Updates, Connections, Adding):
+class Service(Pulls, Overview, Options, Drafts, Reviews, Questions, Chats, Elsewhere, Home, Standing, Updates, Connections, Adding):
     def __init__(self, store: Store, cache: Path, config: Path = settings.CONFIG, folder: str = "", asked: str = ""):
         self.store, self.cache, self.config, self.folder = store, cache, config, folder
         self.workspaces, self.posting = workspace.Workspaces(cache), threading.Lock()
@@ -33,6 +33,7 @@ class Service(Pulls, Overview, Options, Drafts, Reviews, Questions, Chats, Elsew
         self.changing, self.updating, self.stopping, self.visiting = threading.Lock(), threading.Lock(), threading.Event(), []
         if named := ASKED.fullmatch(asked):
             self.visiting.append({"name": named[1]})
+        self.pictures = Pictures(store, cache)
         self.load()
 
     def notes(self, repo, number, tree, head, paths) -> list[dict]:
