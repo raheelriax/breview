@@ -1,12 +1,17 @@
 """Checking for a new version of BReview, installing it, and what is open while the app restarts."""
-import subprocess
+import subprocess, threading
+from pathlib import Path
 
 from config import settings, updates
+from notes.store import Store
 
 KEPT, HIDDEN = "kept", "hidden_version"
 
 
 class Updates:
+    def __init__(self, store: Store, cache: Path, config: Path):
+        self.store, self.cache, self.config, self.updating = store, cache, config, threading.Lock()
+
     def update(self, args, emit):
         """Says which version there is. Installs it when asked to, or on its own when the setting is on."""
         if args["action"] == "hide":

@@ -1,5 +1,5 @@
 """Checking for a new version and installing it, with a made-up Homebrew."""
-import plistlib, tempfile, threading
+import plistlib, tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -40,8 +40,7 @@ def copy(latest, does="true", auto=None, brewed=True, linked="1.0.0", latest_err
         (home / "bin").mkdir()
         (home / "bin/brew").write_text(BREW.format(home=home, does=does.format(home=home)))
         (home / "bin/brew").chmod(0o755)
-        app = Updates()
-        app.config, app.cache, app.updating, app.store = home / "config.json", home, threading.Lock(), Store(home / "s.sqlite")
+        app = Updates(Store(home / "s.sqlite"), home, home / "config.json")
         if auto is not None:
             settings.save({"defaults": {"auto_update": auto}}, app.config)
 
@@ -110,8 +109,7 @@ with copy("3.0.0", "exit 1", linked="2.0.0") as ask:
     assert ask()[0] == ["installing", "ready"], "a failed newer version does not hide the one that waits"
 
 with tempfile.TemporaryDirectory() as folder:
-    app, seen = Updates(), []
-    app.store = Store(Path(folder) / "s.sqlite")
+    app, seen = Updates(Store(Path(folder) / "s.sqlite"), Path(folder), Path(folder) / "config.json"), []
     app.update({"action": "hide", "version": "2.0.0"}, seen.append)
     assert app.store.pref("hidden_version", "") == "2.0.0" and not seen
     app.keep({"action": "keep", "text": "{}"}, seen.append)
