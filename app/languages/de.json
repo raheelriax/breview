@@ -33,7 +33,7 @@
     "grey": "Grau"
   },
   "appearance": {
-    "about": "So sieht BReview auf diesem Mac aus.",
+    "about": "So sieht BReview auf diesem Computer aus.",
     "colours": "Farben",
     "pictures": "Bilder",
     "preview": "Vorschau"
@@ -111,8 +111,8 @@
     "hide": "Ausblenden",
     "open_connection": "Verbindung öffnen",
     "signed_out": "Melde dich bei {name} erneut an. Die Pull Requests sind vom letzten Stand.",
-    "offline": "{name} ist nicht erreichbar. Was auf diesem Mac liegt, wird weiter angezeigt.",
-    "offline_one": "Ein Dienst ist nicht erreichbar. Was auf diesem Mac liegt, wird weiter angezeigt.",
+    "offline": "{name} ist nicht erreichbar. Was auf diesem Computer liegt, wird weiter angezeigt.",
+    "offline_one": "Ein Dienst ist nicht erreichbar. Was auf diesem Computer liegt, wird weiter angezeigt.",
     "clear": "Alles erledigt",
     "clear_about": "Nichts wartet auf dich und nichts muss noch gesendet werden.",
     "clear_submit": "Nichts muss noch gesendet werden.",

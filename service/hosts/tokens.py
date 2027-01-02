@@ -1,38 +1,27 @@
-"""Tokens that BReview keeps itself, in the Mac's Keychain. They are never in a file, a log or a command line."""
-import base64, json, subprocess, threading
+"""Tokens that BReview keeps itself, in the vault of the computer. They are never in a file, a log or a command line."""
+import base64, json, threading
 from datetime import date, datetime
 
-ITEM, LONGEST, SOON = "BReview", 4000, 14
+import platforms
+
+SOON = 14
 FORMS = ("%d %b %Y", "%d %B %Y", "%Y-%m-%d")
 CHANGING = threading.Lock()
 
 
-def security(*args, send: str = "") -> subprocess.CompletedProcess:
-    return subprocess.run(["security", *args], input=send, capture_output=True, text=True, timeout=30)
-
-
 def kept(server: str) -> dict[str, dict]:
     """What is kept for a server, by account."""
-    try:
-        done = security("find-generic-password", "-s", ITEM, "-a", server, "-w")
-    except OSError:
+    if not platforms.here().features.secrets:
         return {}
-    if done.returncode == 44 or not done.returncode and not done.stdout.strip():
-        return {}
-    if done.returncode:
-        raise RuntimeError("The Keychain did not give BReview your token. Unlock it, then test again")
-    return json.loads(base64.b64decode(done.stdout))
+    text = platforms.here().secret(server)
+    return json.loads(base64.b64decode(text)) if text else {}
 
 
 def write(server: str, accounts: dict[str, dict]):
-    """The command goes in through stdin, where no other program can see it."""
-    text = base64.b64encode(json.dumps(accounts).encode()).decode()
-    line = f'add-generic-password -U -s "{ITEM}" -a "{server}" -w "{text}"\n'
-    if len(line) > LONGEST:
-        raise RuntimeError("This token is too long to keep")
-    security("-i", send=line)
+    platforms.here().require("secrets", "keep a token")
+    platforms.here().keep_secret(server, base64.b64encode(json.dumps(accounts).encode()).decode())
     if kept(server) != accounts:
-        raise RuntimeError("The Keychain did not keep the token. Unlock it, then try again")
+        raise RuntimeError(f"The token was not kept in {platforms.here().vault}. Unlock it, then try again")
 
 
 def keep(server: str, account: str, given: dict):
@@ -46,7 +35,7 @@ def forget(server: str, account: str):
         if left:
             write(server, left)
         else:
-            security("delete-generic-password", "-s", ITEM, "-a", server)
+            platforms.here().forget_secret(server)
 
 
 def expiry(text: str) -> str:

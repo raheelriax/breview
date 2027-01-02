@@ -1,0 +1,59 @@
+namespace breview
+
+// Blood draws the symbols of macOS elsewhere with characters, but has none for these.
+fn sign_for(name: str) -> Option<str> {
+    if name == ICON_AGENT { return .Some("✦") }
+    if name == ICON_WAND { return .Some("✧") }
+    if name == ICON_LEAF { return .Some("❧") }
+    if name == ICON_MOON { return .Some("☾") }
+    if name == ICON_EYE { return .Some("◉") }
+    if name == ICON_CUBE { return .Some("❒") }
+    if name == ICON_HEXAGON { return .Some("⌬") }
+    if name == ICON_CHIP { return .Some("▦") }
+    if name == ICON_PHOTO { return .Some("▣") }
+    if name == ICON_TREE { return .Some("◧") }
+    if name == ICON_FOLD_ALL { return .Some("⊟") }
+    if name == ICON_UNFOLD_ALL { return .Some("⊞") }
+    if name == ICON_WARNING { return .Some("⚠") }
+    if name == ICON_PR_OPEN { return .Some("⎇") }
+    if name == ICON_PR_DRAFT { return .Some("✎") }
+    if name == ICON_PR_MERGED { return .Some("⇶") }
+    if name == ICON_FILE_ADDED { return .Some("⊞") }
+    if name == ICON_FILE_CHANGED { return .Some("⊡") }
+    if name == ICON_FILE_DELETED { return .Some("⊟") }
+    if name == ICON_FILE_RENAMED { return .Some("⇨") }
+    if name == ICON_AGENT_PANEL { return .Some("◨") }
+    if name == ICON_UNIFIED { return .Some("▭") }
+    if name == ICON_SPLIT { return .Some("◫") }
+    if name == ICON_FILTER { return .Some("▿") }
+    if name == ICON_SORT { return .Some("⇅") }
+    if name == ICON_GROUP { return .Some("☰") }
+    if name == ICON_COPY_HERE { return .Some("▤") }
+    if name == ICON_FOLDER_ADD { return .Some("⊞") }
+    if name == ICON_SERVER { return .Some("▤") }
+    if name == ICON_KEY { return .Some("⚷") }
+    if name == ICON_COMMENT { return .Some("✎") }
+    if name == ICON_TALK { return .Some("❞") }
+    if name == ICON_OPEN { return .Some("↗") }
+    if name == ICON_STEP { return .Some("○") }
+    if name == ICON_STEP_OPTIONAL { return .Some("◌") }
+    if name == ICON_HEADING { return .Some("H") }
+    if name == ICON_BOLD { return .Some("B") }
+    if name == ICON_ITALIC { return .Some("I") }
+    if name == ICON_QUOTE { return .Some("❝") }
+    if name == ICON_CODE { return .Some("‹›") }
+    if name == ICON_BULLETS { return .Some("•") }
+    if name == ICON_NUMBERS { return .Some("№") }
+    if name == ICON_TASKS { return .Some("☑") }
+    if name == ICON_SUGGEST { return .Some("±") }
+    if name == ICON_MENTION { return .Some("@") }
+    if name == ICON_REFERENCE { return .Some("#") }
+    if name == ICON_CHECKS_FAILED { return .Some("✖") }
+    if name == ICON_CHECKS_RUNNING { return .Some("◐") }
+    if name == ICON_CONFLICT { return .Some("↯") }
+    if name == ICON_OFFLINE { return .Some("⊘") }
+    if name == ICON_SIGN_IN { return .Some("⚠") }
+    .None
+}
+
+fn drawn_sign(name: str) -> Option<str> { if std.os.target() is .MacOs { .None } else { sign_for(name) } }

@@ -1,7 +1,27 @@
 #!/bin/bash
-# Usage: breview install. Adds BReview to the Applications folder, so Spotlight can open it
+# Usage: breview install. Adds BReview to the apps of this computer, so Spotlight or the app menu can open it
 set -euo pipefail
 here=$(cd "$(dirname "$(realpath "$0")")" && pwd)
+if [ "$(uname)" != Darwin ]; then
+  data="${XDG_DATA_HOME:-$HOME/.local/share}"
+  start="$data/breview/start" entry="$data/applications/breview.desktop"
+  mkdir -p "$data/breview" "$data/applications"
+  cp "$here/assets/logo.png" "$data/breview/logo.png"
+  {
+    echo '#!/bin/bash'
+    printf 'export PATH=%q\nhere=%q\nlog=%q\n' "$PATH" "$here" "$data/breview/breview.log"
+    cat <<'LAUNCHER'
+tell() { notify-send BReview "$1" 2>/dev/null || true; }
+if pgrep -x breview >/dev/null; then tell "BReview is already open."; exit; fi
+cd "$HOME"
+"$here/run.sh" >"$log" 2>&1 || tell "BReview could not start: $(tail -n 5 "$log")"
+LAUNCHER
+  } > "$start"
+  chmod +x "$start"
+  printf '[Desktop Entry]\nType=Application\nName=BReview\nComment=Review pull requests next to your own agent\nExec="%s"\nIcon=%s\nTerminal=false\nCategories=Development;\n' "$start" "$data/breview/logo.png" > "$entry"
+  echo "Installed $entry. Open BReview from your app menu."
+  exit
+fi
 case "$here" in */Cellar/breview/*/libexec) here="${here%/Cellar/*}/opt/breview/libexec" ;; esac
 if [ -d "$here/app" ]; then app="$here/build.noindex/BReview.app"; else app="$here/BReview.app"; fi
 target="$HOME/Applications/BReview.app"

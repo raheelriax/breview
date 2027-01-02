@@ -209,11 +209,11 @@ fn draw_adding(s: State, mut v: ui.View<Msg>) {
     v.scroll("adding", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge, right: edge, top: SPACE_32, bottom: SPACE_32 } }) { mut v =>
         if !s.picking.is_empty() { v.on_click(Msg.CloseMenus) }
         v.text("t", "Add repository", v.style(words(.PageTitle, t.text)))
-        v.text_box("about", if s.adding_by == AddBy.Name { "For a repository that has no folder on this Mac." } else { "BReview reads the remote of each folder to find where its pull requests are." }, .Fill, .Hug, v.style(words(.Body, t.muted)))
+        v.text_box("about", if s.adding_by == AddBy.Name { "For a repository that has no folder on this computer." } else { "BReview reads the remote of each folder to find where its pull requests are." }, .Fill, .Hug, v.style(words(.Body, t.muted)))
         if !s.notice.is_empty() { v.text_box("notice", s.notice, .Fill, .Hug, v.style(words(.Body, t.pending))) }
         v.row("how", ui.Box { min_h: CONTROL, align: .Center, pad: ui.Insets { top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
             v.row("by", track(SEGMENT, v.style(fill(t.control).with_radius(RADIUS)))) { mut v =>
-                if s.can.pick { segment(mut v, t, "local", "", "Folder on this Mac", s.adding_by == AddBy.Folder, SEGMENT, Msg.AddWith { by: .Folder }) }
+                if s.can.pick { segment(mut v, t, "local", "", "Folder on this computer", s.adding_by == AddBy.Folder, SEGMENT, Msg.AddWith { by: .Folder }) }
                 segment(mut v, t, "clone", "", "Clone with SSH", s.adding_by == AddBy.Clone, SEGMENT, Msg.AddWith { by: .Clone })
                 segment(mut v, t, "name", "", "By name", s.adding_by == AddBy.Name, SEGMENT, Msg.AddWith { by: .Name })
             }
@@ -256,7 +256,7 @@ fn draw_place(s: State, mut v: ui.View<Msg>) {
     v.row("place", ui.Box { pad: ui.Insets { top: SPACE_24, bottom: SPACE_8 } }) { mut v => v.text("t", "Repository", v.style(words(.Section, t.text))) }
     let here = !p.folder.is_empty() && p.problem.is_empty()
     place_row(mut v, t, "local", "Folder", { mut v =>
-        if !p.problem.is_empty() { told_line(mut v, t, "gone", "failed", p.problem) } else if here { v.text_box("p", p.folder, .Fill, .Fixed { pt: LINE }, code) } else { v.text("p", if waiting { "Checking…" } else { "No folder on this Mac. BReview keeps its own copy of the code." }, dim) }
+        if !p.problem.is_empty() { told_line(mut v, t, "gone", "failed", p.problem) } else if here { v.text_box("p", p.folder, .Fill, .Fixed { pt: LINE }, code) } else { v.text("p", if waiting { "Checking…" } else { "No folder on this computer. BReview keeps its own copy of the code." }, dim) }
     }, { mut v =>
         if waiting && p.folder.is_empty() { return }
         if here && s.can.reveal { button(mut v, t, "show", "Show in ${s.can.files}", Msg.Reveal { path: p.path.clone() }) }

@@ -34,7 +34,7 @@ ALL = (
             (("claude-haiku-5-5", "Haiku 5.5"), ("claude-sonnet-5-6", "Sonnet 5.6"), ("claude-opus-5-6", "Opus 5.6")), agent="claude"),
     setting("codex_model", "Agent", "Codex model", "Leave empty to use the one Codex picks.", "", (), agent="codex"),
     setting("opencode_model", "Agent", "OpenCode model", "As provider/model. Run opencode models to list them.", "", (), agent="opencode"),
-    setting("ollama_model", "Agent", "Ollama model", "A model that supports tools. Names with cloud in them run on Ollama's servers, not on this Mac.", "", (), agent="ollama"),
+    setting("ollama_model", "Agent", "Ollama model", "A model that supports tools. Names with cloud in them run on Ollama's servers, not on this computer.", "", (), agent="ollama"),
     setting("reuse_answers", "Agent", "Reuse saved answers", "The same question on unchanged code gets the saved answer without asking the agent again.", True),
     setting("use_index", "Agent", "Index the code", "Helps Claude and Ollama find callers; the others search the files. When off, it searches the files instead and nothing is indexed.", True),
     setting("diff_view", "Reviewing", "Diff view", "Split shows the old and the new file side by side when there is room.", "unified",
@@ -106,7 +106,7 @@ def resolve(config: dict, repo: dict) -> dict:
 
 
 def unattended(repo: dict) -> bool:
-    """True when what the agent writes leaves this Mac before the reviewer has read it."""
+    """True when what the agent writes leaves this computer before the reviewer has read it."""
     return repo["after_review"] == "post" or (repo["share"] and repo["save_notes"])
 
 

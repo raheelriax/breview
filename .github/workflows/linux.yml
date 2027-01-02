@@ -1,7 +1,7 @@
 name: Linux
 on:
   pull_request:
-    paths: [app/**, service/**, .github/workflows/linux.yml]
+    paths: [app/**, service/**, "*.sh", .github/workflows/linux.yml]
 permissions:
   contents: read
 concurrency:
@@ -12,7 +12,7 @@ jobs:
   window:
     name: Linux window
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       BLOOD_VERSION: 0.0.28
       BLOOD_SHA256: 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
@@ -25,7 +25,7 @@ jobs:
       - name: Install what Blood's window needs
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy clang-19 lld-19 pkg-config libwayland-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-randr0-dev mesa-vulkan-drivers xvfb imagemagick x11-utils fonts-dejavu
+          sudo apt-get install -qy clang-19 lld-19 pkg-config libwayland-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-randr0-dev mesa-vulkan-drivers xvfb imagemagick desktop-file-utils fonts-dejavu
           mkdir -p "$RUNNER_TEMP/bin" "$HOME/.blood/toolchains/v$BLOOD_VERSION"
           ln -s /usr/bin/clang-19 "$RUNNER_TEMP/bin/clang"
           ln -s /usr/bin/ld.lld-19 "$RUNNER_TEMP/bin/ld.lld"
@@ -38,28 +38,37 @@ jobs:
           sudo ldconfig
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           echo "$HOME/.blood/toolchains/v$BLOOD_VERSION" >> "$GITHUB_PATH"
-      - name: Build
-        run: blood build breview.main --dev -o "$RUNNER_TEMP/breview"
-        working-directory: app
-      - name: Open the window
+      - name: Pack
         run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/python" -m pip install -q --disable-pip-version-check --require-hashes --only-binary :all: -r service/requirements.txt
+          git config --global user.name ci && git config --global user.email ci@example.com
+          ./release.sh
+          mkdir "$RUNNER_TEMP/packed"
+          tar -xzf build.noindex/release/breview-*-linux-x86_64.tar.gz -C "$RUNNER_TEMP/packed" --strip-components 1
+          sudo mv /usr/local/lib/libwgpu_native.so "$RUNNER_TEMP/moved.so"
+      - name: Install and open it
+        run: |
+          here="$RUNNER_TEMP/packed"
+          "$here/run.sh" install
+          desktop-file-validate ~/.local/share/applications/breview.desktop
           Xvfb :9 -screen 0 1560x1000x24 & export DISPLAY=:9
           sleep 2
-          "$RUNNER_TEMP/venv/bin/python" service/main.py "$RUNNER_TEMP/port" "$PWD" & service=$!
-          "$RUNNER_TEMP/breview" "$RUNNER_TEMP/port" dark & window=$!
+          cd "$HOME"
+          ~/.local/share/breview/start &
           sleep 25
           import -window root "$RUNNER_TEMP/window.png"
-          xwininfo -root -tree | tee "$RUNNER_TEMP/windows.txt"
-          kill -0 "$service"
-          kill -0 "$window"
+          cat ~/.local/share/breview/breview.log
+          pgrep -x breview
           [ "$(identify -format %k "$RUNNER_TEMP/window.png")" -gt 50 ]
+          pkill -x breview && sleep 2
+          echo y | "$here/run.sh" uninstall
+          [ ! -e ~/.local/share/breview ]
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: window
-          path: |
-            ${{ runner.temp }}/window.png
-            ${{ runner.temp }}/windows.txt
+          path: ${{ runner.temp }}/window.png
           if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: breview-linux-x86_64
+          path: build.noindex/release/*.tar.gz

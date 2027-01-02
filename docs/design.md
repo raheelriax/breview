@@ -138,10 +138,14 @@ that they cannot. There are two contracts, because the window and the service ar
 | Choose folders and files | Yes | No, repositories are cloned or added by name | Yes |
 | Show in the file manager | Yes | No | Yes |
 | Notifications | Yes | No | No |
+| Keep a Bitbucket token | Keychain | With secret-tool | No |
 
 To add one: write both adapters, add a branch to `find` in `service/platforms/__init__.py` and one to `main`.
 
-Still only for macOS: the scripts that run, install and release BReview, updating from the app, and the install commands in the setup guide.
+- Blood has no Linux or Windows shape for some of the macOS symbols. `app/platforms/signs.blood` gives a character for each of those.
+- `run.sh`, `install.sh`, `uninstall.sh` and `release.sh` work on macOS and Linux. On Linux the archive brings its own `libwgpu_native.so`.
+
+Still missing: scripts for Windows, and updating from the app outside Homebrew.
 
 ## Themes
 

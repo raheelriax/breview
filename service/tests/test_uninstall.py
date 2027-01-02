@@ -1,8 +1,9 @@
-import shutil, subprocess, tempfile
+import shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 SCRIPT = Path(__file__).parents[2] / "uninstall.sh"
-GONE = ("Applications/BReview.app/x", "Library/Application Support/breview/venv/x", "Library/Logs/breview.log", ".cache/breview/repos/x", ".cache/breview/index/x", ".cache/breview/worktrees/x", ".cache/breview/others/x")
+APP = ("Applications/BReview.app/x", "Library/Application Support/breview/venv/x", "Library/Logs/breview.log") if sys.platform == "darwin" else (".local/share/applications/breview.desktop", ".local/share/breview/venv/x")
+GONE = (*APP, ".cache/breview/repos/x", ".cache/breview/index/x", ".cache/breview/worktrees/x", ".cache/breview/others/x")
 MINE = (".config/breview/config.json", ".cache/breview/sessions.sqlite", ".cache/breview/pictures/own/me.rgba")
 OTHER = ("Applications/Other.app/x", ".cache/other/x", ".config/other/x")
 

@@ -1,7 +1,10 @@
 """The launcher starts the version Homebrew installed meanwhile, when the app asks for a restart. Tabs come from the app itself."""
-import os, shutil, subprocess, tempfile
+import os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
+MAC = sys.platform == "darwin"
+PROGRAM = "BReview.app/Contents/MacOS/breview" if MAC else "breview"
+DATA = "Library/Application Support" if MAC else ".local/share"
 RUN = Path(__file__).parents[2] / "run.sh"
 SERVICE = '#!/bin/bash\necho "$4" >> "$HOME/services"\necho ready > "$2"\ntrap "echo stopped >> $HOME/services; exit" TERM\nwhile :; do sleep 0.05; done\n'
 
@@ -18,16 +21,16 @@ def launch(code: int):
         home = Path(folder).resolve()
         for version, quits in (("1.0", code), ("2.0", 0)):
             place = home / "Cellar/breview" / version / "libexec"
-            script(place / "BReview.app/Contents/MacOS/breview", f'#!/bin/bash\nuntil [ -s "$1" ]; do sleep 0.05; done\necho "{version} ${{3:-}}" >> "$HOME/opened"\nexit {quits}\n')
+            script(place / PROGRAM, f'#!/bin/bash\nuntil [ -s "$1" ]; do sleep 0.05; done\necho "{version} ${{3:-}}" >> "$HOME/opened"\nexit {quits}\n')
             shutil.copy(RUN, place)
             (place / "service").mkdir()
             (place / "service/requirements.txt").touch()
-        venv = home / "Library/Application Support/breview/venv"
+        venv = home / DATA / "breview/venv"
         script(venv / "bin/python", SERVICE)
         (venv / "installed").touch()
         (home / "opt").mkdir()
         (home / "opt/breview").symlink_to("../Cellar/breview/2.0")
-        done = subprocess.run([home / "Cellar/breview/1.0/libexec/run.sh", "o/r#1"], env={**os.environ, "HOME": str(home), "TMPDIR": str(home)}, timeout=30, capture_output=True, text=True)
+        done = subprocess.run([home / "Cellar/breview/1.0/libexec/run.sh", "o/r#1"], env={**os.environ, "HOME": str(home), "XDG_DATA_HOME": "", "TMPDIR": str(home)}, timeout=30, capture_output=True, text=True)
         left = [p.name for p in home.glob("tmp.*")]
         return (home / "opened").read_text().split("\n")[:-1], (home / "services").read_text().split().count("o/r#1"), done.returncode, left
 

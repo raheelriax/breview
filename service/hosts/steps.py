@@ -2,7 +2,7 @@
 import os, re, subprocess
 from pathlib import Path
 
-import localgit
+import localgit, platforms
 from hosts.contract import Origin
 from hosts.remotes import Remote
 
@@ -21,15 +21,15 @@ def told(remote: Remote, worked: bool, said: str) -> dict:
     if worked:
         return step(title, "done", f"Your key works for {host}.")
     if "IDENTIFICATION HAS CHANGED" in said:
-        return step(title, "failed", f"The fingerprint of {host} is not the one this Mac knows. Do not connect until the people who run it confirm the new one.")
+        return step(title, "failed", f"The fingerprint of {host} is not the one this computer knows. Do not connect until the people who run it confirm the new one.")
     if "Host key verification failed" in said:
         place = " ".join(filter(None, (remote.port and f"-p {remote.port}", f"{remote.user}@{host}" if remote.user else host)))
-        return step(title, "attention", "Connect once in Terminal and check the fingerprint. BReview never trusts a new server by itself.", f"ssh -T {place}")
+        return step(title, "attention", "Connect once in a terminal and check the fingerprint. BReview never trusts a new server by itself.", f"ssh -T {place}")
     if any(words in said for words in SILENT):
         return step(title, "failed", f"{host} does not answer. If it needs a VPN, connect that first.")
     if "Permission denied" in said or "Too many authentication failures" in said:
         if locked := ACCEPTED.search(said):
-            return step(title, "attention", "Your key is locked. Add it to the Mac's Keychain once.", f"ssh-add --apple-use-keychain {short(locked[1])}")
+            return step(title, "attention", "Your key is locked. Unlock it once.", f"{platforms.here().unlock} {short(locked[1])}")
         return step(title, "failed", f"{host} did not accept your key. Add your public key to your account there, then test again.", key=public_key(host))
     return step(title, "attention", f"Your key works for {host}, but it cannot read {remote.path}.")
 

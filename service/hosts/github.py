@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
-import localgit
+import localgit, platforms
 from hosts import github_status
 from hosts.answers import Comment, Description, OwnComment, PullRequest, RecentPull, Remark, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
 from hosts.contract import Connection, Features, Origin, Silent
@@ -172,7 +172,7 @@ class GitHub(Origin):
 
     def setup_steps(self) -> list[dict]:
         return [
-            {"title": "Install the GitHub CLI", "about": "Run this in Terminal.", "command": "brew install gh", "check": lambda: bool(shutil.which("gh")), "link": "https://cli.github.com"},
+            {"title": "Install the GitHub CLI", "about": platforms.here().how_to_install, "command": platforms.here().installs.get("gh", ""), "check": lambda: bool(shutil.which("gh")), "link": "https://cli.github.com"},
             {"title": f"Sign in to {self.name}", "about": "It opens your browser. Your SSH keys stay as they are.", "command": f"gh auth login --hostname {self.connection.server} --git-protocol ssh --skip-ssh-key --web", "check": self.signed_in, "link": ""},
         ]
 

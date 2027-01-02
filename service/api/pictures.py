@@ -1,4 +1,4 @@
-"""Pictures of people and the agent, kept on this Mac as raw pixels that the app draws."""
+"""Pictures of people and the agent, kept on this computer as raw pixels that the app draws."""
 import os, re, struct, subprocess, time
 from pathlib import Path
 

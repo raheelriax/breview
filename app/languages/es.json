@@ -33,7 +33,7 @@
     "grey": "Gris"
   },
   "appearance": {
-    "about": "El aspecto de BReview en este Mac.",
+    "about": "El aspecto de BReview en este ordenador.",
     "colours": "Colores",
     "pictures": "Imágenes",
     "preview": "Vista previa"
@@ -111,8 +111,8 @@
     "hide": "Ocultar",
     "open_connection": "Abrir conexión",
     "signed_out": "{name} necesita que inicies sesión de nuevo. Sus pull requests son de la última actualización.",
-    "offline": "No se puede conectar con {name}. Se muestra lo que hay en este Mac.",
-    "offline_one": "No se puede conectar con un servicio. Se muestra lo que hay en este Mac.",
+    "offline": "No se puede conectar con {name}. Se muestra lo que hay en este ordenador.",
+    "offline_one": "No se puede conectar con un servicio. Se muestra lo que hay en este ordenador.",
     "clear": "Estás al día",
     "clear_about": "Nada te espera y no queda nada por enviar.",
     "clear_submit": "No queda nada por enviar.",

@@ -24,7 +24,7 @@ class Home:
         self.store, self.repos, self.reviewed_there = store, repos, None
 
     def show(self, _args, emit):
-        """Sends what is on this Mac at once, and what the hosts know when it arrives."""
+        """Sends what is on this computer at once, and what the hosts know when it arrives."""
         emit(self.event(self.reviewed_there, "ok" if self.reviewed_there else "loading"))
         try:
             for found in from_hosts(list(self.repos.values())):
