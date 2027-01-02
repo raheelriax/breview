@@ -43,3 +43,10 @@ test "what this computer can do arrives before the list" {
     list_event(mut s, "{\"type\": \"platform\", \"name\": \"Linux\", \"features\": {\"copy\": true, \"links\": true, \"pictures\": false}}")?
     assert s.system.name == "Linux" && s.system.features.copy && !s.system.features.pictures
 }
+
+test "the setup guide leads to adding a repository where folders cannot be picked" {
+    let s = new_state()
+    s.guiding = true
+    press(mut s, Msg.NameRepo { on: true })
+    assert s.settings && s.adding && !s.guiding && s.adding_by == AddBy.Clone
+}

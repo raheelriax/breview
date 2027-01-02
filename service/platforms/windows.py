@@ -1,5 +1,6 @@
 import ctypes, os, subprocess, time
 from contextlib import contextmanager
+from pathlib import Path
 
 from platforms.contract import Features, Platform
 
@@ -9,6 +10,10 @@ ANIMATIONS = 0x1042
 class Windows(Platform):
     name = "Windows"
     features = Features(copy=True, links=True)
+
+    def __init__(self):
+        """Programs are never taken from the current folder, which can be a repository under review."""
+        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 
     @contextmanager
     def alone(self, file):
@@ -27,7 +32,7 @@ class Windows(Platform):
             msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
 
     def copy(self, text):
-        subprocess.run(["clip"], input=text.encode("utf-16"), check=True, timeout=5)
+        subprocess.run([Path(os.environ["SystemRoot"]) / "System32/clip.exe"], input=text.encode("utf-16"), check=True, timeout=5)
 
     def open(self, link):
         os.startfile(link)

@@ -93,7 +93,7 @@ fn draw_repo_part(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     v.row("choose", ui.Box { gap: SPACE_12, align: .Center, pad: ui.Insets { top: SPACE_8, bottom: SPACE_4 } }) { mut v =>
         v.text_box("a", if s.can.pick { "Choose the folders you cloned. BReview reads their remotes, whatever the service." } else { "Clone a repository, or add one by its name." }, .Fill, .Hug, v.style(words(.Body, t.muted)))
-        if s.can.pick { labelled(mut v, "pick", ICON_FOLDER_ADD, "Choose folders…", false, t.text, second_look(t), Msg.PickFolder { why: "add" }) }
+        if s.can.pick { labelled(mut v, "pick", ICON_FOLDER_ADD, "Choose folders…", false, t.text, second_look(t), Msg.PickFolder { why: "add" }) } else { labelled(mut v, "add", ICON_ADD, "Add repository", false, t.text, second_look(t), Msg.NameRepo { on: true }) }
     }
     for i in 0..s.folders.len() { draw_folder(s, mut v, i) }
     if !s.folders.is_empty() { draw_ending(s, mut v) }

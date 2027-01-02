@@ -57,6 +57,7 @@ def motion():
 
 
 def main():
+    platforms.here()
     settings.CACHE.mkdir(parents=True, exist_ok=True)
     settings.CACHE.chmod(0o700)
     server = Server(("127.0.0.1", 0), Handler)

@@ -51,6 +51,7 @@ assert desk.still()
 
 windows = (SERVICE / "platforms/windows.py").read_text()
 compile(windows, "windows.py", "exec")
+assert "System32/clip.exe" in windows and "NoDefaultCurrentDirectoryInExePath" in windows, "a repository cannot bring its own programs"
 if sys.platform == "win32":
     from platforms.windows import Windows
     assert mismatches(Windows()) == []
