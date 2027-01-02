@@ -30,4 +30,4 @@ def here() -> Platform:
 
 def described() -> dict:
     """What the app needs to show only what this computer can do."""
-    return {"type": "platform", "name": here().name, "vault": here().vault, "features": asdict(here().features)}
+    return {"type": "platform", "name": here().name, "vault": here().vault, "files": here().files, "features": asdict(here().features)}

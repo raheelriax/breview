@@ -31,7 +31,7 @@ for bad in (b"", b"<svg/>", b"\x89PNG broken", b"\x89PNG" + b"0" * pictures.MOST
         pictures.pixels(bad, 1)
         assert False
     except ValueError as error:
-        assert str(error) == pictures.UNREADABLE
+        assert str(error) == pictures.unreadable()
 
 folder = Path(tempfile.mkdtemp())
 (folder / "config.json").write_text("{}")
@@ -66,7 +66,7 @@ assert ask(action="choose", who="agent", value="bolt.fill")[1]["mark"] == "bolt.
 shown, looks = ask(action="image", who="agent", value=str(folder / "own.png"))
 assert shown == ["own:agent"] and looks["agent"] == "image" and looks["mark"] == "bolt.fill"
 looks = ask(action="image", who="agent", value=str(folder / "bad.png"))[1]
-assert looks["wrong"] == pictures.UNREADABLE and looks["wrong_for"] == "agent" and looks["agent"] == "image"
+assert looks["wrong"] == pictures.unreadable() and looks["wrong_for"] == "agent" and looks["agent"] == "image"
 for who, value in (("me", "image"), ("me", "sparkle"), ("agent", "github"), ("agent", "x"), ("you", "cpu")):
     try:
         ask(action="choose", who=who, value=value)

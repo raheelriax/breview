@@ -40,6 +40,9 @@ fn run() -> u8 needs { Platform, std.sys.Env, std.sys.Fs, std.sys.Net, ui.Window
     defer { if move tick_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
     let runs = Vec.new_linear<(u64, std.os.Fd)>()
     defer { runs.drain_with { move run => let (_job, fd) = move run; std.sys.Net.close_quiet(move fd) } }
+    let desks = Vec.new_linear<(std.bytes.Bytes, std.os.Fd)>()
+    defer { desks.drain_with { move desk => let (_inbox, fd) = move desk; std.sys.Net.close_quiet(move fd) } }
+    let native = Platform.abilities()
     let status_conn: Option<std.os.Fd> = .None
     defer { if move status_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
     let overview_conn: Option<std.os.Fd> = .None
@@ -176,8 +179,7 @@ fn run() -> u8 needs { Platform, std.sys.Env, std.sys.Fs, std.sys.Net, ui.Window
         if !s.want_image.is_empty() {
             let who = std.mem.replace(mut s.want_image, "")
             let kinds: Vec<str> = ["png", "jpg", "jpeg", "heic"]
-            let chosen = Platform.pick(ui.desktop.OpenFileOptions { prompt: .Some("Choose"), allowed_extensions: move kinds })
-            if move chosen is .Some(files) { if !files.is_empty() { pictures(mut s, "image", who, files[0], []) } }
+            if !native.pick { ask_desk(mut s, DeskRequest { action: "pick", id: who, image: true }) } else if Platform.pick(ui.desktop.OpenFileOptions { prompt: .Some("Choose"), allowed_extensions: move kinds }) is .Some(files) { take_picked(mut s, who, true, files) }
         }
         if picture_conn is .None && !s.picture_posts.is_empty() {
             let post = s.picture_posts.remove(0)?
@@ -188,13 +190,12 @@ fn run() -> u8 needs { Platform, std.sys.Env, std.sys.Fs, std.sys.Net, ui.Window
         if !s.want_folder.is_empty() {
             let why = std.mem.replace(mut s.want_folder, "")
             let options = ui.desktop.OpenFileOptions { prompt: .Some("Choose"), can_choose_files: false, can_choose_directories: true, allows_multiple: why == "add" }
-            let chosen = Platform.pick(options)
-            if move chosen is .Some(folders) { take_folders(mut s, why, folders) }
+            if !native.pick { ask_desk(mut s, DeskRequest { action: "pick", id: why.clone(), many: why == "add" }) } else if Platform.pick(options) is .Some(folders) { take_picked(mut s, why, false, folders) }
             r.invalidate(Win.Main)
         }
         if !s.want_reveal.is_empty() {
             let path = std.mem.replace(mut s.want_reveal, "")
-            if !Platform.reveal(path) { s.notice = "The folder is not there any more"; r.invalidate(Win.Main) }
+            if !native.reveal { ask_desk(mut s, DeskRequest { action: "reveal", path: path }) } else if !Platform.reveal(path) { s.notice = "The folder is not there any more"; r.invalidate(Win.Main) }
         }
         if add_conn is .None && !s.add_posts.is_empty() {
             let post = s.add_posts.remove(0)?
@@ -308,12 +309,17 @@ fn run() -> u8 needs { Platform, std.sys.Env, std.sys.Fs, std.sys.Net, ui.Window
             for l in move take_lines(mut s.ticking) { changed = true; change_event(mut s, l) catch { std.json.Bad { .. } => { s.notice = "Unreadable reply from the service" } } }
             if !alive { end_tick(mut s, "There was no answer."); changed = true; if std.mem.take(mut tick_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
         }
-        for id in move std.mem.take(mut s.untell) { Platform.dismiss(id) }
-        for a in move std.mem.take(mut s.alerts) { let _ = Platform.notify(ui.desktop.Notification { title: a.title.clone(), body: a.body.clone(), identifier: .Some(a.id.clone()) }) }
+        for id in move std.mem.take(mut s.untell) { if native.notify { Platform.dismiss(id) } else { ask_desk(mut s, DeskRequest { action: "dismiss", id: id.clone() }) } }
+        for a in move std.mem.take(mut s.alerts) {
+            if !native.notify { ask_desk(mut s, DeskRequest { action: "notify", id: a.id.clone(), title: a.title.clone(), body: a.body.clone() }); continue }
+            let _ = Platform.notify(ui.desktop.Notification { title: a.title.clone(), body: a.body.clone(), identifier: .Some(a.id.clone()) })
+        }
         if s.test_due {
             s.test_due = false
             changed = true
-            s.tested = if Platform.notify(ui.desktop.Notification { title: "Notifications work", body: "BReview tells you here when something ends.", identifier: .Some("test") }) { "sent" } else { "failed" }
+            let (title, body) = ("Notifications work", "BReview tells you here when something ends.")
+            if !native.notify { ask_desk(mut s, DeskRequest { action: "notify", id: "test", title: title.clone(), body: body.clone() }) }
+            s.tested = if !native.notify || Platform.notify(ui.desktop.Notification { title: title, body: body, identifier: .Some("test") }) { "sent" } else { "failed" }
         }
         match s.mac_due { MacDue.Nothing => {}, MacDue.Read => Platform.read_permission(), MacDue.Ask => Platform.ask_permission(), MacDue.Settings => Platform.open_permission() }
         s.mac_due = .Nothing
@@ -322,13 +328,30 @@ fn run() -> u8 needs { Platform, std.sys.Env, std.sys.Fs, std.sys.Net, ui.Window
         if allowed != s.mac { mac_says(mut s, allowed); changed = true }
         let hit: Option<str> = Platform.clicked()
         if hit is .Some(id) { Platform.to_front(); take_click(mut s, id); changed = true }
+        for post in move std.mem.take(mut s.desk_posts) {
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.notice = OFFLINE; changed = true; .None } }
+            if move next is .Some(fd) { desks.push_linear((std.bytes.Bytes.new(), move fd)) }
+        }
+        let open_desks = Vec.new_linear<(std.bytes.Bytes, std.os.Fd)>()
+        defer { open_desks.drain_with { move desk => let (_inbox, fd) = move desk; std.sys.Net.close_quiet(move fd) } }
+        while !desks.is_empty() {
+            let (inbox, fd) = desks.pop_linear()?
+            let alive = receive(fd, mut inbox)
+            for l in move take_lines(mut inbox) {
+                changed = true
+                let clicked: Option<str> = desk_event(mut s, l) catch { std.json.Bad { .. } => .None }
+                if clicked is .Some(id) { take_click(mut s, id) }
+            }
+            if alive { open_desks.push_linear((move inbox, move fd)) } else { std.sys.Net.close_quiet(move fd) }
+        }
+        std.mem.swap(mut desks, mut open_desks)
         if !s.say.is_empty() {
             let text = std.mem.replace(mut s.say, "")
             let _ = r.with_window(Win.Main, { mut w => let _ = w.a11y_announce(text, true) })
         }
         if s.leaving { break }
         if changed { r.invalidate(Win.Main) }
-        r.set_idle_wait_ms(if busy { 100 } else if list_conn is .None && home_conn is .None && status_conn is .None && overview_conn is .None && s.want_overview.is_empty() && update_conn is .None && s.want_update.is_empty() && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && add_conn is .None && s.add_posts.is_empty() && tick_conn is .None && s.marks_out.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
+        r.set_idle_wait_ms(if busy { 100 } else if list_conn is .None && home_conn is .None && status_conn is .None && overview_conn is .None && s.want_overview.is_empty() && update_conn is .None && s.want_update.is_empty() && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && add_conn is .None && s.add_posts.is_empty() && tick_conn is .None && s.marks_out.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { if desks.is_empty() { 60000 } else { DESK_WAIT } } else { 8 })
     }
     if s.leaving { RESTART } else { 0 }
 }

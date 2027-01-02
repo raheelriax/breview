@@ -6,6 +6,7 @@ from api.adding import Adding
 from api.answers import Answers
 from api.chats import Chats
 from api.connections import Connections
+from api.desk import Desk
 from api.drafts import Drafts
 from api.elsewhere import Elsewhere
 from api.home import Home
@@ -29,6 +30,7 @@ class Service:
         self.answers = Answers(store, self.repos)
         self.pictures = Pictures(store, cache)
         self.updates = Updates(store, cache, config)
+        self.desk = Desk()
         self.home = Home(store, self.repos)
         self.standing = Standing(self.repos)
         self.elsewhere = Elsewhere(store, self.repos)

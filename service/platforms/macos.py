@@ -11,6 +11,7 @@ ITEM, LONGEST, ABSENT = "BReview", 4000, 44
 
 
 class MacOS(Posix):
+    images = "PNG, JPEG or HEIC"
     name = "macOS"
     features = Features(copy=True, links=True, pictures=True, secrets=True)
     vault = "your Mac's Keychain"

@@ -1,0 +1,30 @@
+namespace breview
+
+const DESK_WAIT: u64 = 200
+
+@derive(std.Json) struct DeskRequest { action: str, id: str = "", title: str = "", body: str = "", path: str = "", image: bool = false, many: bool = false }
+@derive(std.Json) struct PickedEvent { r#type: str, why: str, image: bool, paths: Vec<str> }
+@derive(std.Json) struct ClickedEvent { r#type: str, id: str }
+
+// What the window cannot do on this computer, the service may be able to do.
+fn take_system(mut s: State, move system: System) {
+    s.can.pick = s.can.pick || system.features.pick
+    s.can.notify = s.can.notify || system.features.notify
+    if !s.can.reveal && system.features.reveal { s.can.reveal = true; s.can.files = system.files.clone() }
+    s.system = move system
+}
+
+fn ask_desk(mut s: State, ask: DeskRequest) { s.desk_posts.push(Post { path: "/desk", body: std.json.encode(ask) }) }
+
+fn take_picked(mut s: State, why: str, image: bool, paths: Vec<str>) {
+    if !image { take_folders(mut s, why, paths); return }
+    if !paths.is_empty() { pictures(mut s, "image", why, paths[0], []) }
+}
+
+// Gives the notification that was clicked.
+fn desk_event(mut s: State, line: str) -> Option<str> fails { std.json.Bad } {
+    if line.starts_with("{\"type\": \"clicked\"") { return .Some(std.json.decode<ClickedEvent>(line)?.id) }
+    if line.starts_with("{\"type\": \"picked\"") { let e = std.json.decode<PickedEvent>(line)?; take_picked(mut s, e.why, e.image, e.paths) }
+    if line.starts_with("{\"type\": \"error\"") { if s.tested == "sent" { s.tested = "failed" } else { s.notice = std.json.decode<TextEvent>(line)?.text } }
+    .None
+}

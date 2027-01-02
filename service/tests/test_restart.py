@@ -38,3 +38,29 @@ def launch(code: int):
 assert launch(75) == (["1.0 o/r#1", "2.0 "], 2, 0, [])
 assert launch(0) == (["1.0 o/r#1"], 1, 0, [])
 assert launch(3) == (["1.0 o/r#1"], 1, 3, [])
+
+with tempfile.TemporaryDirectory() as folder:
+    home, here = Path(folder).resolve(), Path(folder).resolve() / "clone"
+
+    def git(*args):
+        return subprocess.run(["git", "-C", here, "-c", "user.name=t", "-c", "user.email=t@example.com", *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    script(here / PROGRAM, '#!/bin/bash\nuntil [ -s "$1" ]; do sleep 0.05; done\ncat "$HOME/clone/version" >> "$HOME/opened"\n[ "$(wc -l < "$HOME/opened")" -gt 1 ] || exit 75\n')
+    shutil.copy(RUN, here)
+    (here / "service").mkdir()
+    (here / "service/requirements.txt").touch()
+    (here / ".gitignore").write_text("BReview.app\nbreview\n")
+    (here / "version").write_text("1.0\n")
+    git("init", "-q", "-b", "main")
+    git("add", "-A")
+    git("commit", "-qm", "1.0")
+    (here / "version").write_text("2.0\n")
+    git("commit", "-qam", "2.0")
+    git("tag", "v2.0.0")
+    git("reset", "-q", "--hard", "HEAD~1")
+    venv = home / DATA / "breview/venv"
+    script(venv / "bin/python", SERVICE)
+    (venv / "installed").touch()
+    done = subprocess.run([here / "run.sh"], env={**os.environ, "HOME": str(home), "XDG_DATA_HOME": "", "TMPDIR": str(home)}, timeout=30, capture_output=True, text=True)
+    assert (home / "opened").exists(), done.stderr
+    assert (home / "opened").read_text().split() == ["1.0", "2.0"] and done.returncode == 0, "a clone moves to the release it fetched"

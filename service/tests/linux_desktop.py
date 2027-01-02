@@ -1,0 +1,53 @@
+"""Not part of the suite: uses the notifications, the folder dialog and the keyring of a real Linux session. The Linux workflow runs it."""
+import os, subprocess, threading, time
+
+import platforms
+
+desk = platforms.here()
+print(desk.features)
+assert all(vars(desk.features).values()), "a tool is missing"
+
+
+def shown(name):
+    """Starts a notification, and gives where its answer will be."""
+    answer = []
+    threading.Thread(target=lambda: answer.append(desk.notify(name, "Review finished", "o/r #1: 2 notes")), daemon=True).start()
+    until(lambda: name in desk.shown)
+    time.sleep(1)
+    return answer
+
+
+def until(ready):
+    for _ in range(100):
+        if ready():
+            return
+        time.sleep(0.1)
+    raise AssertionError("nothing happened in 10 seconds")
+
+
+clicked = shown("one")
+subprocess.run(["dunstctl", "action"], check=True)
+until(lambda: clicked)
+assert clicked == [True]
+dismissed = shown("two")
+desk.dismiss("two")
+until(lambda: dismissed)
+assert dismissed == [False]
+assert subprocess.run(["dunstctl", "count", "displayed"], capture_output=True, text=True).stdout.strip() == "0"
+print("notifications: click and dismiss")
+
+chosen = []
+threading.Thread(target=lambda: chosen.append(desk.pick(False, True)), daemon=True).start()
+until(lambda: subprocess.run(["xdotool", "search", "--name", "Choose"], capture_output=True).returncode == 0)
+time.sleep(2)
+subprocess.run(["import", "-window", "root", os.environ["PICTURE"]], check=True)
+subprocess.run(["xdotool", "search", "--name", "Choose", "windowfocus", "--sync", "key", "--clearmodifiers", "Return"], check=True)
+until(lambda: chosen)
+print("folders:", chosen[0])
+assert chosen[0] and all(os.path.isdir(path) for path in chosen[0])
+
+desk.keep_secret("test.example", "SECRET")
+assert desk.secret("test.example") == "SECRET"
+desk.forget_secret("test.example")
+assert desk.secret("test.example") == ""
+print("keyring: keeps and forgets")

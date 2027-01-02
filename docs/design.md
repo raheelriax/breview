@@ -134,11 +134,11 @@ that they cannot. There are two contracts, because the window and the service ar
 |---|---|---|---|
 | Copy | Yes | With wl-clipboard, xclip or xsel | Yes |
 | Open links | Yes | With xdg-utils | Yes |
-| Pictures of people | Yes | No, initials are shown | No, initials are shown |
-| Choose folders and files | Yes | No, repositories are cloned or added by name | Yes |
-| Show in the file manager | Yes | No | Yes |
-| Notifications | Yes | No | No |
-| Keep a Bitbucket token | Keychain | With secret-tool | No |
+| Pictures of people | Yes | With Pillow | With Pillow |
+| Choose folders and files | Yes | With zenity or kdialog | Yes |
+| Show in the file manager | Yes | With xdg-utils | Yes |
+| Notifications | Yes | With notify-send 0.8 or newer | No |
+| Keep a Bitbucket token | Keychain | With secret-tool | Credential Manager |
 
 To add one: write both adapters, add a branch to `find` in `service/platforms/__init__.py` and one to `main`.
 
@@ -146,8 +146,10 @@ To add one: write both adapters, add a branch to `find` in `service/platforms/__
 - `run.sh`, `install.sh`, `uninstall.sh` and `release.sh` work on macOS and Linux. On Linux the archive brings its own `libwgpu_native.so`.
 - The service reads and writes files as UTF-8. Python on Windows does that only with `PYTHONUTF8=1`, so whatever starts the service there has to set it.
 - Blood 0.0.28 to 0.0.30 cannot build an app with `ui.desktop` on Windows ([the bug](https://github.com/anomalyco/blood/issues/214)). The fix is merged, but not released yet.
+- Blood has no dialogs or notifications on Linux, so the service provides them. The window sends `/desk` a request, which stays open until
+  the dialog is closed or the notification is gone.
 
-Still missing: scripts for Windows, and updating from the app outside Homebrew.
+Still missing: scripts and notifications for Windows, and updating an unpacked archive from the app.
 
 ## Themes
 
@@ -285,7 +287,8 @@ its thread, and a follow-up carries the whole thread.
   replace its own files, because Homebrew would then record the wrong version.
 - The old version stays on disk, so the open window and its reviews keep working. Homebrew removes it in a later cleanup.
 - An install goes on when the app quits. What Homebrew said is in `~/.cache/breview/update.log`.
-- The app never restarts by itself. To restart, it quits with exit code 75, and `run.sh` starts the version Homebrew linked last.
+- A clone on `main` without changes only fetches the release. When the app quits to restart, `run.sh` moves the clone to it and builds it.
+- The app never restarts by itself.
 - Before that, the app hands its tabs, scroll positions and unsaved text to the service (`app/tabs/keep.blood`), and quits only once they are
   stored. The next start gets them once. Text whose lines are gone goes to the chat box.
 - A review or an answer that is running stops at a restart, so the app asks first. The review shows as stopped, and the question goes back in

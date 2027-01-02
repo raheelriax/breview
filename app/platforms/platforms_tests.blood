@@ -1,11 +1,11 @@
 namespace breview
 
-test "Linux says that it has no notifications, picker or file manager yet" {
+test "the window on Linux leaves notifications, the picker and the file manager to the service" {
     provide { Linux } {
         let can = Platform.abilities()
         assert !can.notify && !can.pick && !can.reveal && !can.alone
         assert Platform.pick(ui.desktop.OpenFileOptions {}) is .None
-        assert !Platform.reveal("/tmp") && Platform.permission() == MAC_UNKNOWN && Platform.clicked() is .None
+        assert !Platform.reveal("/tmp") && Platform.permission() == MAC_ALLOWED && Platform.clicked() is .None
     }
 }
 
@@ -54,4 +54,29 @@ test "the setup guide leads to adding a repository where folders cannot be picke
 test "a symbol that Blood cannot draw outside macOS gets a character" {
     assert sign_for(ICON_AGENT) is .Some("✦") && sign_for(ICON_FILTER) is .Some("▿")
     assert sign_for("plus") is .None
+}
+
+test "what the window cannot do, the service does where it can" {
+    let s = new_state()
+    list_event(mut s, "{\"type\": \"platform\", \"name\": \"Linux\", \"files\": \"the file manager\", \"features\": {\"pick\": true, \"reveal\": true, \"notify\": true}}")?
+    assert s.can.pick && s.can.notify && s.can.reveal && s.can.files == "the file manager"
+    let mac = new_state()
+    mac.can = Abilities { pick: true, reveal: true, notify: true, files: "Finder" }
+    list_event(mut mac, "{\"type\": \"platform\", \"name\": \"macOS\", \"features\": {\"copy\": true}}")?
+    assert mac.can.pick && mac.can.notify && mac.can.files == "Finder"
+}
+
+test "the service answers with folders, a picture, a click or a reason" {
+    let s = new_state()
+    assert desk_event(mut s, "{\"type\": \"picked\", \"why\": \"into\", \"image\": false, \"paths\": [\"/code\"]}")? is .None && s.into.value == "/code"
+    desk_event(mut s, "{\"type\": \"picked\", \"why\": \"me\", \"image\": true, \"paths\": []}")?
+    assert s.picture_posts.is_empty()
+    desk_event(mut s, "{\"type\": \"picked\", \"why\": \"me\", \"image\": true, \"paths\": [\"/me.png\"]}")?
+    assert s.picture_posts.len() == 1
+    assert desk_event(mut s, "{\"type\": \"clicked\", \"id\": \"review|o/r|7\"}")? is .Some("review|o/r|7")
+    s.tested = "sent"
+    desk_event(mut s, "{\"type\": \"error\", \"text\": \"The notification could not be shown\"}")?
+    assert s.tested == "failed" && s.notice.is_empty()
+    desk_event(mut s, "{\"type\": \"error\", \"text\": \"The folder is not there any more\"}")?
+    assert s.notice == "The folder is not there any more"
 }
