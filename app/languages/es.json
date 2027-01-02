@@ -148,7 +148,6 @@
     "refresh_updated": "Actualizar · actualizada {when}",
     "open_tabs": "En pestañas",
     "not_open": "Sin abrir",
-    "archived": "Archivadas",
     "no_tabs": "Sin pestañas. Elige una pull request abajo.",
     "show": "Mostrar",
     "hidden_tabs": "{n, plural, one {Los filtros ocultan # pestaña.} many {Los filtros ocultan # pestañas.} other {Los filtros ocultan # pestañas.}}",

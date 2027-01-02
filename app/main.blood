@@ -46,6 +46,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
         r.set_quit_policy(.Ask)
         let zoomed: u64 = 100
         let freed = false
+        let edged = false
         while r.next(mut s, { s, mut sh =>
             sh.window_with(Win.Main, "BReview", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: WINDOW_WIDTH, h: WINDOW_HEIGHT }, close: .Ask }, theme: s.theme.window, motion: if s.still { .Reduced } else { .Full } })
             if (working(s) || updating(s)) && !s.still { sh.every("beat", std.time.millis(PULSE_EVERY), Msg.Beat) }
@@ -78,6 +79,9 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.No
                 let milli = zoomed * 10
                 let _ = r.with_window(Win.Main, { mut w => let _ = w.set_ui_scale(milli) })
             }
+            let edge = on_edge(s)
+            if edge || edged { let _ = r.with_window(Win.Main, { mut w => let _ = w.set_cursor(if edge { .ResizeEW } else { .Default }) }) }
+            edged = edge
             if !freed { freed = true; Native.free_close_key() }
             if s.want_fill { s.want_fill = false; Native.fill_screen() }
             if auth.is_empty() {

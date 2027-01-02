@@ -1,0 +1,57 @@
+namespace breview
+
+@derive(Copy, Eq) pub enum Column { List, Files }
+pub struct Grip { column: Column, from: f32, x: f32 }
+
+fn column_width(s: State, column: Column) -> f32 { if column == Column.List { list_width(s) } else { tree_width(s) } }
+
+fn set_width(mut s: State, column: Column, wide: f32) {
+    if column == Column.List { s.list_wide = wide } else { s.tree_wide = wide }
+    relay(mut s)
+    rebuild_nav(mut s)
+}
+
+fn resize(mut s: State, column: Column, drag: ui.DragKind, x: f32) {
+    if drag == ui.DragKind.Start { s.grip = .Some(Grip { column: column, from: column_width(s, column), x: x }); return }
+    let (from, by) = if s.grip is .Some(g) { (g.from, x - g.x) } else { return }
+    if drag == ui.DragKind.Cancel { s.grip = .None; set_width(mut s, column, from); return }
+    if by != 0.0 || column_width(s, column) != from {
+        set_width(mut s, column, std.num.max(from + by, TREE_LEAST))
+        if column == Column.List { s.list_wide = list_width(s) } else { s.tree_wide = tree_width(s) }
+    }
+    if drag == ui.DragKind.End { s.grip = .None; keep_prefs(mut s) }
+}
+
+fn reset_width(mut s: State, column: Column) {
+    s.grip = .None
+    set_width(mut s, column, 0.0)
+    keep_prefs(mut s)
+}
+
+// A strip over the edge of a column. Dragging it changes the width, and a double click brings back the usual one.
+fn draw_grip(s: State, mut v: ui.View<Msg>, column: Column, edge: f32, top: f32) {
+    let held = if s.grip is .Some(g) { g.column == column } else { false }
+    let near = s.near == Option.Some(column)
+    v.row(if column == Column.List { "grip list" } else { "grip files" }, ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: edge - GRIP / 2.0, top: top } }) { mut v =>
+        v.row("strip", ui.Box { w: .Fixed { pt: GRIP }, h: .Fill, justify: .Center, style: v.style(ui.Style.plain().with_bg(ui.Color.clear())) }) { mut v =>
+            v.row("line", ui.Box { w: .Fixed { pt: GRIP_LINE }, h: .Fill, style: v.style(if held || near { fill(s.theme.accent) } else { ui.Style.plain() }) }) { _v => }
+        }
+        v.on_input_masked(ui.InputMask.of(.Down).with(.Move).with(.Up).with(.Cancel).with(.Leave)) { move e => match move e.kind {
+            .Down { clicks, .. } => if clicks == 2 { .Send(Msg.ResetWidth { column: column }) } else { .Send(Msg.Resize { column: column, drag: .Start, x: e.x }) },
+            .Move => if held { .Send(Msg.Resize { column: column, drag: .Move, x: e.x }) } else if near { .Pass } else { .Send(Msg.NearEdge { column: column, on: true }) },
+            .Up { .. } => .Send(Msg.Resize { column: column, drag: .End, x: e.x }),
+            .Cancel => .Send(Msg.Resize { column: column, drag: .Cancel, x: e.x }),
+            .Leave => .Send(Msg.NearEdge { column: column, on: false }),
+            _ => .Pass,
+        } }
+    }
+}
+
+fn near_edge(mut s: State, column: Column, on: bool) { if on { s.near = .Some(column) } else if s.near == Option.Some(column) { s.near = .None } }
+fn has_edge(s: State, column: Column) -> bool { !covered(s) && !s.settings && !s.guiding && (if column == Column.List { list_shown(s) } else { s.number > 0 && !s.hide_tree }) }
+fn on_edge(s: State) -> bool { if s.near is .Some(column) { has_edge(s, column) } else { !(s.grip is .None) } }
+
+fn draw_grips(s: State, mut v: ui.View<Msg>) {
+    if has_edge(s, .Files) { draw_grip(s, mut v, .Files, side_width(s) + tree_width(s), header_tall(s)) }
+    if has_edge(s, .List) { draw_grip(s, mut v, .List, list_width(s), 0.0) }
+}

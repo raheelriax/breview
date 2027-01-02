@@ -186,7 +186,7 @@ or custom group, with an optional second level.
 - Ticket IDs come from the title, then the branch, then the description, using a pattern per repo.
 - Ticket groups span repositories. A PR with several tickets appears under each.
 - Placeholders such as `AB-0000` count as no ticket.
-- Merged and closed PRs move to Archived with their threads.
+- Merged and closed PRs are not listed, unless they have pending comments, have a tab, or the State filter asks for them.
 
 ## Answer cache
 

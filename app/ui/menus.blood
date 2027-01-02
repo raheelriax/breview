@@ -54,7 +54,7 @@ const MENU_TOP: f32 = LIST_BAR + CONTROL + SPACE_6 + CONTROL + SPACE_4
 
 fn draw_side_menu(s: State, mut v: ui.View<Msg>, body: (mut ui.View<Msg>) -> ()) {
     let box = v.style(arriving(floating(s.theme), menu_motion()))
-    v.col("menu", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: SIDE - SPACE_8 - MENU_WIDTH, top: MENU_TOP } }) { mut v =>
+    v.col("menu", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: list_width(s) - SPACE_8 - MENU_WIDTH, top: MENU_TOP } }) { mut v =>
         v.col("box", ui.Box { w: .Fixed { pt: MENU_WIDTH }, style: box, pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
             v.on_click(Msg.Stay)
             body(mut v)

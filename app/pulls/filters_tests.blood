@@ -17,9 +17,9 @@ priv fn tick_of(s: State, kind: str, value: str) -> u64 {
 
 test "a choice counts with the other groups' filters, and ticks in one group add up" {
     let s = picking()
-    assert tick_of(s, "repo", "fe") == 3 && tick_of(s, "repo", "web") == 0 && tick_of(s, "updated", "") == 4
+    assert tick_of(s, "repo", "fe") == 2 && tick_of(s, "repo", "web") == 0 && tick_of(s, "updated", "") == 3 && tick_of(s, "state", "merged") == 1
     press(mut s, Msg.Tick { kind: "author", value: "bo" })
-    assert tick_of(s, "repo", "fe") == 1 && tick_of(s, "author", "ana") == 2 && shown_count(s) == 2
+    assert tick_of(s, "repo", "fe") == 1 && tick_of(s, "author", "ana") == 1 && shown_count(s) == 2
     press(mut s, Msg.Tick { kind: "author", value: "ana" })
     press(mut s, Msg.Tick { kind: "state", value: "merged" })
     assert shown_count(s) == 1 && picks(s).len() == 2 && s.menu == Menu.Filter
@@ -33,9 +33,9 @@ test "only one time can be chosen, and Any time takes it away" {
     let s = picking()
     s.prs[0].days = 7
     press(mut s, Msg.Tick { kind: "updated", value: "7" })
-    assert shown_count(s) == 3
+    assert shown_count(s) == 2
     press(mut s, Msg.Tick { kind: "updated", value: "30" })
-    assert shown_count(s) == 4 && s.filters.len() == 1
+    assert shown_count(s) == 3 && s.filters.len() == 1
     press(mut s, Msg.Tick { kind: "updated", value: "" })
     assert s.filters.is_empty()
 }
@@ -48,8 +48,8 @@ test "reviews and the agent are filtered by what is known now" {
     s.prs[2].agent = "new"
     s.jobs = [Job { repo: "fe", number: 1, start: false, inbox: std.bytes.Bytes.new() }]
     count_ticks(mut s)
-    assert tick_of(s, "mine", "none") == 3 && tick_of(s, "mine", "commits") == 1 && tick_of(s, "mine", "approved") == 1 && tick_of(s, "mine", "pending") == 1
-    assert tick_of(s, "agent", "running") == 1 && tick_of(s, "agent", "new") == 1 && tick_of(s, "agent", "none") == 2
+    assert tick_of(s, "mine", "none") == 2 && tick_of(s, "mine", "commits") == 1 && tick_of(s, "mine", "approved") == 1 && tick_of(s, "mine", "pending") == 1
+    assert tick_of(s, "agent", "running") == 1 && tick_of(s, "agent", "new") == 1 && tick_of(s, "agent", "none") == 1
     s.jobs[0].running = false
     s.jobs[0].failed = true
     count_ticks(mut s)
@@ -67,7 +67,7 @@ test "the one being read keeps its row when it stops matching, until another is 
     assert !outline(s.nav, s.prs).contains("#2 ")
     press(mut s, Msg.OpenPr { pr: 2 })
     press(mut s, Msg.Tick { kind: "repo", value: "be" })
-    assert s.nav.is_empty() && hidden_all(s) == "3 open tabs and 1 other are hidden by filters."
+    assert s.nav.is_empty() && hidden_all(s) == "3 open tabs are hidden by filters."
 }
 
 test "a new list waits while the pointer is over the old one" {

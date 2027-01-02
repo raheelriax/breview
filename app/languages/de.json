@@ -148,7 +148,6 @@
     "refresh_updated": "Aktualisieren · Stand {when}",
     "open_tabs": "In Tabs",
     "not_open": "Nicht geöffnet",
-    "archived": "Archiviert",
     "no_tabs": "Keine Tabs. Wähle unten einen Pull Request.",
     "show": "Anzeigen",
     "hidden_tabs": "{n, plural, one {# Tab durch Filter ausgeblendet.} other {# Tabs durch Filter ausgeblendet.}}",
