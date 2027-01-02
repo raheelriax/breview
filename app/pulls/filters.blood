@@ -91,6 +91,7 @@ fn picks(s: State) -> Vec<(str, Vec<str>)> {
 }
 
 fn fits_all(s: State, p: Pr, all: Vec<(str, Vec<str>)>, but: str) -> bool {
+    if but != "state" && is_over(s, p) { return false }
     for (kind, values) in all { if kind != but && !values.any({ x => fits(s, p, kind, x) }) { return false } }
     true
 }
@@ -250,29 +251,31 @@ fn keep_in_view(mut list: ui.VList, top: i64) {
     if end > list.offset() + list.view { let _ = list.scroll_to(end - list.view) }
 }
 
-const CHIP_ROOM: f32 = SIDE - SPACE_8 * 2.0
 const CHIP_SIDES: f32 = SPACE_8 + SPACE_4 + CHIP_CROSS + SPACE_2
 
-fn chip_text(l: i18n.Translator, kind: str, values: Vec<str>) -> str {
+fn chip_room(s: State) -> f32 { list_width(s) - SPACE_8 * 2.0 }
+
+fn chip_text(l: i18n.Translator, kind: str, values: Vec<str>, room: f32) -> str {
     let text = ""
     for x in values {
         if !text.is_empty() { text.push(", ") }
         if kind == "repo" { text.push(short_name(x)) } else if kind == "author" { text.push(x) } else { for (value, label) in fixed_choices(l, kind) { if value == x { text.push(label) } } }
     }
-    if values.len() > 1 && text_width(text) + CHIP_SIDES > CHIP_ROOM { return kind_counted(l, kind, values.len()) }
+    if values.len() > 1 && text_width(text) + CHIP_SIDES > room { return kind_counted(l, kind, values.len()) }
     text
 }
 
 // The filters that are on, in rows as wide as the list. An empty kind stands for the Clear button.
 fn chip_rows(s: State) -> Vec<Vec<(str, str)>> {
+    let room = chip_room(s)
     let chips: Vec<(str, str)> = []
-    for (kind, values) in picks(s) { chips.push((kind.clone(), chip_text(spoken(s), kind, values))) }
+    for (kind, values) in picks(s) { chips.push((kind.clone(), chip_text(spoken(s), kind, values, room))) }
     if chips.len() > 1 { chips.push(("", tr.list_clear(spoken(s)))) }
     let rows: Vec<Vec<(str, str)>> = []
     let left: f32 = 0.0
     for (kind, text) in chips {
-        let wide = std.num.min(text_width(text) + (if kind.is_empty() { SPACE_8 * 2.0 } else { CHIP_SIDES }), CHIP_ROOM)
-        if rows.is_empty() || wide > left { rows.push([]); left = CHIP_ROOM }
+        let wide = std.num.min(text_width(text) + (if kind.is_empty() { SPACE_8 * 2.0 } else { CHIP_SIDES }), room)
+        if rows.is_empty() || wide > left { rows.push([]); left = room }
         rows[rows.len() - 1].push((kind.clone(), text.clone()))
         left -= wide + SPACE_4
     }

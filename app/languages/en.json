@@ -148,7 +148,6 @@
     "refresh_updated": "Refresh · updated {when}",
     "open_tabs": "Open in tabs",
     "not_open": "Not open",
-    "archived": "Archived",
     "no_tabs": "No tabs open. Choose a pull request below.",
     "show": "Show",
     "hidden_tabs": "{n, plural, one {# open tab is hidden by filters.} other {# open tabs are hidden by filters.}}",

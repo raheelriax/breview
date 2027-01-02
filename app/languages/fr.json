@@ -148,7 +148,6 @@
     "refresh_updated": "Actualiser · à jour {when}",
     "open_tabs": "Dans des onglets",
     "not_open": "Non ouvertes",
-    "archived": "Archivées",
     "no_tabs": "Aucun onglet. Choisissez une pull request.",
     "show": "Afficher",
     "hidden_tabs": "{n, plural, one {# onglet masqué par les filtres.} many {# onglets masqués par les filtres.} other {# onglets masqués par les filtres.}}",

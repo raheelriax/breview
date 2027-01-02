@@ -80,5 +80,5 @@ assert github.summary(service.repos["acme/orders"], {**node, "author": {"login":
 
 store.set_pref("hidden", '["acme/other"]')
 assert service.pulls.filters() == ["repo:acme/orders"], "hidden repositories become a filter"
-service.pulls.set_prefs({"group": "repo", "then": "none", "sort": "size", "flip": True, "filters": ["state:draft"], "shut": []}, None)
-assert service.pulls.filters() == ["state:draft"] and store.pref("flip", "") == "yes"
+service.pulls.set_prefs({"group": "repo", "then": "none", "sort": "size", "flip": True, "filters": ["state:draft"], "shut": [], "list_wide": 420}, None)
+assert service.pulls.filters() == ["state:draft"] and store.pref("flip", "") == "yes" and store.pref("list_wide", "") == "420"

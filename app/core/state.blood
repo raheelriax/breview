@@ -237,8 +237,12 @@ pub struct State {
     after_open: Then = .Nothing
     hide_list: bool = false
     hide_tree: bool = false
+    list_wide: f32 = 0.0
+    tree_wide: f32 = 0.0
+    grip: Option<Grip> = .None
+    near: Option<Column> = .None
     zoom: u64 = 100
-    shut: Vec<str> = ["Archived"]
+    shut: Vec<str> = []
     standings: Vec<Standing> = []
     want_status: bool = false
     status_in: std.bytes.Bytes

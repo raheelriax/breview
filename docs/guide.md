@@ -19,9 +19,14 @@ Three buttons above the list decide what it shows. Pull requests with a tab are 
 - **Filter** by repository, author, state, your own review, the agent's review and the last change. Ticks in one group add up;
   the groups narrow each other. The number beside a choice is what the list would show with it. Arrow keys move, Space ticks,
   Esc closes. Filters are remembered, shown under the buttons and leave your tabs open. Home follows the repositories you chose.
+- **Merged and closed** pull requests are not listed, unless one still has your pending comments or a tab. Tick Merged or Closed under
+  State in the filter to see those that you opened in BReview.
 - **Group** by repository, author, ticket or your own groups, and by a second one inside it.
 - **Sort** by last update, creation date, size (lines added and removed) or title, in either order. Rows wait to move until the
   pointer leaves the list.
+
+Drag the right edge of the list or of the file tree to make it wider or narrower. A double click on the edge brings the usual
+width back. Both widths are remembered.
 
 Click a folder in the file tree to fold it. The button beside the file count folds or unfolds all of them. Each tab remembers
 its folds, and a search looks inside folded folders too.
