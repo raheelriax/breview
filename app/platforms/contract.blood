@@ -1,6 +1,6 @@
 namespace breview
 
-pub struct Abilities { notify: bool = false, pick: bool = false, reveal: bool = false, fill: bool = false, alone: bool = false, files: str = "" }
+pub struct Abilities { notify: bool = false, pick: bool = false, reveal: bool = false, fill: bool = false, alone: bool = false, asks: bool = false, files: str = "" }
 
 // What the window needs from the computer it runs on. An adapter that turns an ability off is never asked for it.
 pub service Platform {

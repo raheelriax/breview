@@ -9,7 +9,7 @@ pub layer Linux: Platform {
     fn read_permission() {}
     fn ask_permission() {}
     fn open_permission() {}
-    fn permission() -> i32 { MAC_UNKNOWN }
+    fn permission() -> i32 { MAC_ALLOWED }
     fn asking() -> bool { false }
     fn pick(_options: ui.desktop.OpenFileOptions) -> Option<Vec<str>> { .None }
     fn reveal(_path: str) -> bool { false }

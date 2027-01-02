@@ -2,6 +2,7 @@
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -10,17 +11,24 @@ class Features:
     links: bool = False
     pictures: bool = False
     secrets: bool = False
+    pick: bool = False
+    reveal: bool = False
+    notify: bool = False
 
 
-NEEDS = {"copy": ("copy",), "links": ("open",), "pictures": ("square",), "secrets": ("secret", "keep_secret", "forget_secret")}
+NEEDS = {"copy": ("copy",), "links": ("open",), "pictures": ("square",), "secrets": ("secret", "keep_secret", "forget_secret"),
+         "pick": ("pick",), "reveal": ("reveal",), "notify": ("notify", "dismiss")}
 
 
 class Platform(ABC):
-    """One operating system. An adapter translates and never decides: what may be copied or opened is checked before it is asked."""
+    """One operating system. The window asks an adapter for pick, reveal and notify only where it cannot do them itself.
+    An adapter translates and never decides: what may be copied or opened is checked before it is asked."""
     name: str
     features = Features()
     hints: dict[str, str] = {}
     vault = ""
+    files = ""
+    images = "PNG or JPEG"
     installs: dict[str, str] = {}
     unlock = "ssh-add"
     how_to_install = "Run this in a terminal."
@@ -50,6 +58,21 @@ class Platform(ABC):
         raise NotImplementedError
 
     def forget_secret(self, name: str):
+        raise NotImplementedError
+
+    def pick(self, image: bool, many: bool) -> list[str]:
+        """Has the person choose a picture, or folders. Waits for it, and gives nothing when they cancel."""
+        raise NotImplementedError
+
+    def reveal(self, folder: Path):
+        raise NotImplementedError
+
+    def notify(self, name: str, title: str, body: str, target: str) -> bool:
+        """Shows a notification in place of the one with the same name. Waits until it is gone, and says whether it was clicked.
+        The target is the pull request to start with when BReview has quit by then."""
+        raise NotImplementedError
+
+    def dismiss(self, name: str):
         raise NotImplementedError
 
     def still(self) -> bool:

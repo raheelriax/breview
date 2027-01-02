@@ -197,6 +197,7 @@ pub struct State {
     add_in: std.bytes.Bytes
     want_folder: str = ""
     want_reveal: str = ""
+    desk_posts: Vec<Post> = []
     question: Question = .None
     ready: bool = true
     start_open: bool = false

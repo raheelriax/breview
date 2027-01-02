@@ -14,7 +14,10 @@ LOGIN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}(\[bot\])?")
 SHARED = ["wand.and.stars", "star.fill", "bolt.fill", "flame.fill", "leaf.fill", "moon.fill", "eye.fill", "cube.fill", "hexagon.fill", "cpu", "terminal"]
 CHOICES = {"me": ["github", "initials", "image", "person.fill", *SHARED], "agent": ["image", "sparkle", *SHARED]}
 KINDS = (b"\x89PNG", b"\xff\xd8\xff")
-UNREADABLE = "That file could not be read. Choose a PNG, JPEG or HEIC image up to 10 MB."
+
+
+def unreadable():
+    return f"That file could not be read. Choose a {platforms.here().images} image up to 10 MB."
 
 
 def known(data):
@@ -34,15 +37,15 @@ def cover(x, y, corner):
 def pixels(data, corner):
     """The centre square of an image as SIDE x SIDE RGBA with round corners."""
     if not data or len(data) > MOST or not known(data):
-        raise ValueError(UNREADABLE)
+        raise ValueError(unreadable())
     try:
         bmp = platforms.here().square(data, SIDE)
     except (ValueError, OSError, subprocess.SubprocessError):
-        raise ValueError(UNREADABLE) from None
+        raise ValueError(unreadable()) from None
     start, wide, high, bits = struct.unpack_from("<I", bmp, 10)[0], *struct.unpack_from("<ii", bmp, 18), struct.unpack_from("<H", bmp, 28)[0]
     step, line = bits // 8, (wide * bits + 31) // 32 * 4
     if (wide, abs(high)) != (SIDE, SIDE) or step not in (3, 4):
-        raise ValueError(UNREADABLE)
+        raise ValueError(unreadable())
     out = bytearray()
     for y in range(SIDE):
         row = start + (SIDE - 1 - y if high > 0 else y) * line
@@ -106,7 +109,7 @@ class Pictures:
                     data = file.read(MOST + 1)
                 write(self.own(who), pixels(data, SIDE / 2 if who == "me" else SIDE * 6 / 22))
             except (OSError, ValueError):
-                self.emit_looks(emit, who, UNREADABLE)
+                self.emit_looks(emit, who, unreadable())
                 return
             value = "image"
         if action in ("choose", "image"):

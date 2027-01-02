@@ -1,6 +1,6 @@
 namespace breview
 
-// Blood draws the symbols of macOS elsewhere with characters, but has none for these.
+// Blood draws the symbols of macOS elsewhere with characters, but has none for these, or one that says something else.
 fn sign_for(name: str) -> Option<str> {
     if name == ICON_AGENT { return .Some("✦") }
     if name == ICON_WAND { return .Some("✧") }
@@ -53,6 +53,15 @@ fn sign_for(name: str) -> Option<str> {
     if name == ICON_CONFLICT { return .Some("↯") }
     if name == ICON_OFFLINE { return .Some("⊘") }
     if name == ICON_SIGN_IN { return .Some("⚠") }
+    if name == ICON_HOME { return .Some("⌂") }
+    if name == ICON_SEARCH { return .Some("⚲") }
+    if name == ICON_NO_PRS { return .Some("▤") }
+    if name == ICON_PENDING { return .Some("◷") }
+    if name == ICON_PERSON { return .Some("☻") }
+    if name == ICON_TRASH { return .Some("⌫") }
+    if name == ICON_LINK { return .Some("∞") }
+    if name == ICON_COPY { return .Some("❐") }
+    if name == ICON_FLAME { return .Some("♨") }
     .None
 }
 

@@ -109,11 +109,11 @@ What a system cannot do yet is left out of the app, so you do not run into it:
 |---|:-:|:-:|:-:|
 | State | Released | Preview | In the works |
 | Copy and open links | Yes | Yes, see [what it needs](#linux-preview) | Yes |
-| Choose folders, and show them in the file manager | Yes | No, clone or add by name | Yes |
-| Notifications | Yes | | |
-| Pictures of people | Yes | Initials | Initials |
-| Keeps a Bitbucket token | Keychain | Keyring | |
-| Updates itself | With Homebrew | | |
+| Choose folders, and show them in the file manager | Yes | Yes | Yes |
+| Notifications | Yes | Yes | |
+| Pictures of people | Yes | Yes | Yes |
+| Keeps a Bitbucket token | Keychain | Keyring | Credential Manager |
+| Updates itself | With Homebrew, or from a clone | Yes | |
 
 ## Why you might like it
 
@@ -172,7 +172,7 @@ You need [Blood](https://blood-lang.org), Python 3.11 or newer, and `~/.local/bi
     ln -s "$PWD/breview/run.sh" ~/.local/bin/breview
     breview install
 
-BReview builds itself again when its code changed, so after a `git pull` you only open it again. If you move the folder, make the
+A clone on `main` without changes gets new versions like a Homebrew copy does, and builds them when you restart. BReview builds itself again when its code changed, so after a `git pull` you only open it again. If you move the folder, make the
 link again and run `breview install`.
 
 ### Linux (preview)
@@ -188,17 +188,23 @@ without a title bar on GNOME with Wayland, which is Ubuntu's standard desktop. W
 
    Blood calls `clang`, so make that name lead to version 19. It also needs version 29 of
    [wgpu-native](https://github.com/gfx-rs/wgpu-native/releases), unpacked into `/usr/local`.
-2. Install the tools BReview uses: `gh` or `glab` for your service, `xdg-utils` to open links, `wl-clipboard` or `xclip` to copy, and
-   `libsecret-tools` to keep a Bitbucket token.
+2. Install the tools BReview uses: `gh` or `glab` for your service, `xdg-utils` to open links and folders, `wl-clipboard` or `xclip`
+   to copy, `zenity` or `kdialog` to choose folders, `libnotify-bin` 0.8 or newer for notifications, and `libsecret-tools` to keep a Bitbucket
+   token. BReview leaves out what has no tool.
 3. [Build from source](#build-from-source) like on a Mac. `breview install` adds BReview to your app menu.
 
-To update, run `git pull` and open BReview again.
+BReview finds new versions itself. It moves your clone to the release and builds it when you restart, as long as the clone is on `main` and
+has no changes. Otherwise, run `git pull` and open BReview again.
+
+Releases after 0.5.0 get a ready-made archive for Intel and AMD processors, `breview-VERSION-linux-x86_64.tar.gz`. It needs Python and the
+tools of step 2, but not Blood. Unpack it where it can stay, and run `./run.sh install` in it. It updates itself too: a restart puts the new
+version in the same folder, and keeps the old one in `previous` until the next update. Keep no files of your own in that folder.
 
 ### First start
 
 Open BReview from Spotlight or your app menu, or run `breview`. A guide asks three things:
 
-1. **Your repositories.** Choose the folders you cloned, or add them by name on Linux. BReview reads where their pull requests are.
+1. **Your repositories.** Choose the folders you cloned, or add them by name. BReview reads where their pull requests are.
 2. **Your accounts,** only for the services those repositories use.
 3. **Your agent.**
 

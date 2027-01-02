@@ -117,7 +117,7 @@ fn draw_invite(s: State, mut v: ui.View<Msg>) {
         Invite.On => (ICON_DONE, t.success, "On. You can switch apps now."),
         Invite.Blocked => (ICON_WARNING, t.pending, "macOS blocks notifications."),
         Invite.Failed => (ICON_WARNING, t.danger, "Could not be turned on."),
-        _ => ("", t.text, "Get a Mac notification when it ends?"),
+        _ => ("", t.text, "Get a notification when it ends?"),
     }
     let quiet = now == Invite.Waiting || now == Invite.On
     v.row("invite-line", ui.Box { h: .Fixed { pt: EDGE }, style: v.style(fill(t.border_subtle)) }) { _v => }

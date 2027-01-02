@@ -20,6 +20,7 @@ if grep -rqa "$HOME" "$out/$name"; then echo "The archive would contain the path
 if [ "$(uname)" != Darwin ]; then
   mkdir "$out/$name/lib"
   cp /usr/local/lib/libwgpu_native.so "$out/$name/lib/"
+  echo "linux-$(uname -m)" > "$out/$name/package"
   tar --owner=0 --group=0 -czf "$out/$name-linux-$(uname -m).tar.gz" -C "$out" "$name"
   rm -rf "$out/source"
   echo "Packed $name in $out"

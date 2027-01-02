@@ -1,5 +1,5 @@
 """Checking for a new version of BReview, installing it, and what is open while the app restarts."""
-import subprocess, threading
+import subprocess, tarfile, threading
 from pathlib import Path
 
 from config import settings, updates
@@ -17,7 +17,7 @@ class Updates:
         if args["action"] == "hide":
             self.store.set_pref(HIDDEN, str(args["version"]))
             return
-        emit({"type": "version", "version": updates.running(), "source": not updates.prefix(), "hidden": self.store.pref(HIDDEN, "")})
+        emit({"type": "version", "version": updates.running(), "source": not updates.installable(), "hidden": self.store.pref(HIDDEN, "")})
         with self.updating:
             emit(self.update_event(args["action"] == "install", emit))
 
@@ -36,17 +36,17 @@ class Updates:
             return ready or event("offline")
         if not newer(latest, waiting):
             return ready or event("current")
-        if not updates.prefix():
+        if not updates.installable():
             return event("available", latest)
         if not asked and not settings.resolve(settings.read(self.config), {"name": "all repositories"})["auto_update"]:
             return ready or event("available", latest)
         emit(event("installing", latest))
         try:
-            updates.install(self.cache / "update.log")
-        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+            updates.install(self.cache / "update.log", latest)
+        except (RuntimeError, OSError, EOFError, subprocess.SubprocessError, tarfile.TarError) as error:
             return ready or event("failed", latest, updates.reason(error))
         waiting = updates.installed()
-        return event("ready", waiting) if newer(waiting, now) else event("failed", latest, updates.UNFINISHED)
+        return event("ready", waiting) if newer(waiting, now) else event("failed", latest, updates.unfinished())
 
     def keep(self, args, emit):
         """Holds what is open while the app restarts. It is handed out once, so a later start does not bring it back."""

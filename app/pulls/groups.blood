@@ -66,7 +66,7 @@ fn group_rows(prs: Vec<Pr>, members: Vec<u64>, group: Group, then: Group, shut: 
 fn list_event(mut s: State, line: str) fails { std.json.Bad } {
     let tag = std.json.decode<TextEvent>(line) catch { _ => TextEvent { r#type: "", text: "" } }
     if tag.r#type == "error" { s.list_status = tag.text; return }
-    if line.starts_with("{\"type\": \"platform\"") { s.system = std.json.decode<System>(line)?; return }
+    if line.starts_with("{\"type\": \"platform\"") { take_system(mut s, std.json.decode<System>(line)?); return }
     if line.starts_with("{\"type\": \"origins\"") { return take_origins(mut s, line)? }
     if line.starts_with("{\"type\": \"signed_out\"") { s.signed_out = std.json.decode<SignedOutEvent>(line)?.ids; return }
     if line.starts_with("{\"type\": \"prefs\"") {

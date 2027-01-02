@@ -2,7 +2,7 @@ namespace breview
 
 pub struct Tool { how: Format, icon: str, name: str, keys: str }
 
-fn tool(how: Format, icon: str, name: str, keys: str) -> Tool { Tool { how: how, icon: icon.clone(), name: name.clone(), keys: keys.clone() } }
+fn tool(how: Format, icon: str, name: str, keys: str) -> Tool { Tool { how: how, icon: icon.clone(), name: name.clone(), keys: named_keys(keys) } }
 
 fn tool_groups(s: State, which: Which) -> Vec<Vec<Tool>> {
     let bold = tool(.Bold, ICON_BOLD, "Bold", "⌘B")

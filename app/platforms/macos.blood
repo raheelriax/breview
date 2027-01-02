@@ -1,7 +1,7 @@
 namespace breview
 
 pub layer MacOS: Platform needs { Native, ui.desktop.Host } {
-    fn abilities() -> Abilities { Abilities { notify: true, pick: true, reveal: true, fill: true, alone: true, files: "Finder" } }
+    fn abilities() -> Abilities { Abilities { notify: true, pick: true, reveal: true, fill: true, alone: true, asks: true, files: "Finder" } }
     fn ready() { Native.free_close_key() }
     fn fill_screen() { Native.fill_screen() }
     fn to_front() { Native.to_front() }
