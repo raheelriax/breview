@@ -144,6 +144,7 @@ To add one: write both adapters, add a branch to `find` in `service/platforms/__
 
 - Blood has no Linux or Windows shape for some of the macOS symbols. `app/platforms/signs.blood` gives a character for each of those.
 - `run.sh`, `install.sh`, `uninstall.sh` and `release.sh` work on macOS and Linux. On Linux the archive brings its own `libwgpu_native.so`.
+- The service reads and writes files as UTF-8. Python on Windows does that only with `PYTHONUTF8=1`, so whatever starts the service there has to set it.
 
 Still missing: scripts for Windows, and updating from the app outside Homebrew.
 
