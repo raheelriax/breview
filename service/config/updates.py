@@ -6,6 +6,7 @@ HERE = Path(__file__).resolve().parents[2]
 RELEASES = "https://github.com/raheelriax/breview/releases"
 VERSION = re.compile(r"\d+(\.\d+)+")
 CLONE = "https://github.com/raheelriax/breview.git"
+FETCHED = "refs/breview/release"
 CAUSES = (
     (r"no space left|not enough (disk )?space|disk full", "There is not enough disk space."),
     (r"already locked|another active homebrew|already running", "Another install is busy. Try again in a few minutes."),
@@ -58,9 +59,10 @@ def installable(here: Path = HERE) -> bool:
 
 
 def fetched(here: Path) -> str:
-    """The newest release that the clone has and can move forward to, or the running version."""
-    ahead = [tag for tag in git("tag", "--list", "v*", "--contains", "HEAD", here=here).split() if VERSION.fullmatch(tag[1:])]
-    return max([running(here), *(tag[1:] for tag in ahead)], key=number)
+    """The release that fetch() got, when the clone can move forward to it, or the running version. Tags are not read, because they can come from a fork."""
+    if git("merge-base", "HEAD", FETCHED, here=here) != git("rev-parse", "HEAD", here=here):
+        return running(here)
+    return plistlib.loads(git("show", f"{FETCHED}:assets/Info.plist", here=here).encode())["CFBundleShortVersionString"]
 
 
 def installed(here: Path = HERE) -> str:
@@ -80,9 +82,8 @@ def install(log: Path, version: str, here: Path = HERE):
 
 def fetch(log: Path, version: str, here: Path):
     """Gets the release without changing a file, because this version is still running."""
-    tag = f"refs/tags/v{version}"
     with log.open("w") as out:
-        done = subprocess.run(["git", "-C", here, "fetch", "--no-tags", CLONE, f"{tag}:{tag}"], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"}, timeout=600)
+        done = subprocess.run(["git", "-C", here, "fetch", "--no-tags", CLONE, f"+refs/tags/v{version}:{FETCHED}"], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"}, timeout=600)
     if done.returncode:
         raise RuntimeError(log.read_text(errors="replace"))
 

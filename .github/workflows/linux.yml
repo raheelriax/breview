@@ -59,7 +59,7 @@ jobs:
           cat ~/.local/share/breview/breview.log
           pgrep -x breview
           [ "$(identify -format %k "$RUNNER_TEMP/window.png")" -gt 50 ]
-          xdotool mousemove 470 348 click 1
+          xdotool mousemove 470 420 click 1
           sleep 5
           import -window root "$RUNNER_TEMP/home.png"
           pkill -x breview

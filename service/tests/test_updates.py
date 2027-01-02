@@ -129,6 +129,8 @@ with tempfile.TemporaryDirectory() as folder:
     release("1.0.0")
     git(Path(folder), "clone", "-q", origin, mine)
     release("1.10.0")
+    git(mine, "fetch", "-q", "--tags")
+    assert updates.installed(mine) == "1.0.0", "a tag can come from a fork, so it is not an update"
     with patch.object(updates, "CLONE", str(origin)):
         assert updates.installable(mine) and updates.installed(mine) == "1.0.0"
         updates.install(log, "1.10.0", mine)

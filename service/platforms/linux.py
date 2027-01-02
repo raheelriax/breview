@@ -58,7 +58,8 @@ class Linux(Posix):
 
     def notify(self, name, title, body):
         self.dismiss(name)
-        command = ["notify-send", "--app-name=BReview", f"--icon={LOGO}", "--print-id", "--action=default=Open", "--", title, html.escape(body, quote=False)]
+        # notify-send keeps its number to itself until it ends, unless its output is sent line by line
+        command = ["stdbuf", "-oL", "notify-send", "--app-name=BReview", f"--icon={LOGO}", "--print-id", "--action=default=Open", "--", title, html.escape(body, quote=False)]
         with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as process:
             number = process.stdout.readline().strip()
             self.shown[name] = process, number

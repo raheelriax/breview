@@ -56,8 +56,7 @@ wait "$app" || status=$?
 kill "$service" 2>/dev/null || true
 rm -f "$port"
 if [ -e "$here/.git" ] && [ "$(git -C "$here" branch --show-current)" = main ]; then
-  release=$(git -C "$here" tag --list 'v*' --contains HEAD --sort=-v:refname | head -n 1)
-  [ -z "$release" ] || git -C "$here" merge -q --ff-only "$release" || true
+  git -C "$here" merge -q --ff-only refs/breview/release 2>/dev/null || true
 fi
 case "$here" in */Cellar/breview/*/libexec) here="${here%/Cellar/*}/opt/breview/libexec" ;; esac
 # The app brings its own tabs back, so it is not told again which pull request to open

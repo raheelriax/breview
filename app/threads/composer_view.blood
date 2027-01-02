@@ -54,7 +54,7 @@ fn draw_write(s: State, mut v: ui.View<Msg>) {
     let rail = v.style(fill(t.control).with_radius(RADIUS))
     let dim = v.style(words(.Small, t.muted))
     let small = card_width(s) < BOX_NARROW
-    let keys = if asking { "⌘↩ to ask · esc to cancel" } else { "⌘↩ to save · esc to cancel" }
+    let keys = named_keys(if asking { "⌘↩ to ask · esc to cancel" } else { "⌘↩ to save · esc to cancel" })
     let hint = if !s.notice.is_empty() { s.notice.clone() } else if small { keys } else { "Markdown works here · $keys" }
     let empty = value_of(s.box).trim().is_empty()
     v.col("write", ui.Box { w: .Fixed { pt: card_width(s) }, h: .Fixed { pt: write_height(s) }, style: frame_look, pad: ui.Insets { left: SPACE_8, right: SPACE_8, top: EDGE, bottom: EDGE } }) { mut v =>

@@ -1,6 +1,6 @@
 namespace breview
 
-const NOTIFY: str = "Show Mac notifications"
+const NOTIFY: str = "Show notifications"
 
 fn tour() -> Vec<(str, str)> { [
     ("Select lines", "Click a line, and Shift-click another to take the lines between. C comments and A asks on the line under the pointer."),
@@ -161,11 +161,11 @@ fn notify_head(s: State) -> (str, u32, str) {
 
 fn notify_line(s: State) -> (str, u32, str) {
     let t = s.theme
-    if !s.notify { return if s.notify_wrong { (ICON_WARNING, t.danger, "Notifications could not be turned on. Try again.") } else { ("", t.muted, "Only while another app is in front. macOS asks you once. Choose Allow.") } }
+    if !s.notify { return if s.notify_wrong { (ICON_WARNING, t.danger, "Notifications could not be turned on. Try again.") } else { ("", t.muted, if s.can.asks { "Only while another app is in front. macOS asks you once. Choose Allow." } else { "Only while another app is in front." }) } }
     if s.mac == MAC_ASKING { return (ICON_STEP_OPTIONAL, t.muted, "Waiting for your answer to the question from macOS…") }
     if s.mac == MAC_BLOCKED { return (ICON_WARNING, t.pending, "macOS blocks them. Allow BReview in System Settings.") }
     if tells_nothing(s) { return ("", t.muted, "Choose at least one below, or turn this off.") }
-    if s.tested == "sent" { return (ICON_DONE, t.success, "Sent. If you do not see it, check Focus and System Settings.") }
+    if s.tested == "sent" { return (ICON_DONE, t.success, if s.can.asks { "Sent. If you do not see it, check Focus and System Settings." } else { "Sent. If you do not see it, check the notification settings of your computer." }) }
     if s.tested == "failed" { return (ICON_WARNING, t.danger, "The test could not be sent. Try again.") }
     ("", t.muted, if s.mac == MAC_ALLOWED { "Only while another app is in front." } else { "Only while another app is in front. Send a test to see if macOS shows them." })
 }

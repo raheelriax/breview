@@ -56,11 +56,14 @@ with tempfile.TemporaryDirectory() as folder:
     git("commit", "-qm", "1.0")
     (here / "version").write_text("2.0\n")
     git("commit", "-qam", "2.0")
-    git("tag", "v2.0.0")
-    git("reset", "-q", "--hard", "HEAD~1")
+    git("update-ref", "refs/breview/release", "HEAD")
+    (here / "version").write_text("9.0\n")
+    git("commit", "-qam", "9.0")
+    git("tag", "v9.0.0")
+    git("reset", "-q", "--hard", "HEAD~2")
     venv = home / DATA / "breview/venv"
     script(venv / "bin/python", SERVICE)
     (venv / "installed").touch()
     done = subprocess.run([here / "run.sh"], env={**os.environ, "HOME": str(home), "XDG_DATA_HOME": "", "TMPDIR": str(home)}, timeout=30, capture_output=True, text=True)
     assert (home / "opened").exists(), done.stderr
-    assert (home / "opened").read_text().split() == ["1.0", "2.0"] and done.returncode == 0, "a clone moves to the release it fetched"
+    assert (home / "opened").read_text().split() == ["1.0", "2.0"] and done.returncode == 0, "a clone moves to the release it fetched, not to a tag of somebody else"

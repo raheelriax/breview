@@ -90,7 +90,9 @@ with patch("subprocess.run", lambda command, **_: subprocess.CompletedProcess(co
 
 if sys.platform != "win32":
     with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"PATH": f"{folder}:{os.environ['PATH']}"}):
-        said, program = Path(folder) / "said", Path(folder) / "notify-send"
+        said, program, lines = Path(folder) / "said", Path(folder) / "notify-send", Path(folder) / "stdbuf"
+        lines.write_text('#!/bin/bash\nshift\nexec "$@"\n')
+        lines.chmod(0o755)
         for script, clicked in (("echo 7; echo default", True), ("echo 7", False)):
             program.write_text(f'#!/bin/bash\nprintf "%s\\n" "$@" > {said}\n{script}\n')
             program.chmod(0o755)

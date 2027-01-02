@@ -80,3 +80,8 @@ test "the service answers with folders, a picture, a click or a reason" {
     desk_event(mut s, "{\"type\": \"error\", \"text\": \"The folder is not there any more\"}")?
     assert s.notice == "The folder is not there any more"
 }
+
+test "shortcuts are named after the keys of the computer" {
+    assert key_names(true, "⇧⌘8") == "⇧⌘8"
+    assert key_names(false, "⇧⌘8") == "Ctrl+Shift+8" && key_names(false, "⌘↩ to ask") == "Ctrl+Enter to ask"
+}

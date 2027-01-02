@@ -1,0 +1,8 @@
+namespace breview
+
+fn key_names(mac: bool, text: str) -> str {
+    if mac { return text.clone() }
+    text.replace("⇧⌘", "Ctrl+Shift+").replace("⌘", "Ctrl+").replace("↩", "Enter")
+}
+
+fn named_keys(text: str) -> str { key_names(std.os.target() is .MacOs, text) }
