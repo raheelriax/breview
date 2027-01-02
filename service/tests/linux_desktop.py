@@ -47,7 +47,7 @@ at = dict(line.split("=") for line in told)
 subprocess.run(["xdotool", "mousemove", str(int(at["X"]) + int(at["WIDTH"]) - 40), str(int(at["Y"]) + int(at["HEIGHT"]) - 30), "click", "1"], check=True)
 until(lambda: chosen)
 print("folders:", chosen[0])
-assert chosen[0] and all(os.path.isdir(path) for path in chosen[0])
+assert chosen[0] == [os.path.expanduser("~")]
 
 desk.keep_secret("test.example", "SECRET")
 assert desk.secret("test.example") == "SECRET"
