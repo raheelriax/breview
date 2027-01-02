@@ -160,7 +160,7 @@ own copy of the code. When something could not be added, the rest still is, and 
 A repository on a service that BReview does not support yet is added, but shows no pull requests. The page of a repository starts with
 its folder, its remote and the account that reads it, and each can be changed there. BReview never trusts a new SSH server by itself.
 
-- Appearance: the language (English, Spanish or French), dark or light theme, the agent's colour, your picture and the agent's.
+- Appearance: the language (English, Spanish, French or German), dark or light theme, the agent's colour, your picture and the agent's.
   So far only this page and the list beside it are translated. Everything else is in English.
 - Notes: save them or not, show them in the diff, include ones from other pull requests, share them with your team.
 - Agent: what happens after a review, review prompt, skills to follow, model, reuse saved answers, index the code.

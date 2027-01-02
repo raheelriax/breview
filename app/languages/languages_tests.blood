@@ -31,7 +31,9 @@ test "choosing a language changes the words at once, and a page without the sett
     assert tr.settings_title(spoken(s)) == "Ajustes"
     change_event(mut s, in_settings("fr"))?
     assert tr.settings_title(spoken(s)) == "Réglages"
-    for gone in ["", "de", "not a language"] {
+    change_event(mut s, in_settings("de"))?
+    assert tr.settings_title(spoken(s)) == "Einstellungen"
+    for gone in ["", "it", "not a language"] {
         change_event(mut s, in_settings(gone))?
         assert tr.settings_title(spoken(s)) == "Settings"
     }

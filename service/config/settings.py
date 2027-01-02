@@ -14,7 +14,7 @@ def setting(key, section, label, about, default, options=SWITCH, repo_only=False
 
 
 ALL = (
-    setting("language", "Appearance", "Language", "The language of BReview.", "en", (("en", "English"), ("es", "Español"), ("fr", "Français")), app_only=True),
+    setting("language", "Appearance", "Language", "The language of BReview.", "en", (("en", "English"), ("es", "Español"), ("fr", "Français"), ("de", "Deutsch")), app_only=True),
     setting("theme", "Appearance", "Theme", "The colours of the app.", "dark", (), app_only=True),
     setting("agent_color", "Appearance", "Agent colour", "Marks everything the agent writes, and the buttons that ask it something.", "violet", (), app_only=True),
     setting("save_notes", "Notes", "Save notes and answers", "When off, new notes and answers are removed the next time the app starts. Your pending comments are always kept.", True),
