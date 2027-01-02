@@ -1,8 +1,10 @@
 """Two origins that only exist in tests: one with nothing but pull requests, and one with everything."""
+from contextlib import nullcontext
 from dataclasses import fields, replace
 
 from hosts.answers import Check, Description, Label, PullRequest, RecentPull, Review, ReviewRequest, Seen, Status
 from hosts.contract import Connection, Features, Origin
+from platforms import contract
 from tests.helpers import all_posted, git, work
 
 LINK = "https://code.example/acme/orders/7"
@@ -111,3 +113,23 @@ class Full(Bare):
 
     def set_viewed(self, repo, number, head, path, on):
         self.seen = self.seen | {path} if on else self.seen - {path}
+
+
+class Computer(contract.Platform):
+    """A computer that can do everything, or only what it is given, and keeps what it was asked."""
+    name = "Testos"
+
+    def __init__(self, **features):
+        self.features, self.copied, self.opened = contract.Features(**(features or {"copy": True, "links": True, "pictures": True})), [], []
+
+    def alone(self, file):
+        return nullcontext()
+
+    def copy(self, text):
+        self.copied.append(text)
+
+    def open(self, link):
+        self.opened.append(link)
+
+    def square(self, data, side):
+        raise ValueError("not an image")

@@ -6,6 +6,7 @@ priv fn away() -> State {
     s.list_age = .Some(0)
     s.agents = [Choice { value: "claude", label: "Claude" }]
     s.agent = "claude"
+    s.can.notify = true
     s.notify = true
     s.mac = MAC_ALLOWED
     s.focused = false
@@ -66,6 +67,7 @@ test "nothing is sent when it is off, blocked, not ticked, in front or stopped b
     let s = away()
     s.notify = false
     ended(mut s, job_for("fe", 1, 1, 0))
+    s.can.notify = true
     s.notify = true
     s.mac = MAC_BLOCKED
     s.jobs = []
@@ -121,6 +123,7 @@ test "turning it on follows what macOS answers" {
 
 test "the offer shows once, while a review runs" {
     let s = away()
+    s.can.notify = true
     s.notify = false
     assert invite_now(s) == Invite.Hidden
     s.jobs = [job_for("fe", 1, 0, 0)]

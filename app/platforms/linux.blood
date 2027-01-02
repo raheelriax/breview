@@ -1,0 +1,19 @@
+namespace breview
+
+pub layer Linux: Platform {
+    fn abilities() -> Abilities { Abilities {} }
+    fn ready() {}
+    fn fill_screen() {}
+    fn to_front() {}
+    fn start_alone() {}
+    fn read_permission() {}
+    fn ask_permission() {}
+    fn open_permission() {}
+    fn permission() -> i32 { MAC_UNKNOWN }
+    fn asking() -> bool { false }
+    fn pick(_options: ui.desktop.OpenFileOptions) -> Option<Vec<str>> { .None }
+    fn reveal(_path: str) -> bool { false }
+    fn notify(_note: ui.desktop.Notification) -> bool { false }
+    fn dismiss(_id: str) {}
+    fn clicked() -> Option<str> { .None }
+}

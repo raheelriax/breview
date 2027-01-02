@@ -115,7 +115,7 @@ fn draw_links(s: State, mut v: ui.View<Msg>) {
                 v.text("l", "Keys and host names", v.style(words(.BodyStrong, t.text)))
                 v.text_box("a", "BReview uses ssh and ~/.ssh/config as they are, and never changes them.", .Fill, .Hug, v.style(words(.Small, t.muted)))
             }
-            if !s.ssh_home.is_empty() { button(mut v, t, "show", "Show in Finder", Msg.Reveal { path: s.ssh_home.clone() }) }
+            if !s.ssh_home.is_empty() && s.can.reveal { button(mut v, t, "show", "Show in ${s.can.files}", Msg.Reveal { path: s.ssh_home.clone() }) }
         }
         thin_rule(mut v, t, "sshrule")
     }

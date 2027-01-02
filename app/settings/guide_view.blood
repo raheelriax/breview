@@ -92,8 +92,8 @@ fn about_agent(s: State) -> str {
 fn draw_repo_part(s: State, mut v: ui.View<Msg>) {
     let t = s.theme
     v.row("choose", ui.Box { gap: SPACE_12, align: .Center, pad: ui.Insets { top: SPACE_8, bottom: SPACE_4 } }) { mut v =>
-        v.text_box("a", "Choose the folders you cloned. BReview reads their remotes, whatever the service.", .Fill, .Hug, v.style(words(.Body, t.muted)))
-        labelled(mut v, "pick", ICON_FOLDER_ADD, "Choose folders…", false, t.text, second_look(t), Msg.PickFolder { why: "add" })
+        v.text_box("a", if s.can.pick { "Choose the folders you cloned. BReview reads their remotes, whatever the service." } else { "Clone a repository, or add one by its name." }, .Fill, .Hug, v.style(words(.Body, t.muted)))
+        if s.can.pick { labelled(mut v, "pick", ICON_FOLDER_ADD, "Choose folders…", false, t.text, second_look(t), Msg.PickFolder { why: "add" }) }
     }
     for i in 0..s.folders.len() { draw_folder(s, mut v, i) }
     if !s.folders.is_empty() { draw_ending(s, mut v) }
@@ -224,7 +224,7 @@ fn draw_guide(s: State, mut v: ui.View<Msg>) {
             draw_guide_part(s, mut v, 1, "Repositories", about_repos(s), { mut v => draw_repo_part(s, mut v) })
             draw_guide_part(s, mut v, 2, "Connections", about_links(s), { mut v => draw_link_part(s, mut v) })
             draw_guide_part(s, mut v, 3, "Agent", about_agent(s), { mut v => draw_agent_part(s, mut v) })
-            draw_guide_part(s, mut v, 4, "Notifications", notify_head(s).2, { mut v => draw_notify_part(s, mut v) })
+            if s.can.notify { draw_guide_part(s, mut v, 4, "Notifications", notify_head(s).2, { mut v => draw_notify_part(s, mut v) }) }
             if !bar { v.row("go", ui.Box { gap: SPACE_8, justify: .End, pad: ui.Insets { bottom: SPACE_24 } }) { mut v => draw_guide_end(s, mut v) } }
             if !s.settings { return }
             v.row("using", ui.Box { pad: ui.Insets { bottom: SPACE_10 } }) { mut v => v.text("t", "Using BReview", v.style(words(.Section, t.muted))) }

@@ -1,9 +1,9 @@
 """Private questions about a whole pull request. They are never shared or posted."""
-import asyncio, subprocess
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import localgit
+import localgit, platforms
 from agents import cli, comments, prompts, review, sdk
 from agents.workspace import Workspaces
 from api.answers import Answers
@@ -63,7 +63,8 @@ class Chats:
         repo, number = self.repos[args["repo"]], int(args["number"])
         if args["action"] == "copy":
             answer = next((c["answer"] for c in self.store.chat(repo["name"], number) if c["id"] == int(args["id"])), "")
-            subprocess.run(["pbcopy"], input=answer.encode(), check=True, timeout=5)
+            platforms.here().require("copy", "copy")
+            platforms.here().copy(answer)
             return
         if args["action"] == "clear":
             self.store.clear_chat(repo["name"], number)

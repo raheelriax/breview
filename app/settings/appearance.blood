@@ -81,7 +81,7 @@ fn draw_picker(s: State, mut v: ui.View<Msg>, who: str) {
         }
         menu_rule(mut v, t, "r2")
         if own { pick_row(mut v, t, "own", tr.look_image(spoken(s)), look == "image", Msg.ChooseLook { who: who.clone(), look: "image" }, { mut v => if mine { my_picture(mut v, s, "image", SPACE_16) } else { agent_picture(mut v, s, "image", SPACE_16, false) } }) }
-        pick_row(mut v, t, "file", if own { tr.picture_choose_another(spoken(s)) } else { tr.picture_choose(spoken(s)) }, false, Msg.PickImage { who: who.clone() }, { mut v => icon(mut v, "i", ICON_PHOTO, GLYPH, t.muted) })
+        if s.can.pick && s.system.features.pictures { pick_row(mut v, t, "file", if own { tr.picture_choose_another(spoken(s)) } else { tr.picture_choose(spoken(s)) }, false, Msg.PickImage { who: who.clone() }, { mut v => icon(mut v, "i", ICON_PHOTO, GLYPH, t.muted) }) }
         if !mine { pick_row(mut v, t, "usual", tr.settings_use_default(spoken(s)), false, Msg.ChooseLook { who: "agent", look: ICON_AGENT }, { mut v => icon(mut v, "i", ICON_REFRESH, GLYPH, t.muted) }) }
         v.key(.Left, ui.Mods {}, Msg.StepMark { by: -1 })
         v.key(.Right, ui.Mods {}, Msg.StepMark { by: 1 })

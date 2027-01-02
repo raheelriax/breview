@@ -1,7 +1,8 @@
 """Local service. Every request is a POST that streams NDJSON events. Run: python main.py PORT_FILE [FOLDER [OWNER/REPO#NUMBER]]"""
-import hmac, json, os, secrets, select, socket, socketserver, subprocess, sys
+import hmac, json, os, secrets, select, socket, socketserver, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import platforms
 from agents import sdk
 from api import trouble
 from api.service import Service
@@ -52,11 +53,7 @@ class Server(ThreadingHTTPServer):
 
 
 def motion():
-    try:
-        asked = subprocess.run(["defaults", "read", "com.apple.universalaccess", "reduceMotion"], capture_output=True, text=True)
-    except FileNotFoundError:
-        return "full"
-    return "still" if asked.stdout.strip() == "1" else "full"
+    return "still" if platforms.here().still() else "full"
 
 
 def main():

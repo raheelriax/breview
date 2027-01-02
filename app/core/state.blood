@@ -129,6 +129,8 @@ pub struct State {
     mute: Vec<str> = []
     offered: bool = false
     invite: Invite = .Hidden
+    can: Abilities = Abilities {}
+    system: System = System {}
     mac: i32 = MAC_UNKNOWN
     mac_due: MacDue = .Nothing
     test_due: bool = false

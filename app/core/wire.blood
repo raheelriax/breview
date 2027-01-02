@@ -40,6 +40,8 @@ namespace breview
     merge_state: bool = false, labels: bool = false, waiting: bool = false, reviewed: bool = false, pictures: bool = false, resolve: bool = false, conversation: bool = false
 }
 @derive(std.Json) pub struct Origin { id: str, name: str, features: Features, repos: Vec<str>, server: str = "" }
+@derive(Copy, std.Json) pub struct SystemFeatures { copy: bool = false, links: bool = false, pictures: bool = false }
+@derive(std.Json) pub struct System { r#type: str = "", name: str = "", features: SystemFeatures = SystemFeatures {} }
 @derive(std.Json) struct OriginsEvent { r#type: str, origins: Vec<Origin> }
 @derive(std.Json) struct SignedOutEvent { r#type: str, ids: Vec<str> }
 @derive(std.Json) pub struct Label { name: str, color: u64 }

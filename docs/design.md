@@ -13,7 +13,7 @@ If it is ever offered as a product, it needs API keys or provider approval.
 - Reuse earlier answers instead of evaluating the same code again.
 - Resume a review where it was left.
 
-Not goals for now: editing code, Bitbucket Data Center, Windows and Linux, team-shared sessions.
+Not goals for now: editing code, Bitbucket Data Center, team-shared sessions. Linux and Windows are being prepared (see Platforms) and are not released.
 
 It has failed if diffs scroll badly, if a cached answer is shown as current after its code changed,
 or if anything reaches GitHub that the reviewer did not choose to send.
@@ -41,12 +41,14 @@ or if anything reaches GitHub that the reviewer did not choose to send.
 | `app/threads` | Questions, notes, comments and the comment box |
 | `app/review` | Running agent reviews, the draft and the submit window |
 | `app/settings` | The settings screen and the setup guide |
+| `app/platforms` | What the window needs from macOS, Linux or Windows: the contract and one layer for each |
 | `app/theme` | Colours, text styles, sizes, icon names and animation timings |
 | `app/languages` | The texts in each language, and the file that is made from them |
 | `app/ui` | The window, its layout and menus, the header and shared widgets |
 | `service/api` | The HTTP server, and one file per group of requests |
 | `service/agents` | Running each agent, what it may read, prompts, checkouts and reviews |
 | `service/hosts` | One adapter per service, behind the contract in `contract.py`. The only place that knows `gh` or any other service |
+| `service/platforms` | One adapter per operating system, behind the contract in `contract.py`. The only place that runs `pbcopy`, `open` and the like |
 | `service/pulls` | What is the same for every service: parsing patches, building a review, the other pull requests, history and rule files |
 | `service/localgit.py` | Plain git on a clone that is already there: diff, patch, tree, commits |
 | `service/notes` | The local store, and sharing notes through git |
@@ -115,6 +117,31 @@ Bitbucket Cloud (`hosts/bitbucket.py`) has no command-line tool, so BReview sign
 - The list shows no checks, because Bitbucket would need a request for each pull request and allows about 1000 in an hour.
 
 To add one: write the adapter, add one line to `SERVICES` in `hosts/__init__.py`, and give `neutral` in `tests/helpers.py` its stored answers.
+
+## Platforms
+
+A platform is the computer BReview runs on. It works like an origin: BReview defines what it needs, and macOS, Linux and Windows each supply it or say
+that they cannot. There are two contracts, because the window and the service are two programs.
+
+- **Service:** `service/platforms/contract.py`. `platforms.here()` gives the adapter, and nothing outside `service/platforms` asks which system it is.
+  `python -m tests platforms` fails when something does. An ability that is on needs its method, or BReview does not start.
+- **Window:** the `Platform` service in `app/platforms/contract.blood`, with the layers `MacOS`, `Linux` and `Windows`. `main` picks one, and a build
+  leaves the others out. `s.can` holds the abilities, and a control that needs one that is off is not drawn.
+- The service sends its abilities to the window in the `platform` event, before the list.
+- An action that is off is refused in the service too, with what to install when that helps.
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Copy | Yes | With wl-clipboard, xclip or xsel | Yes |
+| Open links | Yes | With xdg-utils | Yes |
+| Pictures of people | Yes | No, initials are shown | No, initials are shown |
+| Choose folders and files | Yes | No, repositories are cloned or added by name | Yes |
+| Show in the file manager | Yes | No | Yes |
+| Notifications | Yes | No | No |
+
+To add one: write both adapters, add a branch to `find` in `service/platforms/__init__.py` and one to `main`.
+
+Still only for macOS: the scripts that run, install and release BReview, updating from the app, and the install commands in the setup guide.
 
 ## Themes
 

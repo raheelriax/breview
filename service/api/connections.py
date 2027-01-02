@@ -1,10 +1,9 @@
 """The connections with the state of their steps, one event each, because some take seconds."""
-import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict
 from pathlib import Path
 
-import hosts
+import hosts, platforms
 from api.repos import Repos
 from config import settings
 from hosts import Connection, Origin, remotes, steps
@@ -160,9 +159,11 @@ def use_step(given: dict, action: str):
     """The app sends only the number of a step it was shown, so it cannot copy or open anything else."""
     if action in ("copy", "public"):
         text = given["command"] if action == "copy" else Path(given["key"]).read_text()
-        subprocess.run(["pbcopy"], input=text.encode(), check=True, timeout=5)
+        platforms.here().require("copy", "copy")
+        platforms.here().copy(text)
     elif given["link"]:
-        subprocess.run(["open", given["link"]], check=True, timeout=5)
+        platforms.here().require("links", "open links")
+        platforms.here().open(given["link"])
 
 
 def ssh_home() -> str:

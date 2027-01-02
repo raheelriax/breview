@@ -17,7 +17,7 @@ fn asked_of(f: Folder) -> FolderAsk { FolderAsk { key: f.key.clone(), path: f.pa
 fn open_adding(mut s: State) {
     leave_pages(mut s)
     s.adding = true
-    s.adding_by = .Folder
+    s.adding_by = if s.can.pick { .Folder } else { .Clone }
     s.folders = []
     s.new_repo.set("")
     s.finding = false

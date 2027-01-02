@@ -3,8 +3,8 @@ import subprocess
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime, timedelta
-from functools import cache
 
+import platforms
 from api.repos import Repos
 from pulls import diff
 from hosts import grouped
@@ -114,21 +114,10 @@ def when(at: float, now: datetime | None = None) -> dict:
     return moment("weekday", day=DAYS[then.weekday()]) if days < 7 else moment("date", then.day, month=MONTHS[then.month - 1])
 
 
-@cache
-def first_weekday() -> int:
-    """The day a week starts on in macOS, with Monday as 0."""
-    script = "ObjC.import('Foundation'); $.NSCalendar.currentCalendar.firstWeekday"
-    try:
-        done = subprocess.run(["osascript", "-l", "JavaScript", "-e", script], capture_output=True, text=True, timeout=10)
-        return (int(done.stdout) - 2) % 7
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return 0
-
-
 def starts(now: datetime, weekday: int | None = None) -> dict:
-    """When today, this week and this month began, on this Mac's clock."""
+    """When today, this week and this month began, on this computer's clock."""
     midnight = datetime(now.year, now.month, now.day)
-    back = (now.weekday() - (first_weekday() if weekday is None else weekday)) % 7
+    back = (now.weekday() - (platforms.here().first_weekday() if weekday is None else weekday)) % 7
     return {"today": midnight.timestamp(), "week": (midnight - timedelta(days=back)).timestamp(), "month": midnight.replace(day=1).timestamp()}
 
 

@@ -2,6 +2,7 @@
 import json, subprocess
 from pathlib import Path
 
+import platforms
 from api.answers import Answers
 from api.pulls import Pulls
 from api.repos import Repos
@@ -29,9 +30,11 @@ class Options:
         if action in ("copy", "open"):
             step = guide.steps(*brain)[int(args["step"])]
             if action == "copy":
-                subprocess.run(["pbcopy"], input=step["command"].encode(), check=True, timeout=5)
+                platforms.here().require("copy", "copy")
+                platforms.here().copy(step["command"])
             else:
-                subprocess.run(["open", step["link"]], check=True, timeout=5)
+                platforms.here().require("links", "open links")
+                platforms.here().open(step["link"])
             return
         listed = guide.listing(*brain)
         ready = all(step["state"] != "todo" for step in listed)

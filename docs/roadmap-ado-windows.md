@@ -29,13 +29,8 @@ is imported directly (`from github import client`) in ~18 files: every `service/
 
 ### Windows: the blocker is the UI toolchain, not app logic
 
-`app/` has no macOS-specific code of its own — no AppKit/Cocoa calls. It's Mac-only because it's written in
-**Blood**, a pre-alpha language whose `ui`, `ui.app`, `ui.desktop` packages (external to this repo, pinned via
-`package.blood`) currently only target macOS. That's a constraint of Blood's own toolchain, which this repo
-doesn't control. `docs/design.md` lists "Windows and Linux" explicitly as a non-goal today.
-
-`service/` (Python) has no such ceiling — it's plain subprocess/git/SQLite and already portable, modulo a
-couple of Mac-only paths (`~/Library/...`, `~/.cache`) that need Windows equivalents.
+Out of date since Blood 0.0.28, whose window library also runs on Linux and, as an experiment, on Windows. What each system can do now is under
+Platforms in `docs/design.md`.
 
 ## Roadmap
 
