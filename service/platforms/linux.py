@@ -45,10 +45,10 @@ class Linux(Posix):
         if self.dialog == "kdialog":
             command = ["kdialog", "--getopenfilename", home, "Pictures (*.png *.jpg *.jpeg *.PNG *.JPG *.JPEG)"] if image else ["kdialog", "--getexistingdirectory", home]
         else:
-            command = ["zenity", "--file-selection", "--title=Choose", f"--filename={home}/", "--separator=\n"]
+            command = ["zenity", "--file-selection", "--title=Choose", "--separator=\n"]
             command += ["--file-filter=Pictures | *.png *.jpg *.jpeg *.PNG *.JPG *.JPEG"] if image else ["--directory"]
             command += ["--multiple"] if many else []
-        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=home)
         if done.returncode not in (0, 1):
             raise RuntimeError(f"{self.dialog} could not open")
         return [line for line in done.stdout.split("\n") if line.startswith("/")]

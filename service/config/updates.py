@@ -60,9 +60,10 @@ def installable(here: Path = HERE) -> bool:
 
 def fetched(here: Path) -> str:
     """The release that fetch() got, when the clone can move forward to it, or the running version. Tags are not read, because they can come from a fork."""
-    if git("merge-base", "HEAD", FETCHED, here=here) != git("rev-parse", "HEAD", here=here):
+    release = git("show-ref", "--verify", "--hash", FETCHED, here=here)
+    if not release or git("merge-base", "HEAD", release, here=here) != git("rev-parse", "HEAD", here=here):
         return running(here)
-    return plistlib.loads(git("show", f"{FETCHED}:assets/Info.plist", here=here).encode())["CFBundleShortVersionString"]
+    return plistlib.loads(git("show", f"{release}:assets/Info.plist", here=here).encode())["CFBundleShortVersionString"]
 
 
 def installed(here: Path = HERE) -> str:

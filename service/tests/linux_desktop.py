@@ -41,7 +41,10 @@ threading.Thread(target=lambda: chosen.append(desk.pick(False, True)), daemon=Tr
 until(lambda: subprocess.run(["xdotool", "search", "--name", "Choose"], capture_output=True).returncode == 0)
 time.sleep(2)
 subprocess.run(["import", "-window", "root", os.environ["PICTURE"]], check=True)
-subprocess.run(["xdotool", "search", "--name", "Choose", "windowfocus", "--sync", "key", "--clearmodifiers", "Return"], check=True)
+window = subprocess.run(["xdotool", "search", "--name", "Choose"], capture_output=True, text=True).stdout.split()[-1]
+told = subprocess.run(["xdotool", "getwindowgeometry", "--shell", window], capture_output=True, text=True).stdout.split()
+at = dict(line.split("=") for line in told)
+subprocess.run(["xdotool", "mousemove", str(int(at["X"]) + int(at["WIDTH"]) - 40), str(int(at["Y"]) + int(at["HEIGHT"]) - 30), "click", "1"], check=True)
 until(lambda: chosen)
 print("folders:", chosen[0])
 assert chosen[0] and all(os.path.isdir(path) for path in chosen[0])

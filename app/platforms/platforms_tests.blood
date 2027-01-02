@@ -52,7 +52,7 @@ test "the setup guide leads to adding a repository where folders cannot be picke
 }
 
 test "a symbol that Blood cannot draw outside macOS gets a character" {
-    assert sign_for(ICON_AGENT) is .Some("✦") && sign_for(ICON_FILTER) is .Some("▿")
+    assert sign_for(ICON_AGENT) is .Some("✦") && sign_for(ICON_FILTER) is .Some("▿") && sign_for(ICON_SEARCH) is .Some("⚲")
     assert sign_for("plus") is .None
 }
 
