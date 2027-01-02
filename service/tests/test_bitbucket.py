@@ -3,10 +3,11 @@ import base64, http.server, json, re, subprocess, tempfile, threading
 from datetime import date, timedelta
 from pathlib import Path
 
-import hosts
+import hosts, platforms
 from api.service import Service
 from config import settings
 from hosts import bitbucket, steps, tokens
+from platforms.macos import MacOS
 from hosts.contract import Connection, Silent, mismatches
 from notes.store import Store
 from tests.helpers import IN_KEYCHAIN, neutral
@@ -42,6 +43,8 @@ def security(command, input="", **more):
 
 
 subprocess.run, hosts.Bitbucket.accounts = security, staticmethod(IN_KEYCHAIN)
+mac = MacOS()
+platforms.here = lambda: mac
 soon = (date.today() + timedelta(days=6)).isoformat()
 tokens.keep("bitbucket.org", "rr-acme", {"email": "rr@acme.example", "token": "SECRET-1", "expires": soon})
 tokens.keep("bitbucket.org", "rr-home", {"email": "home@acme.example", "token": "SECRET-2", "expires": ""})

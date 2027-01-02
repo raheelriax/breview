@@ -50,3 +50,8 @@ test "the setup guide leads to adding a repository where folders cannot be picke
     press(mut s, Msg.NameRepo { on: true })
     assert s.settings && s.adding && !s.guiding && s.adding_by == AddBy.Clone
 }
+
+test "a symbol that Blood cannot draw outside macOS gets a character" {
+    assert sign_for(ICON_AGENT) is .Some("✦") && sign_for(ICON_FILTER) is .Some("▿")
+    assert sign_for("plus") is .None
+}

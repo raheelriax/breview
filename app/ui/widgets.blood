@@ -16,6 +16,10 @@ fn title_bar(mut v: ui.View<Msg>) {
 fn covered(s: State) -> bool { s.panel || s.start_open || s.drawer || s.menu != Menu.Closed || asking_now(s) }
 
 fn icon(mut v: ui.View<Msg>, key: str, name: str, size: f32, hex: u32) {
+    if drawn_sign(name) is .Some(sign) {
+        v.row(key, ui.Box { w: .Fixed { pt: size + GLYPH_ROOM }, h: .Fixed { pt: size + GLYPH_ROOM }, align: .Center, justify: .Center }) { mut v => v.text("s", sign, v.style(sign_style(size, hex))) }
+        return
+    }
     v.system_symbol(key, name, size + GLYPH_ROOM, size, 1, .Color { color: rgb(hex) })
 }
 

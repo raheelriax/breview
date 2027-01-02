@@ -10,6 +10,7 @@ ANIMATIONS = 0x1042
 class Windows(Platform):
     name = "Windows"
     features = Features(copy=True, links=True)
+    installs = {"gh": "winget install --id GitHub.cli", "glab": "winget install --id GLab.GLab", "ollama": "winget install --id Ollama.Ollama"}
 
     def __init__(self):
         """Programs are never taken from the current folder, which can be a repository under review."""

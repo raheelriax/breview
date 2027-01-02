@@ -68,5 +68,5 @@ def install(log: Path, here: Path = HERE):
 def reason(error: Exception) -> str:
     """Why an install failed, in words for the reader. The whole output stays in the log."""
     if isinstance(error, FileNotFoundError):
-        return "Homebrew was not found on this Mac."
+        return "Homebrew was not found on this computer."
     return next((said for pattern, said in CAUSES if re.search(pattern, str(error), re.I)), UNFINISHED)

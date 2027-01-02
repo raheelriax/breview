@@ -79,7 +79,7 @@ fn draw_token_form(s: State, mut v: ui.View<Msg>, server: str) {
         v.row("send", ui.Box { gap: SPACE_8, align: .Center }) { mut v =>
             if can_sign(s.form) { button(mut v, t, "go", "Save and test", Msg.SendToken { server: server.clone() }) } else { idle_button(mut v, t, "go", if s.form.waiting { "Testing…" } else { "Save and test" }, .Hug, .Body) }
             icon(mut v, "safe", ICON_LOCK, GLYPH, t.muted)
-            v.text("kept", "Kept in your Mac's Keychain", v.style(words(.Small, t.muted)))
+            v.text("kept", "Kept in ${s.system.vault}", v.style(words(.Small, t.muted)))
         }
     }
 }

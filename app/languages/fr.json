@@ -33,7 +33,7 @@
     "grey": "Gris"
   },
   "appearance": {
-    "about": "L'aspect de BReview sur ce Mac.",
+    "about": "L'aspect de BReview sur cet ordinateur.",
     "colours": "Couleurs",
     "pictures": "Images",
     "preview": "Aperçu"
@@ -111,8 +111,8 @@
     "hide": "Masquer",
     "open_connection": "Ouvrir la connexion",
     "signed_out": "{name} demande de vous reconnecter. Ses pull requests datent de la dernière mise à jour.",
-    "offline": "{name} est injoignable. Ce qui est sur ce Mac reste affiché.",
-    "offline_one": "Un service est injoignable. Ce qui est sur ce Mac reste affiché.",
+    "offline": "{name} est injoignable. Ce qui est sur cet ordinateur reste affiché.",
+    "offline_one": "Un service est injoignable. Ce qui est sur cet ordinateur reste affiché.",
     "clear": "Vous êtes à jour",
     "clear_about": "Rien ne vous attend et rien ne reste à envoyer.",
     "clear_submit": "Rien ne reste à envoyer.",

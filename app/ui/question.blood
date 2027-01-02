@@ -92,12 +92,12 @@ fn wording(s: State) -> Wording {
         Question.RemoveRepo { repo } => Wording { title: "Remove $repo?", about: "Its pull requests and settings leave BReview. Nothing changes on ${origin_name(s, repo)}.", yes: "Remove", no: "Keep it" },
         Question.DropLink { id } => {
             let (name, who) = if link_at(s, id) is .Some(i) { (s.links[i].name.clone(), s.links[i].account.clone()) } else { ("", "") }
-            Wording { title: "Remove $who from BReview?", about: "Its repositories, notes and pending comments stay, but their pull requests no longer load. You stay signed in to $name in Terminal.", yes: "Remove connection", no: "Keep it" }
+            Wording { title: "Remove $who from BReview?", about: "Its repositories, notes and pending comments stay, but their pull requests no longer load. You stay signed in to $name in a terminal.", yes: "Remove connection", no: "Keep it" }
         },
         Question.DropPrompt { .. } => Wording { title: "Delete this repository’s prompt?", about: "${s.scope} goes back to the default prompt. The text cannot be brought back.", yes: "Use default", no: "Keep my prompt" },
         Question.Discard => Wording { title: "Discard this comment?", about: "The text has not been saved.", yes: "Discard", no: "Keep writing" },
         Question.DropReply => Wording { title: "Discard this reply?", about: "The text has not been saved.", yes: "Discard", no: "Keep writing" },
-        Question.ClearChat => Wording { title: "Clear this chat?", about: "Its questions and answers are deleted from this Mac. Notes and comments stay.", yes: "Clear chat", no: "Keep it" },
+        Question.ClearChat => Wording { title: "Clear this chat?", about: "Its questions and answers are deleted from this computer. Notes and comments stay.", yes: "Clear chat", no: "Keep it" },
         Question.None => Wording { title: "", about: "", yes: "", no: "" },
     }
 }

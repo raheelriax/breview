@@ -5,7 +5,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from urllib.parse import quote
 
-import localgit
+import localgit, platforms
 from hosts import gitlab_review
 from hosts.answers import Check, Comment, Description, Label, OwnComment, PullRequest, RecentPull, Remark, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
 from hosts.contract import Connection, Features, Origin, Silent
@@ -139,7 +139,7 @@ class GitLab(Origin):
 
     @staticmethod
     def accounts(server: str) -> list[str]:
-        """glab keeps one account for each server. Its name is on this Mac, so a server without one is never asked."""
+        """glab keeps one account for each server. Its name is on this computer, so a server without one is never asked."""
         try:
             kept = localgit.run("glab", "config", "get", "user", "--host", server, env=environment(server), timeout=15).strip()
         except (RuntimeError, OSError, subprocess.SubprocessError):
@@ -222,7 +222,7 @@ class GitLab(Origin):
 
     def setup_steps(self) -> list[dict]:
         return [
-            {"title": "Install the GitLab CLI", "about": "Run this in Terminal.", "command": "brew install glab", "check": lambda: bool(shutil.which("glab")), "link": "https://gitlab.com/gitlab-org/cli"},
+            {"title": "Install the GitLab CLI", "about": platforms.here().how_to_install, "command": platforms.here().installs.get("glab", ""), "check": lambda: bool(shutil.which("glab")), "link": "https://gitlab.com/gitlab-org/cli"},
             {"title": f"Sign in to {self.name}", "about": "It opens your browser. On an older server, leave out --web and use a token with the scopes api and write_repository.",
              "command": f"glab auth login --hostname {self.connection.server} --git-protocol ssh --web", "check": self.signed_in, "link": ""},
         ]

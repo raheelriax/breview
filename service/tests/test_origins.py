@@ -18,7 +18,7 @@ from tests.stand_in import PULL, SEEN, Bare, Full
 SERVICE = Path(__file__).parents[1]
 RAW = {"command": re.compile(r"""["'](gh|glab)["']"""), "address": re.compile(r"github\.com|gitlab\.com|bitbucket\.org"), "ref": re.compile(r"refs/(pull|merge-requests)/"),
        "adapter": re.compile(r"from hosts\.(?!answers\b)|import hosts\.|from hosts import .*\bgit(hub|lab)"), "service": re.compile(r"""(==|!=|\bin)\s*\(?["'](github|gitlab|bitbucket)["']""", re.I)}
-OWN = {"config/updates.py": {"address"}}
+OWN = {"config/updates.py": {"address"}, "platforms/macos.py": {"command"}, "platforms/windows.py": {"command"}}
 
 
 def problems(text):
@@ -150,9 +150,9 @@ answers = [("older", {"a.ts", "run.sh"}), (git_head(), {"run.sh"})]
 full.viewed = lambda *_: answers.pop(0)
 assert ticked(full_app) == ({"run.sh"}, []) and not answers, "marks of another commit are asked again"
 full.viewed = lambda *_: ("newer", {"a.ts", "run.sh"})
-assert ticked(full_app) == ({"a.ts"}, []), "marks of another commit are never shown, only what this Mac remembers"
+assert ticked(full_app) == ({"a.ts"}, []), "marks of another commit are never shown, only what this computer remembers"
 full.viewed = full.set_viewed = down
-assert ticked(full_app) == ({"a.ts"}, ["Viewed files not read from Fullhub: offline"]), "without the service, what this Mac remembers"
+assert ticked(full_app) == ({"a.ts"}, ["Viewed files not read from Fullhub: offline"]), "without the service, what this computer remembers"
 try:
     tick(full_app, False)
     raise AssertionError("a tick that was not saved has to say so")
@@ -161,7 +161,7 @@ except RuntimeError as error:
 del full.viewed, full.set_viewed
 tick(bare_app, True)
 hosts.CONNECTIONS["test"] = bare
-assert ticked(bare_app) == ({"a.ts"}, []), "an origin without viewed files keeps them on this Mac"
+assert ticked(bare_app) == ({"a.ts"}, []), "an origin without viewed files keeps them on this computer"
 
 PR = {"number": 7, "title": "AB-1 Retry", "author": {"login": "bo"}, "headRefName": "retry", "headRefOid": "h1", "baseRefName": "main", "state": "OPEN", "isDraft": True, "updatedAt": "2026-01-01T00:00:00Z",
       "createdAt": "2026-01-01T00:00:00Z", "reviewDecision": None, "body": None, "url": "u", "additions": 1, "deletions": 1, "files": [{"path": "a.ts"}], "mergeCommit": None}

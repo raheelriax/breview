@@ -6,16 +6,17 @@
 
 **Your review and the agent's, side by side in one diff.**
 
-A native Mac app for pull requests on GitHub, GitLab and Bitbucket. The agent reads ahead and leaves notes on the lines.<br>
+A native app for pull requests on GitHub, GitLab and Bitbucket. The agent reads ahead and leaves notes on the lines.<br>
 You read the code, question it, and decide what gets posted.
 
 [![Latest release](https://img.shields.io/github/v/release/raheelriax/breview?label=release)](https://github.com/raheelriax/breview/releases/latest)
 ![Apple Silicon, macOS 15 or newer](https://img.shields.io/badge/macOS_15+-Apple_Silicon-555)
+![Linux, as a preview](https://img.shields.io/badge/Linux-preview-555)
 [![MIT license](https://img.shields.io/github/license/raheelriax/breview)](LICENSE)
 
 `brew install raheelriax/tap/breview && breview install`
 
-[Get started](#get-started) · [Services](#github-gitlab-and-bitbucket) · [Guide](docs/guide.md) · [Setup](docs/setup.md) · [Design](docs/design.md)
+[Get started](#get-started) · [Services](#github-gitlab-and-bitbucket) · [Linux and Windows](#mac-linux-and-windows) · [Guide](docs/guide.md) · [Setup](docs/setup.md) · [Design](docs/design.md)
 
 </div>
 
@@ -90,11 +91,29 @@ service's own name.
 | Labels | Yes | Yes | |
 | Viewed files in step with the website | Yes | | |
 | Agent notes shared with your team | Yes | | |
-| You sign in with | GitHub CLI | GitLab CLI | API token, kept in your Keychain |
+| You sign in with | GitHub CLI | GitLab CLI | API token, kept in your Mac's Keychain or your keyring |
 
 GitLab and Bitbucket are new. Bitbucket, and approving on GitLab, have only been tested with sample data so far, so please
 [open an issue](https://github.com/raheelriax/breview/issues) if something is wrong. Bitbucket Data Center and Azure DevOps are
 not supported yet.
+
+## Mac, Linux and Windows
+
+BReview is made for the Mac. Linux is a preview that you [build yourself](#linux-preview): it starts, but has hardly been used on a real
+desktop yet. Windows is being prepared, and waits for
+[a fix in Blood](https://github.com/anomalyco/blood/issues/214).
+
+What a system cannot do yet is left out of the app, so you do not run into it:
+
+| | Mac | Linux | Windows |
+|---|:-:|:-:|:-:|
+| State | Released | Preview | In the works |
+| Copy and open links | Yes | Yes, see [what it needs](#linux-preview) | Yes |
+| Choose folders, and show them in the file manager | Yes | No, clone or add by name | Yes |
+| Notifications | Yes | | |
+| Pictures of people | Yes | Initials | Initials |
+| Keeps a Bitbucket token | Keychain | Keyring | |
+| Updates itself | With Homebrew | | |
 
 ## Why you might like it
 
@@ -116,14 +135,14 @@ not supported yet.
 - **Nothing gets lost.** If a service does not answer or you are signed out, your comments stay in the draft.
 - **Your way of reading.** One column or two, dark or light, and keys for what you do most.
 
-**It stays on your Mac**
+**It stays on your computer**
 
 - BReview has no server of its own. It talks to the services you connect and to the agent you pick.
 - What you ask the agent is never posted unless you add the answer to your review.
 
 ## Get started
 
-You need a Mac with Apple Silicon and macOS 15 or newer.
+You need a Mac with Apple Silicon and macOS 15 or newer. On Linux, go to [Linux (preview)](#linux-preview).
 
 ### Install with Homebrew
 
@@ -156,11 +175,30 @@ You need [Blood](https://blood-lang.org), Python 3.11 or newer, and `~/.local/bi
 BReview builds itself again when its code changed, so after a `git pull` you only open it again. If you move the folder, make the
 link again and run `breview install`.
 
+### Linux (preview)
+
+It is checked on Ubuntu 24.04 with an Intel or AMD processor. An older version of Blood opened windows
+without a title bar on GNOME with Wayland, which is Ubuntu's standard desktop. We have not checked if that is solved
+([the report](https://github.com/anomalyco/blood/issues/13425)).
+
+1. Install [Blood](https://blood-lang.org), Python 3.11 or newer with `venv`, and what Blood needs to draw a window:
+
+       sudo apt install clang-19 lld-19 pkg-config python3-venv libwayland-dev libfreetype-dev libharfbuzz-dev \
+         libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-randr0-dev mesa-vulkan-drivers
+
+   Blood calls `clang`, so make that name lead to version 19. It also needs version 29 of
+   [wgpu-native](https://github.com/gfx-rs/wgpu-native/releases), unpacked into `/usr/local`.
+2. Install the tools BReview uses: `gh` or `glab` for your service, `xdg-utils` to open links, `wl-clipboard` or `xclip` to copy, and
+   `libsecret-tools` to keep a Bitbucket token.
+3. [Build from source](#build-from-source) like on a Mac. `breview install` adds BReview to your app menu.
+
+To update, run `git pull` and open BReview again.
+
 ### First start
 
-Open BReview from Spotlight, or run `breview`. A guide asks three things:
+Open BReview from Spotlight or your app menu, or run `breview`. A guide asks three things:
 
-1. **Your repositories.** Choose the folders you cloned. BReview reads where their pull requests are.
+1. **Your repositories.** Choose the folders you cloned, or add them by name on Linux. BReview reads where their pull requests are.
 2. **Your accounts,** only for the services those repositories use.
 3. **Your agent.**
 
@@ -215,7 +253,7 @@ Both list what they delete and ask before they start. With Homebrew, they also r
 folder and the link yourself afterwards.
 
 Reviews you posted and notes you shared with your team stay where they are. `gh`, `glab`, Python and your agent are not touched.
-A Bitbucket token stays in your Keychain; to delete it, remove the connection in Settings before you uninstall.
+A Bitbucket token stays in your Keychain or keyring; to delete it, remove the connection in Settings before you uninstall.
 
 <details>
 <summary>Where BReview keeps its files</summary>
@@ -225,6 +263,8 @@ A Bitbucket token stays in your Keychain; to delete it, remove the connection in
 | `~/Applications/BReview.app` | The app that Spotlight opens | |
 | `~/Library/Application Support/breview` | Downloaded Python packages | |
 | `~/Library/Logs/breview.log` | The log of the last start | |
+| `~/.local/share/breview` | On Linux: the packages, the log and what the app menu opens | |
+| `~/.local/share/applications/breview.desktop` | On Linux: BReview in the app menu | |
 | `~/.cache/breview` | Copies of repositories, which can be downloaded again | |
 | `~/.cache/breview` | Saved answers, chats, unsent comments and pictures | Yes |
 | `~/.config/breview` | Settings | Yes |

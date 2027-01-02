@@ -2,6 +2,7 @@
 import json, shutil, subprocess, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+import platforms
 from agents import sdk
 
 
@@ -65,7 +66,7 @@ def steps(name: str, model: str) -> list[dict]:
                    "opencode models", lambda: bool(model)),
         ],
         "ollama": [
-            step("Install Ollama", "Runs models on this Mac, so code stays here unless you pick a cloud model.", "brew install --cask ollama-app", installed("ollama"), "https://ollama.com/download"),
+            step("Install Ollama", "Runs models on this computer, so code stays here unless you pick a cloud model.", platforms.here().installs.get("ollama", ""), installed("ollama"), "https://ollama.com/download"),
             step("Start Ollama", "Open the Ollama app, or run this and leave it open.", "ollama serve", lambda: ollama("/api/tags") is not None),
             choose("Download a model that supports tools, then type its name in Settings, under Agent. Set its context length to 64k or more. Small models miss more.",
                    "ollama pull qwen3-coder", lambda: uses_tools(model)),

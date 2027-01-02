@@ -33,4 +33,5 @@ fn font_of(kind: Type) -> ui.Font {
 
 fn rgb(hex: u32) -> ui.Color { ui.Color.from_rgb(hex, 1.0) }
 fn words(kind: Type, hex: u32) -> ui.Style { ui.Style { font: font_of(kind), color: .Some(rgb(hex)) } }
+fn sign_style(size: f32, hex: u32) -> ui.Style { ui.Style { font: ui.Font.sized(size, ui.FACE_REGULAR), color: .Some(rgb(hex)) } }
 fn fill(hex: u32) -> ui.Style { ui.Style.plain().with_bg(rgb(hex)) }

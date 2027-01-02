@@ -9,17 +9,37 @@ CLIPBOARDS = (("WAYLAND_DISPLAY", ("wl-copy",)), ("DISPLAY", ("xclip", "-selecti
 
 class Linux(Posix):
     name = "Linux"
-    hints = {"copy": "Install wl-clipboard, xclip or xsel", "links": "Install xdg-utils"}
+    hints = {"copy": "Install wl-clipboard, xclip or xsel", "links": "Install xdg-utils", "secrets": "Install secret-tool, which is in libsecret-tools or libsecret"}
+    vault = "your keyring"
+    how_to_install = "Use your package manager, or follow the link."
+    installs = {"ollama": "curl -fsSL https://ollama.com/install.sh | sh"}
 
     def __init__(self, env):
         self.clipboard = next((command for screen, command in CLIPBOARDS if env.get(screen) and shutil.which(command[0])), None)
-        self.features = Features(copy=bool(self.clipboard), links=bool(shutil.which("xdg-open")))
+        self.features = Features(copy=bool(self.clipboard), links=bool(shutil.which("xdg-open")), secrets=bool(shutil.which("secret-tool")))
 
     def copy(self, text):
         subprocess.run(self.clipboard, input=text.encode(), check=True, timeout=5, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def open(self, link):
         subprocess.Popen(["xdg-open", link], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    @staticmethod
+    def keyring(action, name, *label, send=""):
+        return subprocess.run(["secret-tool", action, *label, "service", "BReview", "server", name], input=send, capture_output=True, text=True, timeout=60)
+
+    def secret(self, name):
+        done = self.keyring("lookup", name)
+        if done.returncode and done.stderr.strip():
+            raise RuntimeError("The keyring did not give BReview your token. Unlock it, then test again")
+        return done.stdout.strip()
+
+    def keep_secret(self, name, text):
+        if self.keyring("store", name, "--label=BReview", send=text).returncode:
+            raise RuntimeError("The keyring did not keep the token. Unlock it, then try again")
+
+    def forget_secret(self, name):
+        self.keyring("clear", name)
 
     def still(self):
         return self.asked("gsettings", "get", "org.gnome.desktop.interface", "enable-animations") == "false"

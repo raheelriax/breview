@@ -11,7 +11,7 @@ from config import settings
 from hosts import remotes, steps
 
 UNSUPPORTED = "Not supported yet. It is added, but shows no pull requests."
-BLOCKED = "macOS does not let BReview read this folder. Allow it in System Settings, under Files and Folders."
+BLOCKED = "BReview may not read this folder. On a Mac, allow it in System Settings, under Files and Folders."
 COPY = "BReview keeps its own copy of the code."
 PATH = re.compile(r"[\w.-]+(/[\w.-]+)+")
 
@@ -322,7 +322,7 @@ def folder_problem(folder: Path | None) -> str:
 def copy_error(error: Exception, server: str) -> str:
     said = str(error)
     if "No space left" in said:
-        return "There is not enough space on this Mac."
+        return "There is not enough space on this computer."
     if isinstance(error, subprocess.TimeoutExpired) or any(words.lower() in said.lower() for words in (*steps.SILENT, "Could not resolve host", "Failed to connect")):
         return f"{server} did not answer."
     return said

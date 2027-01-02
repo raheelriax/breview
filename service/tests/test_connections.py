@@ -2,6 +2,7 @@
 import json, subprocess, tempfile
 from pathlib import Path
 
+import platforms
 import hosts, localgit
 from api.connections import remote_of
 from api.elsewhere import Elsewhere
@@ -132,7 +133,7 @@ changed = state("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key 
 assert changed["state"] == "failed" and not changed["command"], "a changed fingerprint never comes with a command to connect"
 assert "VPN" in state("ssh: Could not resolve hostname x")["text"] and "did not accept" in state("git@x: Permission denied (publickey).")["text"]
 locked = state(f"debug1: Server accepts key: {Path.home()}/.ssh/id work ED25519 SHA256:abc agent\ngit@x: Permission denied (publickey).")
-assert locked["command"] == "ssh-add --apple-use-keychain ~/.ssh/id\\ work" and "cannot read acme/orders" in state("ERROR: Repository not found.")["text"]
+assert locked["command"] == f"{platforms.here().unlock} ~/.ssh/id\\ work" and "cannot read acme/orders" in state("ERROR: Repository not found.")["text"]
 assert "-p 7999 git@code" in steps.told(remotes.read("ssh://git@code:7999/a/b"), False, "Host key verification failed.")["command"]
 
 ran, plain = [], subprocess.run

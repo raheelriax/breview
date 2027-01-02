@@ -11,7 +11,7 @@ Choose the folders you cloned. BReview reads their remotes and asks only for the
 
 GitHub, on github.com or your own GitHub Enterprise server:
 
-    brew install gh
+    brew install gh        # on Linux: see https://cli.github.com
     gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web
 
 BReview reads and posts reviews through the GitHub CLI. It never sees your password, and your SSH keys stay as they are.
@@ -24,7 +24,7 @@ GitLab, on gitlab.com or your own server:
     glab auth login --hostname gitlab.com --git-protocol ssh --web
 
 Bitbucket Cloud has no command line program of its own. Make an API token with the scopes that the guide shows, and type it there with
-the email of your Atlassian account. BReview keeps it in your Mac's Keychain.
+the email of your Atlassian account. BReview keeps it in your Mac's Keychain, or in your keyring on Linux.
 
 When a service needs you to sign in again, Home says so and opens that connection. The other services go on, and your pending comments are kept.
 

@@ -43,7 +43,7 @@ assert [(a["thread"], a["resolve"], a["answer"]) for a in shown] == [("T1", True
 assert app.store.all_drafts("o/r", 1) == [], "a reply says nothing about a note of the agent"
 draft("edit", id="d2", body="Fixed", resolve=True)
 draft("edit", id="d1", body="Done", resolve=False)
-assert not changed and not sent, "nothing leaves this Mac before the review does"
+assert not changed and not sent, "nothing leaves this computer before the review does"
 assert post() == "Posted 2 comments to GitHub" and drafts() == []
 assert sent[0]["comments"] == [] and sent[0]["body"] == "" and [(r["thread"], r["body"]) for r in sent[0]["replies"]] == [("T1", "Done"), ("T2", "Fixed")]
 assert changed == [("T2", True)] and [e["id"] for e in events if e["type"] == "resolved"] == ["T2"]

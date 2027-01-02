@@ -33,7 +33,7 @@
     "grey": "Grey"
   },
   "appearance": {
-    "about": "How BReview looks on this Mac.",
+    "about": "How BReview looks on this computer.",
     "colours": "Colours",
     "pictures": "Pictures",
     "preview": "Preview"
@@ -111,8 +111,8 @@
     "hide": "Hide",
     "open_connection": "Open connection",
     "signed_out": "{name} needs you to sign in again. Its pull requests are from the last update.",
-    "offline": "{name} cannot be reached. What is on this Mac still shows.",
-    "offline_one": "A service cannot be reached. What is on this Mac still shows.",
+    "offline": "{name} cannot be reached. What is on this computer still shows.",
+    "offline_one": "A service cannot be reached. What is on this computer still shows.",
     "clear": "You are up to date",
     "clear_about": "Nothing is waiting for you and nothing is left to submit.",
     "clear_submit": "Nothing is left to submit.",

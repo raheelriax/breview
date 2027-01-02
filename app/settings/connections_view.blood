@@ -140,7 +140,7 @@ fn draw_spare(s: State, mut v: ui.View<Msg>, l: Link) {
         return
     }
     v.col("another", ui.Box { gap: SPACE_4, pad: ui.Insets { top: SPACE_10, bottom: SPACE_10 } }) { mut v =>
-        v.text_box("a", "Sign in with the other account in Terminal. The account you use now stays signed in.", .Fill, .Hug, v.style(words(.Body, t.muted)))
+        v.text_box("a", "Sign in with the other account in a terminal. The account you use now stays signed in.", .Fill, .Hug, v.style(words(.Body, t.muted)))
         draw_command(mut v, t, x.command, s.copied_step == "${l.id} $at", Msg.LinkStep { id: l.id.clone(), step: at, action: "copy" })
     }
     thin_rule(mut v, t, "another rule")
@@ -183,7 +183,7 @@ fn draw_connection(s: State, mut v: ui.View<Msg>) {
     if !l.repos.is_empty() {
         section(mut v, t, "repos head", "Repositories")
         for r in l.repos {
-            place_row(mut v, t, "repo ${r.name}", r.name, { mut v => if r.path.is_empty() { v.text("p", "No folder on this Mac", dim) } else { v.text_box("p", r.path, .Fill, .Fixed { pt: LINE }, v.style(words(.Code, t.muted))) } }, { mut v => button(mut v, t, "open", "Open settings", Msg.Scope { repo: r.name.clone() }) })
+            place_row(mut v, t, "repo ${r.name}", r.name, { mut v => if r.path.is_empty() { v.text("p", "No folder on this computer", dim) } else { v.text_box("p", r.path, .Fill, .Fixed { pt: LINE }, v.style(words(.Code, t.muted))) } }, { mut v => button(mut v, t, "open", "Open settings", Msg.Scope { repo: r.name.clone() }) })
             thin_rule(mut v, t, "rr ${r.name}")
         }
     }

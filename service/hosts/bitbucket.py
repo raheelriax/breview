@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from urllib.parse import quote, urlencode, urlsplit
 
+import platforms
 from hosts import tokens
 from hosts.answers import Check, Comment, Description, OwnComment, PullRequest, RecentPull, Remark, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
 from hosts.contract import Connection, Features, Origin, Silent
@@ -76,14 +77,17 @@ class Bitbucket(Origin):
     features = Features(pulls=True, approve=True, request_changes=True, own_verdict=True, line_ranges=True, draft_state=True, decision=True, checks=True, merge_state=True,
                         resolved=True, outdated=True, waiting=True, reviewed=True, resolve=True, conversation=True, reply=True)
     posting = "One comment after another"
-    kept = "The token is in your Mac's Keychain."
+
+    @property
+    def kept(self):
+        return f"The token is in {platforms.here().vault}."
 
     def __init__(self, connection: Connection = Connection("bitbucket", HOME)):
         self.connection, self.me, self.whole = connection, None, {}
 
     @staticmethod
     def accounts(server: str) -> list[str]:
-        """Nobody when the Keychain is locked. What needs the token then tells why."""
+        """Nobody when the vault is locked. What needs the token then tells why."""
         try:
             return list(tokens.kept(server)) if server == HOME else []
         except RuntimeError:
@@ -92,6 +96,7 @@ class Bitbucket(Origin):
     @staticmethod
     def sign_in(server: str, given: dict) -> str:
         """Keeps the token only when Bitbucket accepts it."""
+        platforms.here().require("secrets", "keep a token")
         email, token = given["email"].strip(), given["token"].strip()
         if not email or not token or re.search(r"\s", email + token):
             raise ValueError("Type your email and paste the token")
