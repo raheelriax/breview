@@ -1,4 +1,5 @@
-import html, shutil, subprocess
+import html, os, shutil, signal, subprocess
+from contextlib import suppress
 from datetime import date
 from pathlib import Path
 
@@ -7,7 +8,8 @@ from platforms.contract import Features
 from platforms.posix import Posix
 
 CLIPBOARDS = (("WAYLAND_DISPLAY", ("wl-copy",)), ("DISPLAY", ("xclip", "-selection", "clipboard")), ("DISPLAY", ("xsel", "--clipboard", "--input")))
-LOGO = Path(__file__).resolve().parents[2] / "assets/logo.png"
+HERE = Path(__file__).resolve().parents[2]
+NOTICE = Path(__file__).with_name("notice.sh")
 CLOSE = ("gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.CloseNotification")
 
 
@@ -57,11 +59,10 @@ class Linux(Posix):
     def reveal(self, folder):
         self.open(str(folder))
 
-    def notify(self, name, title, body):
+    def notify(self, name, title, body, target):
         self.dismiss(name)
-        # notify-send keeps its number to itself until it ends, unless its output is sent line by line
-        command = ["stdbuf", "-oL", "notify-send", "--app-name=BReview", f"--icon={LOGO}", "--print-id", "--action=default=Open", "--", title, html.escape(body, quote=False)]
-        with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as process:
+        command = ["bash", NOTICE, HERE / "run.sh", target, "--app-name=BReview", f"--icon={HERE / 'assets/logo.png'}", "--print-id", "--action=default=Open", "--", title, html.escape(body, quote=False)]
+        with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True) as process:
             number = process.stdout.readline().strip()
             self.shown[name] = process, number
             clicked = process.stdout.read().strip() == "default"
@@ -75,7 +76,8 @@ class Linux(Posix):
         process, number = self.shown.pop(name, (None, ""))
         if process:
             subprocess.run([*CLOSE, number], stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
-            process.terminate()
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGTERM)
 
     @staticmethod
     def keyring(action, name, *label, send=""):

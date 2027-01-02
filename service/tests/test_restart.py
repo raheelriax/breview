@@ -68,3 +68,20 @@ for ref, then in (("refs/breview/release", "2.0"), ("refs/tags/refs/breview/rele
         done = subprocess.run([here / "run.sh"], env={**os.environ, "HOME": str(home), "XDG_DATA_HOME": "", "TMPDIR": str(home)}, timeout=30, capture_output=True, text=True)
         assert (home / "opened").exists(), done.stderr
         assert (home / "opened").read_text().split() == ["1.0", then] and done.returncode == 0, "a clone moves to the release it fetched, not to a tag of somebody else"
+
+with tempfile.TemporaryDirectory() as folder:
+    home = Path(folder).resolve()
+    here = home / "breview"
+    for place, version, code in ((here, "1.0", 75), (here / "next", "2.0", 0)):
+        script(place / PROGRAM, f'#!/bin/bash\nuntil [ -s "$1" ]; do sleep 0.05; done\necho "{version}" >> "$HOME/opened"\nexit {code}\n')
+        shutil.copy(RUN, place)
+        (place / "service").mkdir()
+        (place / "service/requirements.txt").touch()
+        (place / "package").write_text("linux-x86_64\n")
+    (here / "mine.txt").touch()
+    (here / "previous").mkdir()
+    script(home / DATA / "breview/venv/bin/python", SERVICE)
+    (home / DATA / "breview/venv/installed").touch()
+    done = subprocess.run([here / "run.sh"], env={**os.environ, "HOME": str(home), "XDG_DATA_HOME": "", "TMPDIR": str(home)}, timeout=30, capture_output=True, text=True)
+    assert (home / "opened").read_text().split() == ["1.0", "2.0"] and done.returncode == 0, done.stderr
+    assert (here / "previous/mine.txt").exists() and not (here / "next").exists() and not list(home.glob("breview.*")), "the old copy is kept inside the new one"

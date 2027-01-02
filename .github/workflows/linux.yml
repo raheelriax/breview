@@ -2,6 +2,8 @@ name: Linux
 on:
   pull_request:
     paths: [app/**, service/**, "*.sh", .github/workflows/linux.yml]
+  release:
+    types: [published]
 permissions:
   contents: read
 concurrency:
@@ -85,3 +87,19 @@ jobs:
         with:
           name: breview-linux-x86_64
           path: build.noindex/release/*.tar.gz
+  attach:
+    name: Attach to the release
+    if: github.event_name == 'release'
+    needs: window
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name breview-linux-x86_64
+          gh release upload "$TAG" "breview-${TAG#v}-linux-x86_64.tar.gz" --repo "$GITHUB_REPOSITORY"

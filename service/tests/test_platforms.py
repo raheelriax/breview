@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import platforms
-from api.desk import Desk
+from api.desk import Desk, target
 from platforms import drawing
 from platforms.contract import Features, Platform, mismatches
 from platforms.linux import Linux
@@ -96,14 +96,17 @@ if sys.platform != "win32":
         for script, clicked in (("echo 7; echo default", True), ("echo 7", False)):
             program.write_text(f'#!/bin/bash\nprintf "%s\\n" "$@" > {said}\n{script}\n')
             program.chmod(0o755)
-            assert desk.notify("review|o/r|1", "-Done", "a <b> & c") is clicked and not desk.shown
+            assert desk.notify("review|o/r|1", "-Done", "a <b> & c", "o/r#1") is clicked and not desk.shown
             assert said.read_text().splitlines()[-3:] == ["--", "-Done", "a &lt;b&gt; &amp; c"]
         program.write_text("#!/bin/bash\nexit 1\n")
         try:
-            desk.notify("test", "a", "b")
+            desk.notify("test", "a", "b", "")
             raise AssertionError("nobody saw this notification")
         except RuntimeError as error:
             assert "could not be shown" in str(error)
+
+for name, place in (("review|o/r|7", "o/r#7"), ("reviews||0", ""), ("test", ""), ("review|o/r|0", ""), ("review|--all|7", ""), ("review|o/r|7|8", "")):
+    assert target(name) == place, name
 
 seen, computer = [], Computer(pick=True, reveal=True)
 with patch("platforms.here", lambda: computer):

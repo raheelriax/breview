@@ -67,8 +67,9 @@ class Platform(ABC):
     def reveal(self, folder: Path):
         raise NotImplementedError
 
-    def notify(self, name: str, title: str, body: str) -> bool:
-        """Shows a notification in place of the one with the same name. Waits until it is gone, and says whether it was clicked."""
+    def notify(self, name: str, title: str, body: str, target: str) -> bool:
+        """Shows a notification in place of the one with the same name. Waits until it is gone, and says whether it was clicked.
+        The target is the pull request to start with when BReview has quit by then."""
         raise NotImplementedError
 
     def dismiss(self, name: str):

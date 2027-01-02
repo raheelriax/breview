@@ -148,8 +148,9 @@ To add one: write both adapters, add a branch to `find` in `service/platforms/__
 - Blood 0.0.28 to 0.0.30 cannot build an app with `ui.desktop` on Windows ([the bug](https://github.com/anomalyco/blood/issues/214)). The fix is merged, but not released yet.
 - Blood has no dialogs or notifications on Linux, so the service provides them. The window sends `/desk` a request, which stays open until
   the dialog is closed or the notification is gone.
+- On Linux, `notice.sh` shows the notification and lives on when BReview quits. A click then starts BReview with that pull request.
 
-Still missing: scripts and notifications for Windows, and updating an unpacked archive from the app.
+Still missing: scripts and notifications for Windows.
 
 ## Themes
 
@@ -288,6 +289,8 @@ its thread, and a follow-up carries the whole thread.
 - The old version stays on disk, so the open window and its reviews keep working. Homebrew removes it in a later cleanup.
 - An install goes on when the app quits. What Homebrew said is in `~/.cache/breview/update.log`.
 - A clone on `main` without changes only fetches the release. When the app quits to restart, `run.sh` moves the clone to it and builds it.
+- An unpacked archive has a file `package` with its kind, such as `linux-x86_64`. The release is unpacked into its folder `next`. On a restart,
+  `run.sh` puts that in place, and keeps the old one as `previous`.
 - The app never restarts by itself.
 - Before that, the app hands its tabs, scroll positions and unsaved text to the service (`app/tabs/keep.blood`), and quits only once they are
   stored. The next start gets them once. Text whose lines are gone goes to the chat box.
@@ -370,7 +373,7 @@ More themes, and hosts other than GitHub.
 
 1. Raise the version in `assets/Info.plist` and `app/package.blood`, and merge that.
 2. On `main`, run `./release.sh`. It packs the last commit into `build.noindex/release`: the archive and `breview.rb`.
-3. `gh release create vVERSION build.noindex/release/breview-VERSION-arm64.tar.gz --generate-notes`
+3. `gh release create vVERSION build.noindex/release/breview-VERSION-arm64.tar.gz --generate-notes`. The `Linux` workflow then builds the archive for Linux and attaches it, which takes some minutes.
 4. Copy `breview.rb` to `Formula/` in `raheelriax/homebrew-tap` and push it.
 
 The app is not signed with an Apple developer certificate. That is why it is a formula and not a cask: macOS blocks unsigned

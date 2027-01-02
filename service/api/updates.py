@@ -1,5 +1,5 @@
 """Checking for a new version of BReview, installing it, and what is open while the app restarts."""
-import subprocess, threading
+import subprocess, tarfile, threading
 from pathlib import Path
 
 from config import settings, updates
@@ -43,7 +43,7 @@ class Updates:
         emit(event("installing", latest))
         try:
             updates.install(self.cache / "update.log", latest)
-        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+        except (RuntimeError, OSError, EOFError, subprocess.SubprocessError, tarfile.TarError) as error:
             return ready or event("failed", latest, updates.reason(error))
         waiting = updates.installed()
         return event("ready", waiting) if newer(waiting, now) else event("failed", latest, updates.unfinished())

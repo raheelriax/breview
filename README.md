@@ -113,7 +113,7 @@ What a system cannot do yet is left out of the app, so you do not run into it:
 | Notifications | Yes | Yes | |
 | Pictures of people | Yes | Yes | Yes |
 | Keeps a Bitbucket token | Keychain | Keyring | Credential Manager |
-| Updates itself | With Homebrew, or from a clone | From a clone | |
+| Updates itself | With Homebrew, or from a clone | Yes | |
 
 ## Why you might like it
 
@@ -195,6 +195,10 @@ without a title bar on GNOME with Wayland, which is Ubuntu's standard desktop. W
 
 BReview finds new versions itself. It moves your clone to the release and builds it when you restart, as long as the clone is on `main` and
 has no changes. Otherwise, run `git pull` and open BReview again.
+
+Releases after 0.5.0 get a ready-made archive for Intel and AMD processors, `breview-VERSION-linux-x86_64.tar.gz`. It needs Python and the
+tools of step 2, but not Blood. Unpack it where it can stay, and run `./run.sh install` in it. It updates itself too: a restart puts the new
+version in the same folder, and keeps the old one in `previous` until the next update. Keep no files of your own in that folder.
 
 ### First start
 

@@ -3,6 +3,14 @@ import threading
 from pathlib import Path
 
 import platforms
+from api.repos import ASKED
+
+
+def target(name: str) -> str:
+    """The pull request that a notification is about, as run.sh takes it."""
+    _, _, place = name.partition("|")
+    asked = place.replace("|", "#")
+    return asked if ASKED.fullmatch(asked) and not asked.endswith("#0") else ""
 
 
 class Desk:
@@ -33,7 +41,7 @@ class Desk:
     def notify(self, args, emit):
         """Stays open for as long as the notification does, to tell when it is clicked."""
         platforms.here().require("notify", "show notifications")
-        if platforms.here().notify(args["id"], args["title"], args["body"]):
+        if platforms.here().notify(args["id"], args["title"], args["body"], target(args["id"])):
             emit({"type": "clicked", "id": args["id"]})
 
     def dismiss(self, args, emit):

@@ -1,5 +1,6 @@
-"""Finding and installing new versions. A copy that Homebrew installed gets it from there. A clone fetches the release, and run.sh moves to it when the app restarts."""
-import os, plistlib, re, subprocess, urllib.error, urllib.request
+"""Finding and installing new versions. A copy that Homebrew installed gets it from there.
+A clone or an unpacked archive only gets the release ready, and run.sh moves to it when the app restarts."""
+import os, plistlib, re, shutil, subprocess, tarfile, tempfile, urllib.error, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[2]
@@ -7,11 +8,12 @@ RELEASES = "https://github.com/raheelriax/breview/releases"
 VERSION = re.compile(r"\d+(\.\d+)+")
 CLONE = "https://github.com/raheelriax/breview.git"
 FETCHED = "refs/breview/release"
+MOST = 300 * 1024 * 1024
 CAUSES = (
     (r"no space left|not enough (disk )?space|disk full", "There is not enough disk space."),
     (r"already locked|another active homebrew|already running", "Another install is busy. Try again in a few minutes."),
     (r"permission denied|not writable|operation not permitted", "BReview has no permission to change its files."),
-    (r"curl:|could not resolve|failed to download|download failed|unable to access|timed out", "The download stopped. Check your internet connection."),
+    (r"curl:|could not resolve|failed to download|download failed|unable to access|timed out|urlopen error|connection reset", "The download stopped. Check your internet connection."),
 )
 
 
@@ -54,8 +56,16 @@ def clone(here: Path = HERE) -> bool:
     return (here / ".git").exists() and git("branch", "--show-current", here=here) == "main" and not git("status", "--porcelain", "--untracked-files=no", here=here)
 
 
+def package(here: Path = HERE) -> str:
+    """The kind of archive this copy was unpacked from, such as linux-x86_64, as release.sh wrote it down."""
+    try:
+        return (here / "package").read_text().strip()
+    except OSError:
+        return ""
+
+
 def installable(here: Path = HERE) -> bool:
-    return bool(prefix(here)) or clone(here)
+    return bool(prefix(here) or package(here)) or clone(here)
 
 
 def fetched(here: Path) -> str:
@@ -72,13 +82,38 @@ def installed(here: Path = HERE) -> str:
     if not home and clone(here):
         return fetched(here)
     try:
-        return running(home / "opt/breview/libexec") if home else running(here)
+        return running(home / "opt/breview/libexec" if home else here / "next")
     except OSError:
         return running(here)
 
 
 def install(log: Path, version: str, here: Path = HERE):
-    brewed(log, here) if prefix(here) else fetch(log, version, here)
+    if prefix(here):
+        brewed(log, here)
+    elif kind := package(here):
+        unpack(f"{RELEASES}/download/v{version}/breview-{version}-{kind}.tar.gz", version, here)
+    else:
+        fetch(log, version, here)
+
+
+def unpack(link: str, version: str, here: Path):
+    """Puts the release in the folder next, inside this copy. It gets that name only when it is whole."""
+    if not os.access(here.parent, os.W_OK):
+        raise PermissionError("Permission denied")
+    with tempfile.TemporaryDirectory(dir=here, prefix="part-") as folder:
+        archive = Path(folder) / "archive"
+        with urllib.request.urlopen(link, timeout=60) as page, archive.open("wb") as out:
+            while block := page.read(1024 * 1024):
+                out.write(block)
+                if out.tell() > MOST:
+                    raise RuntimeError("The archive is too large")
+        with tarfile.open(archive, "r:gz") as tar:
+            tar.extractall(folder, filter="data")
+        fresh = Path(folder) / f"breview-{version}"
+        if running(fresh) != version or not package(fresh):
+            raise RuntimeError("The archive holds something else")
+        shutil.rmtree(here / "next", ignore_errors=True)
+        fresh.rename(here / "next")
 
 
 def fetch(log: Path, version: str, here: Path):
@@ -101,12 +136,18 @@ def brewed(log: Path, here: Path):
                 raise RuntimeError(log.read_text(errors="replace"))
 
 
+def source(here: Path = HERE) -> str:
+    return "Homebrew" if prefix(here) else "The download" if package(here) else "Git"
+
+
 def unfinished(here: Path = HERE) -> str:
-    return f"{'Homebrew' if prefix(here) else 'Git'} could not finish."
+    return f"{source(here)} could not finish."
 
 
 def reason(error: Exception, here: Path = HERE) -> str:
-    """Why an install failed, in words for the reader. The whole output stays in the log."""
-    if isinstance(error, FileNotFoundError):
-        return f"{'Homebrew' if prefix(here) else 'Git'} was not found on this computer."
+    """Why an install failed, in words for the reader. What Homebrew or Git said stays in the log."""
+    if isinstance(error, urllib.error.HTTPError) and error.code == 404:
+        return "There is no package of it for this computer yet. Try again later."
+    if isinstance(error, FileNotFoundError) and not package(here):
+        return f"{source(here)} was not found on this computer."
     return next((said for pattern, said in CAUSES if re.search(pattern, str(error), re.I)), unfinished(here))
