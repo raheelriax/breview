@@ -4,8 +4,13 @@ namespace breview
 
 fn narrow(s: State) -> bool { s.width < NARROW }
 fn list_shown(s: State) -> bool { !narrow(s) && !s.hide_list }
-fn side_width(s: State) -> f32 { if list_shown(s) { SIDE } else { 0.0 } }
-fn tree_width(s: State) -> f32 { if s.hide_tree { 0.0 } else if narrow(s) { TREE_NARROW } else { TREE } }
+fn held_to(wide: f32, least: f32, room: f32) -> f32 { std.num.clamp(wide, least, std.num.max(std.num.min(room, COLUMN_MOST), least)) }
+fn list_width(s: State) -> f32 { held_to(if s.list_wide > 0.0 { s.list_wide } else { SIDE }, SIDE_LEAST, s.width - TREE_LEAST - DIFF_LEAST) }
+fn side_width(s: State) -> f32 { if list_shown(s) { list_width(s) } else { 0.0 } }
+fn tree_width(s: State) -> f32 {
+    if s.hide_tree { return 0.0 }
+    held_to(if s.tree_wide > 0.0 { s.tree_wide } else if narrow(s) { TREE_NARROW } else { TREE }, TREE_LEAST, main_width(s) - DIFF_LEAST)
+}
 fn main_width(s: State) -> f32 { s.width - side_width(s) }
 fn diff_width(s: State) -> f32 { main_width(s) - (if s.hide_tree { SPACE_8 } else { tree_width(s) }) - agent_width(s) }
 fn columns(s: State) -> u64 { std.num.max((diff_width(s) - GUTTER - SPACE_8 * 2.0) / CELL, 1.0).to_u64() }

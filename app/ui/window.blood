@@ -4,7 +4,7 @@ fn draw_side(s: State, mut v: ui.View<Msg>, over: bool) {
     let t = s.theme
     let dim = v.style(words(.Caption, t.muted))
     let side = v.style(if over { ui.Style { shadow_blur: SHADOW_BLUR, shadow_dy: SHADOW_DROP, shadow_alpha: t.shadow.alpha, ..fill(t.sunken) } } else { fill(t.sunken) })
-    v.col("side", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill, style: side, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
+    v.col("side", ui.Box { w: .Fixed { pt: list_width(s) }, h: .Fill, style: side, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
         v.row("top", ui.Box { h: .Fixed { pt: LIST_BAR }, gap: SPACE_4, align: .Center, pad: ui.Insets { left: CONTROLS_ROOM } }) { mut v =>
             v.text_box("status", if s.list_status.ends_with("pull requests") { "" } else { s.list_status.clone() }, .Fill, .Fixed { pt: LINE }, dim)
             icon_button(mut v, t, "hide", ICON_SIDE, "Hide the list", Msg.ToggleList)
@@ -62,7 +62,7 @@ fn draw_main(s: State, mut v: ui.View<Msg>) {
         draw_status(s, mut v)
         v.row("under", ui.Box { h: .Fixed { pt: SPACE_6 } }) { _v => }
         v.row("split", ui.Box { h: .Fill }) { mut v =>
-            let tree = v.spring("tree", tree_width(s), column_motion())
+            let tree = v.spring("tree", tree_width(s), if s.grip is .Some(_) { even(0.0) } else { column_motion() })
             if tree > EDGE {
                 v.col("files", ui.Box { w: .Fixed { pt: tree }, h: .Fill, style: v.style(ui.Style { clip_children: tree != tree_width(s), ..ui.Style.plain() }), pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v => draw_files(s, mut v) }
                 if !covered(s) { v.on_input_masked(ui.InputMask.of(.Wheel)) { move e => wheel(.Files, move e) } }
@@ -95,11 +95,12 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                 v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v => if s.settings { draw_settings(s, mut v) } else { draw_guide(s, mut v) } }
                 return
             }
-            let side = v.spring("list", side_width(s), column_motion())
+            let side = v.spring("list", side_width(s), if s.grip is .Some(_) { even(0.0) } else { column_motion() })
             if side > EDGE { v.row("list", ui.Box { w: .Fixed { pt: side }, h: .Fill, justify: .End, style: v.style(ui.Style { clip_children: side != side_width(s), ..fill(t.sunken) }) }) { mut v => draw_side(s, mut v, false) } }
             draw_main(s, mut v)
         }
         if s.guiding || s.settings { if asking_now(s) { draw_ask_first(s, mut v) }; return }
+        draw_grips(s, mut v)
         if s.number > 0 && !s.panel {
             if s.picked is .None && s.menu == Menu.Closed && !s.drawer && !s.start_open && !asking_now(s) && !v.hover_within(frame("split").child("diff")) { v.key(.Char { ch: 'a' }, ui.Mods {}, Msg.OpenChat) }
             draw_arrived(s, mut v)
@@ -117,7 +118,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.row("away", ui.Box { w: .Fill, h: .Fill, style: clear }) { mut v => v.on_click(Msg.CloseMenus) }
             v.key(.Escape, ui.Mods {}, Msg.CloseMenus)
         }
-        if s.drawer { v.row("drawer", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill, style: slides }) { mut v => v.on_click(Msg.Stay); draw_side(s, mut v, true) } }
+        if s.drawer { v.row("drawer", ui.Box { w: .Fixed { pt: list_width(s) }, h: .Fill, style: slides }) { mut v => v.on_click(Msg.Stay); draw_side(s, mut v, true) } }
         if s.menu == Menu.Filter { draw_filters(s, mut v) }
         if s.menu == Menu.Sorting { draw_sort_menu(s, mut v) }
         if s.menu == Menu.Grouping { draw_group_menu(s, mut v) }
