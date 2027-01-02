@@ -1,5 +1,5 @@
 """What macOS and Linux share."""
-import fcntl, subprocess
+import subprocess
 from contextlib import contextmanager
 
 from platforms.contract import Platform
@@ -16,6 +16,7 @@ class Posix(Platform):
 
     @contextmanager
     def alone(self, file):
+        import fcntl
         fcntl.flock(file, fcntl.LOCK_EX)
         try:
             yield

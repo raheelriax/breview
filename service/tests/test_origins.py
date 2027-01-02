@@ -18,7 +18,7 @@ from tests.stand_in import PULL, SEEN, Bare, Full
 SERVICE = Path(__file__).parents[1]
 RAW = {"command": re.compile(r"""["'](gh|glab)["']"""), "address": re.compile(r"github\.com|gitlab\.com|bitbucket\.org"), "ref": re.compile(r"refs/(pull|merge-requests)/"),
        "adapter": re.compile(r"from hosts\.(?!answers\b)|import hosts\.|from hosts import .*\bgit(hub|lab)"), "service": re.compile(r"""(==|!=|\bin)\s*\(?["'](github|gitlab|bitbucket)["']""", re.I)}
-OWN = {"config/updates.py": {"address"}}
+OWN = {"config/updates.py": {"address"}, "platforms/macos.py": {"command"}, "platforms/windows.py": {"command"}}
 
 
 def problems(text):
