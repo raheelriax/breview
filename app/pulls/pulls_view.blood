@@ -10,15 +10,17 @@ fn state_mark(t: Theme, p: Pr) -> (str, u32) { state_look(t, state_of(p)) }
 
 fn badge(s: State, p: Pr) -> (str, str, u32) {
     let t = s.theme
-    if job_of(s, p.repo, p.number) is .Some(j) && s.jobs[j].running { return (s.mark.clone(), "Agent reviewing", t.agent) }
-    if p.session == "changed" { return (ICON_REFRESH, "New commits", t.accent) }
-    if p.review == "changes_requested" { return (ICON_WARNING, "Changes requested", t.danger) }
-    if p.review == "approved" { return (ICON_DONE, "Approved", t.success) }
-    if p.draft && p.state == "open" { return (ICON_PR_DRAFT, "Draft", t.muted) }
+    let l = spoken(s)
+    if job_of(s, p.repo, p.number) is .Some(j) && s.jobs[j].running { return (s.mark.clone(), tr.home_reviewing(l), t.agent) }
+    if p.session == "changed" { return (ICON_REFRESH, tr.list_new_commits(l), t.accent) }
+    if p.review == "changes_requested" { return (ICON_WARNING, tr.list_changes(l), t.danger) }
+    if p.review == "approved" { return (ICON_DONE, tr.list_approved(l), t.success) }
+    if p.draft && p.state == "open" { return (ICON_PR_DRAFT, tr.list_draft(l), t.muted) }
     ("", "", t.muted)
 }
 
 fn draw_prs(s: State, mut v: ui.View<Msg>) {
+    let l = spoken(s)
     let t = s.theme
     let head = v.style(words(.BodyStrong, t.text))
     let sub = v.style(words(.Caption, t.muted))
@@ -48,7 +50,7 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
                     v.row_ix(i, ui.Box { h: .Fixed { pt: AREA_ROW }, gap: SPACE_6, align: .Center, style: plain, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
                         v.on_click(Msg.FoldGroup { label: label.clone() })
                         icon(mut v, "f", if folded_area(s, label) { ICON_FOLD_SHUT } else { ICON_FOLD_OPEN }, GLYPH_BADGE, t.muted)
-                        v.text("t", label, area)
+                        v.text("t", heading_words(l, label), area)
                         v.text("n", "$n", small)
                     }
                 },
@@ -57,7 +59,7 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
                     v.row_ix(i, ui.Box { h: .Fixed { pt: HEAD_ROW }, gap: SPACE_6, align: .Center, style: plain, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
                         v.on_click(Msg.FoldGroup { label: label.clone() })
                         if shut { icon(mut v, "f", ICON_FOLD_SHUT, GLYPH_BADGE, t.muted) }
-                        v.text("t", label, if depth > 0 { sub } else { head })
+                        v.text("t", heading_words(l, label), if depth > 0 { sub } else { head })
                         v.text("n", "$n", if depth > 0 { sub } else { count })
                     }
                 },
@@ -74,7 +76,7 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
                         v.col("b", ui.Box { h: .Fill }) { mut v =>
                             v.row("l", ui.Box { h: .Fixed { pt: LINE_BODY }, gap: SPACE_2, align: .Center }) { mut v =>
                                 marked(mut v, t, "t", p.title, wanted, if on { open } else if p.session != "seen" { title } else { seen }, LINE_BODY, if !on && p.session != "seen" { Type.BodyStrong } else { Type.Body })
-                                draw_row_signs(mut v, t, p, pr)
+                                draw_row_signs(mut v, l, t, p, pr)
                             }
                             v.row("m", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>
                                 marked(mut v, t, "n", "${if mixed { "${short_name(p.repo)} " } else { "" }}#${p.number} · ${p.author}", wanted, sub, LINE, .Caption)
@@ -82,7 +84,7 @@ fn draw_prs(s: State, mut v: ui.View<Msg>) {
                                 if !mark.is_empty() { agent_icon(mut v, s, "k", sign, GLYPH_BADGE, ink, sign == s.mark); v.text("b", mark, note) }
                             }
                         }
-                        if closing { for k in 0..s.marks.len() { if s.marks[k].repo == p.repo && s.marks[k].number == p.number { v.col("shut", ui.Box { w: .Hug, h: .Fill, justify: .Center }) { mut v => small_button(mut v, t, "x", ICON_CLOSE, "Close tab", CONTROL_SMALL, CONTROL_SMALL, GLYPH, true, Msg.CloseTab { at: k }) } } } }
+                        if closing { for k in 0..s.marks.len() { if s.marks[k].repo == p.repo && s.marks[k].number == p.number { v.col("shut", ui.Box { w: .Hug, h: .Fill, justify: .Center }) { mut v => small_button(mut v, t, "x", ICON_CLOSE, tr.list_close_tab(l), CONTROL_SMALL, CONTROL_SMALL, GLYPH, true, Msg.CloseTab { at: k }) } } } }
                     }
                 },
             }

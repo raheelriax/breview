@@ -16,8 +16,8 @@ fn label_width(mut v: ui.View<Msg>, name: str) -> f32 { label_text(mut v, name) 
 fn checks_label(s: State, x: Standing) -> (str, bool) {
     if !can(s, x.repo).checks { return ("", false) }
     if x.told is .Some(e) { return (e.text.clone(), !e.checks.is_empty()) }
-    if x.loading { return ("Loading checks…", false) }
-    ("Checks could not be loaded", true)
+    if x.loading { return (tr.status_loading_checks(spoken(s)), false) }
+    (tr.status_no_checks(spoken(s)), true)
 }
 
 // Where the labels start and how many fit. Labels go first when the line is too narrow, then the word "Updated".
@@ -27,11 +27,11 @@ fn labels_fit(s: State, mut v: ui.View<Msg>, x: Standing) -> (f32, u64, bool) {
     let first = text.is_empty()
     let at = line_left(s) + (if press { button_width(mut v, text) - SPACE_6 } else { v.measure_text(text, font_of(.Small)) })
     if x.told is .Some(e) {
-        for said in [merge_mark(s.theme, e).1, review_mark(s.theme, e).1] { if !said.is_empty() { at += (if first { 0.0 } else { gap }) + part_width(mut v, said); first = false } }
+        for said in [merge_mark(spoken(s), s.theme, e).1, review_mark(spoken(s), s.theme, e).1] { if !said.is_empty() { at += (if first { 0.0 } else { gap }) + part_width(mut v, said); first = false } }
         if !first { at += gap }
         let side = if narrow(s) { SPACE_12 } else { SPACE_16 }
-        let tail = CONTROL_SMALL + SPACE_6 + side + gap + (if updated_text(x, false).1 { GLYPH + GLYPH_ROOM + SPACE_4 } else { 0.0 })
-        let room = main_width(s) - at - tail - v.measure_text(updated_text(x, false).0, font_of(.Small))
+        let tail = CONTROL_SMALL + SPACE_6 + side + gap + (if updated_text(spoken(s), x, false).1 { GLYPH + GLYPH_ROOM + SPACE_4 } else { 0.0 })
+        let room = main_width(s) - at - tail - v.measure_text(updated_text(spoken(s), x, false).0, font_of(.Small))
         let shown = std.num.min(e.labels.len(), LABELS_SHOWN)
         while shown > 0 {
             let wide: f32 = 0.0
@@ -61,14 +61,14 @@ fn draw_label(mut v: ui.View<Msg>, t: Theme, key: str, label: Label, wide: f32) 
     }
 }
 
-fn refresh_button(mut v: ui.View<Msg>, t: Theme, x: Standing) {
+fn refresh_button(mut v: ui.View<Msg>, l: i18n.Translator, t: Theme, x: Standing) {
     if x.loading {
         v.row("wait", ui.Box { w: .Fixed { pt: CONTROL_SMALL }, h: .Fixed { pt: SEGMENT }, align: .Center, justify: .Center }) { mut v => icon(mut v, "i", ICON_REFRESH, GLYPH, t.border) }
-    } else { small_button(mut v, t, "again", ICON_REFRESH, "Refresh the status", CONTROL_SMALL, SEGMENT, GLYPH, true, Msg.CheckStatus { asked: true }) }
+    } else { small_button(mut v, t, "again", ICON_REFRESH, tr.status_refresh(l), CONTROL_SMALL, SEGMENT, GLYPH, true, Msg.CheckStatus { asked: true }) }
 }
 
-fn draw_updated(mut v: ui.View<Msg>, t: Theme, x: Standing, short: bool) {
-    let (text, bad) = updated_text(x, short)
+fn draw_updated(mut v: ui.View<Msg>, l: i18n.Translator, t: Theme, x: Standing, short: bool) {
+    let (text, bad) = updated_text(l, x, short)
     if bad { icon(mut v, "w", ICON_WARNING, GLYPH, t.pending) }
     v.text("u", text, v.style(words(.Small, if bad { t.text } else { t.muted })))
 }
@@ -88,15 +88,15 @@ fn draw_status(s: State, mut v: ui.View<Msg>) {
             let look = row_look(t).with_hover_bg(rgb(t.control)).with_pressed_bg(rgb(t.control_pressed))
             v.row("checks", ui.Box { w: .Hug, h: .Fixed { pt: SEGMENT }, gap: SPACE_4, align: .Center, style: v.style(if s.menu == Menu.Checks { look.with_bg(rgb(t.selected)) } else { look }), pad: ui.Insets { left: SPACE_6, right: SPACE_6 } }) { mut v =>
                 v.on_click(Msg.OpenMenu { menu: .Checks })
-                v.describe_label("$text. Show the checks")
+                v.describe_label(tr.status_show_checks(spoken(s), tr.StatusShowChecksArgs { text: text.clone() }))
                 icon(mut v, "i", sign, GLYPH, ink)
                 v.text("l", text, v.style(words(.Small, t.text)))
                 icon(mut v, "c", ICON_FOLD_OPEN, GLYPH_TINY, t.muted)
             }
         } else if !text.is_empty() { v.text("checks", text, v.style(words(.Small, t.muted))) }
         if x.told is .Some(e) {
-            draw_said(mut v, t, "merge", merge_mark(t, e))
-            draw_said(mut v, t, "review", review_mark(t, e))
+            draw_said(mut v, t, "merge", merge_mark(spoken(s), t, e))
+            draw_said(mut v, t, "review", review_mark(spoken(s), t, e))
             if !e.labels.is_empty() {
                 v.row("labels", ui.Box { w: .Hug, h: .Fill, gap: SPACE_4, align: .Center }) { mut v =>
                     for i in 0..shown { draw_label(mut v, t, "$i", e.labels[i], label_text(mut v, e.labels[i].name)) }
@@ -104,7 +104,7 @@ fn draw_status(s: State, mut v: ui.View<Msg>) {
                         let look = v.style(fill(t.control).with_hover_bg(rgb(t.control_hover)).with_pressed_bg(rgb(t.control_pressed)).with_radius(RADIUS_PILL))
                         v.row("more", ui.Box { w: .Fixed { pt: ICON_WIDTH }, h: .Fixed { pt: STATE_PILL }, align: .Center, justify: .Center, style: look }) { mut v =>
                             v.on_click(Msg.OpenMenu { menu: .Labels })
-                            v.describe_label("Show all labels")
+                            v.describe_label(tr.status_show_labels(spoken(s)))
                             v.text("l", "+${e.labels.len() - shown}", v.style(words(.Caption, t.text)))
                         }
                     }
@@ -113,8 +113,8 @@ fn draw_status(s: State, mut v: ui.View<Msg>) {
         }
         v.row("gap", ui.Box { w: .Fill, h: .Fill }) { _v => }
         v.row("last", ui.Box { w: .Hug, h: .Fill, gap: SPACE_4, align: .Center }) { mut v =>
-            draw_updated(mut v, t, x, short)
-            refresh_button(mut v, t, x)
+            draw_updated(mut v, spoken(s), t, x, short)
+            refresh_button(mut v, spoken(s), t, x)
         }
     }
 }
@@ -131,21 +131,21 @@ fn draw_labels_menu(s: State, mut v: ui.View<Msg>) {
         v.col("menu", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: left, top: POPUP_AT } }) { mut v =>
             v.col("box", ui.Box { w: .Fixed { pt: MENU_WIDTH }, style: v.style(arriving(floating(t), menu_motion())), pad: ui.Insets { left: SPACE_6, right: SPACE_6, top: SPACE_6, bottom: SPACE_6 } }) { mut v =>
                 v.on_click(Msg.Stay)
-                menu_head(mut v, t, "h", "Labels")
+                menu_head(mut v, t, "h", tr.status_labels(spoken(s)))
                 for i in 0..e.labels.len() { v.row("r$i", ui.Box { h: .Fixed { pt: MENU_ROW }, align: .Center, pad: ui.Insets { left: SPACE_8 } }) { mut v => draw_label(mut v, t, "l", e.labels[i], std.num.min(v.measure_text(e.labels[i].name, font_of(.Caption)) + SPACE_2, MENU_WIDTH - SPACE_32 - LABEL_SIDE * 2.0 - LABEL_DOT)) } }
             }
         }
     }
 }
 
-fn link_width(mut v: ui.View<Msg>, on: str) -> f32 { v.measure_text("Open on $on", font_of(.Small)) + SPACE_4 + GLYPH_TINY + GLYPH_ROOM + SPACE_2 }
+fn link_width(mut v: ui.View<Msg>, l: i18n.Translator, on: str) -> f32 { v.measure_text(tr.status_open_on(l, tr.StatusOpenOnArgs { name: on.clone() }), font_of(.Small)) + SPACE_4 + GLYPH_TINY + GLYPH_ROOM + SPACE_2 }
 
-fn name_room(mut v: ui.View<Msg>, c: Check, on: str) -> f32 {
-    let needed = if c.required { v.measure_text("Required", font_of(.Caption)) + SPACE_8 } else { 0.0 }
-    CHECKS_WIDE - SPACE_6 * 2.0 - SPACE_6 - SPACE_32 - GLYPH - GLYPH_ROOM - CHECK_NOTE - link_width(mut v, on) - needed - SPACE_12
+fn name_room(mut v: ui.View<Msg>, l: i18n.Translator, c: Check, on: str) -> f32 {
+    let needed = if c.required { v.measure_text(tr.status_required(l), font_of(.Caption)) + SPACE_8 } else { 0.0 }
+    CHECKS_WIDE - SPACE_6 * 2.0 - SPACE_6 - SPACE_32 - GLYPH - GLYPH_ROOM - CHECK_NOTE - link_width(mut v, l, on) - needed - SPACE_12
 }
 
-fn check_tall(mut v: ui.View<Msg>, c: Check, on: str) -> f32 { std.num.max(wrapped(c.title, name_room(mut v, c, on) - SPACE_8).to_f32() * LINE_BODY + SPACE_6 * 2.0, CHECK_ROW) }
+fn check_tall(mut v: ui.View<Msg>, l: i18n.Translator, c: Check, on: str) -> f32 { std.num.max(wrapped(c.title, name_room(mut v, l, c, on) - SPACE_8).to_f32() * LINE_BODY + SPACE_6 * 2.0, CHECK_ROW) }
 
 fn draw_link(mut v: ui.View<Msg>, t: Theme, key: str, label: str, arrow: bool, url: str) {
     let ink = v.style(words(.Small, t.accent))
@@ -156,17 +156,17 @@ fn draw_link(mut v: ui.View<Msg>, t: Theme, key: str, label: str, arrow: bool, u
     }
 }
 
-fn draw_check_row(mut v: ui.View<Msg>, t: Theme, key: str, c: Check, on: str) {
+fn draw_check_row(mut v: ui.View<Msg>, l: i18n.Translator, t: Theme, key: str, c: Check, on: str) {
     let (sign, ink) = checks_mark(t, c.kind)
-    let tall = check_tall(mut v, c, on)
+    let tall = check_tall(mut v, l, c, on)
     v.row(key, ui.Box { h: .Fixed { pt: tall }, gap: SPACE_8, pad: ui.Insets { left: SPACE_6, right: SPACE_8, top: SPACE_6 + EDGE, bottom: SPACE_6 } }) { mut v =>
         v.row("i", ui.Box { w: .Fixed { pt: GLYPH + GLYPH_ROOM }, h: .Fixed { pt: LINE_BODY }, align: .Center }) { mut v => icon(mut v, "s", sign, GLYPH, ink) }
         v.row("n", ui.Box { w: .Fill, h: .Fill, gap: SPACE_8 }) { mut v =>
-            v.text_box("t", c.title, .Fixed { pt: std.num.min(v.measure_text(c.title, font_of(.Body)) + SPACE_2, name_room(mut v, c, on)) }, .Fill, v.style(words(.Body, t.text)))
-            if c.required { v.text_box("r", "Required", .Hug, .Fixed { pt: LINE_BODY }, v.style(words(.Caption, t.muted))) }
+            v.text_box("t", c.title, .Fixed { pt: std.num.min(v.measure_text(c.title, font_of(.Body)) + SPACE_2, name_room(mut v, l, c, on)) }, .Fill, v.style(words(.Body, t.text)))
+            if c.required { v.text_box("r", tr.status_required(l), .Hug, .Fixed { pt: LINE_BODY }, v.style(words(.Caption, t.muted))) }
         }
         v.text_box("o", c.note, .Fixed { pt: CHECK_NOTE }, .Fixed { pt: LINE_BODY }, v.style(words(.Small, t.muted)))
-        v.row("g", ui.Box { w: .Fixed { pt: link_width(mut v, on) }, h: .Fixed { pt: LINE_BODY }, justify: .End }) { mut v => if !c.url.is_empty() { draw_link(mut v, t, "a", "Open on $on", true, c.url) } }
+        v.row("g", ui.Box { w: .Fixed { pt: link_width(mut v, l, on) }, h: .Fixed { pt: LINE_BODY }, justify: .End }) { mut v => if !c.url.is_empty() { draw_link(mut v, t, "a", tr.status_open_on(l, tr.StatusOpenOnArgs { name: on.clone() }), true, c.url) } }
     }
 }
 
@@ -181,30 +181,31 @@ fn draw_checks(s: State, mut v: ui.View<Msg>) {
             v.on_click(Msg.Stay)
             v.on_input_masked(ui.InputMask.of(.Move).with(.Leave)) { move e => match move e.kind { .Leave => .Send(Msg.OverChecks { on: false }), _ => .Send(Msg.OverChecks { on: true }) } }
             v.row("head", ui.Box { h: .Fixed { pt: LIST_BAR }, align: .Center, pad: ui.Insets { left: SPACE_8 } }) { mut v =>
-                v.text_box("t", "Checks", .Fill, .Fixed { pt: LINE_TITLE }, v.style(words(.Title, t.text)))
-                small_button(mut v, t, "x", ICON_CLOSE, "Close", ICON_WIDTH, CONTROL_SMALL, GLYPH, true, Msg.CloseMenus)
+                v.text_box("t", tr.status_checks(spoken(s)), .Fill, .Fixed { pt: LINE_TITLE }, v.style(words(.Title, t.text)))
+                small_button(mut v, t, "x", ICON_CLOSE, tr.status_close(spoken(s)), ICON_WIDTH, CONTROL_SMALL, GLYPH, true, Msg.CloseMenus)
             }
             if x.told is .Some(e) { draw_sections(s, mut v, e) } else {
                 v.col("lost", ui.Box { h: .Hug, gap: SPACE_8, align: .Center, pad: ui.Insets { top: SPACE_16, bottom: SPACE_20 } }) { mut v =>
                     let mid = ui.Style { text_align: .Some(.Center), ..words(.Small, t.muted) }
                     icon(mut v, "i", ICON_WARNING, GLYPH_NOTHING, t.pending)
-                    v.text("t", "Checks could not be loaded", v.style(words(.BodyStrong, t.text)))
-                    v.text_box("a", if x.loading { "Trying again…" } else { x.error.clone() }, .Fixed { pt: EMPTY_WIDTH }, .Hug, v.style(mid))
-                    if !x.loading { button(mut v, t, "again", "Try again", Msg.CheckStatus { asked: true }) }
+                    v.text("t", tr.status_no_checks(spoken(s)), v.style(words(.BodyStrong, t.text)))
+                    v.text_box("a", if x.loading { tr.status_trying(spoken(s)) } else if x.error == LOST { tr.status_lost(spoken(s)) } else { x.error.clone() }, .Fixed { pt: EMPTY_WIDTH }, .Hug, v.style(mid))
+                    if !x.loading { button(mut v, t, "again", tr.home_again(spoken(s)), Msg.CheckStatus { asked: true }) }
                 }
             }
             menu_rule(mut v, t, "rule")
             v.row("foot", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_4, align: .Center, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
-                draw_updated(mut v, t, x, false)
-                refresh_button(mut v, t, x)
+                draw_updated(mut v, spoken(s), t, x, false)
+                refresh_button(mut v, spoken(s), t, x)
                 v.row("gap", ui.Box { w: .Fill, h: .Fill }) { _v => }
-                if x.told is .Some(e) { if !e.checks_url.is_empty() { draw_link(mut v, t, "all", "Open all on ${origin_name(s, s.repo)}", false, e.checks_url) } }
+                if x.told is .Some(e) { if !e.checks_url.is_empty() { draw_link(mut v, t, "all", tr.status_open_all_on(spoken(s), tr.StatusOpenAllOnArgs { name: origin_name(s, s.repo) }), false, e.checks_url) } }
             }
         }
     }
 }
 
 fn draw_sections(s: State, mut v: ui.View<Msg>, e: StandingEvent) {
+    let l = spoken(s)
     let t = s.theme
     let on = origin_name(s, s.repo)
     let tall: f32 = 0.0
@@ -212,11 +213,11 @@ fn draw_sections(s: State, mut v: ui.View<Msg>, e: StandingEvent) {
         let some = checks_of(e, kind)
         if some.is_empty() { continue }
         tall += CONTROL
-        if !s.folded_checks.contains(kind) { for c in some { tall += check_tall(mut v, c, on) } }
+        if !s.folded_checks.contains(kind) { for c in some { tall += check_tall(mut v, l, c, on) } }
     }
     let room = std.num.min(tall, std.num.max(std.num.min(CHECKS_TALL, s.height - CHECKS_ROOM), LIST_MIN))
     v.scroll("list", ui.Box { w: .Fill, h: .Fixed { pt: room } }) { mut v =>
-        for (kind, title) in [("failed", "Failed"), ("running", "Running"), ("passed", "Passed")] {
+        for (kind, title) in [("failed", tr.status_failed(l)), ("running", tr.status_running(l)), ("passed", tr.status_passed(l))] {
             let some = checks_of(e, kind)
             if some.is_empty() { continue }
             let shut = s.folded_checks.contains(kind)
@@ -226,7 +227,7 @@ fn draw_sections(s: State, mut v: ui.View<Msg>, e: StandingEvent) {
                 v.text("t", title, v.style(words(.SmallStrong, t.muted)))
                 v.text("n", "${some.len()}", v.style(words(.Small, t.muted)))
             }
-            if !shut { for i in 0..some.len() { draw_check_row(mut v, t, "$kind-$i", some[i], on) } }
+            if !shut { for i in 0..some.len() { draw_check_row(mut v, l, t, "$kind-$i", some[i], on) } }
         }
     }
 }
@@ -243,8 +244,8 @@ fn row_sign(mut v: ui.View<Msg>, t: Theme, key: str, name: str, ink: u32, label:
 }
 
 // The checks and conflicts of a pull request, at the right end of its title in the list.
-fn draw_row_signs(mut v: ui.View<Msg>, t: Theme, p: Pr, pr: u64) {
-    if p.conflict { row_sign(mut v, t, "conflict", ICON_CONFLICT, t.danger, "Conflicts with ${p.base}", pr) }
+fn draw_row_signs(mut v: ui.View<Msg>, l: i18n.Translator, t: Theme, p: Pr, pr: u64) {
+    if p.conflict { row_sign(mut v, t, "conflict", ICON_CONFLICT, t.danger, tr.status_conflicts(l, tr.StatusConflictsArgs { base: p.base.clone() }), pr) }
     let (sign, ink) = checks_mark(t, p.checks)
     if !sign.is_empty() { row_sign(mut v, t, "checks", sign, ink, p.checks_text, pr) }
 }

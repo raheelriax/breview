@@ -28,7 +28,7 @@ def about(pr: dict, facts: dict, now: datetime) -> dict:
     key = pr["repo"], pr["number"]
     decision, head = facts["mine"].get(key, ("", ""))
     then = datetime.fromisoformat(pr["updated"].replace("Z", "+00:00")).astimezone(now.tzinfo) if pr["updated"] else now
-    return {"mine": home.DECIDED.get(decision, ("commented",))[0] if decision else "", "moved": bool(decision) and head != pr["head"],
+    return {"mine": home.DECIDED.get(decision, "commented") if decision else "", "moved": bool(decision) and head != pr["head"],
             "pending": key in facts["pending"], "agent": facts["agent"].get(key, ""), "days": max((now.date() - then.date()).days, 0), "size": pr.get("size", 0)}
 
 

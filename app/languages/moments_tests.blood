@@ -1,0 +1,43 @@
+namespace breview
+
+priv fn in_language(key: str) -> i18n.Translator { i18n.Translator.for_locale(language_named(key)) }
+
+priv fn told_row(s: State, facts: Vec<Fact>, unread: u64) -> HomeRow { HomeRow { pr: s.prs[0].clone(), facts: facts.clone(), icon: "", bugs: 0, checks: 0, line: "", unread: unread } }
+
+test "a row of Home is told from its facts in each language" {
+    let s = new_state()
+    s.prs = sample_prs()
+    let drafts = told_row(s, [Fact { key: "drafts", n: 1 }, Fact { key: "edited", when: Moment { unit: "minutes", n: 5 } }], 0)
+    assert row_about(in_language("en"), drafts) == "fe #1 · 1 pending comment · edited 5 min ago"
+    assert row_about(in_language("es"), drafts) == "fe #1 · 1 comentario pendiente · editado hace 5 min"
+    assert row_about(in_language("fr"), drafts) == "fe #1 · 1 à envoyer · modifié il y a 5 min"
+    let notes: Vec<Fact> = [Fact { key: "notes", n: 3 }]
+    assert row_about(in_language("en"), told_row(s, notes, 3)) == "fe #1 · 3 notes, none read" && row_about(in_language("en"), told_row(s, notes, 2)) == "fe #1 · 3 notes, 2 unread"
+    let asked: Vec<Fact> = [Fact { key: "asked", who: "sam", when: Moment { unit: "yesterday" } }]
+    assert row_about(in_language("en"), told_row(s, asked, 0)) == "fe #1 · sam asked yesterday"
+}
+
+test "days and months are named in each language" {
+    let day = Moment { day: "fri", n: 2, month: "jan" }
+    assert today_words(in_language("en"), day) == "Friday, 2 January" && today_words(in_language("es"), day) == "Viernes, 2 de enero" && today_words(in_language("fr"), day) == "Vendredi 2 janvier"
+    assert moment_words(in_language("en"), Moment { unit: "date", n: 2, month: "dec" }) == "2 Dec" && moment_words(in_language("fr"), Moment { unit: "weekday", day: "mon" }) == "lundi"
+    assert today_words(in_language("en"), Moment {}).is_empty()
+}
+
+test "another language renames the headings of the list and keeps what is folded" {
+    let s = new_state()
+    s.prs = sample_prs()
+    rebuild_nav(mut s)
+    press(mut s, Msg.FoldGroup { label: REST_AREA })
+    let rows = s.nav.len()
+    change_event(mut s, in_settings("es"))?
+    assert s.nav.len() == rows && folded_area(s, REST_AREA) && heading_words(spoken(s), REST_AREA) == "Sin abrir" && heading_words(spoken(s), "acme/orders") == "acme/orders"
+    assert s.nav.any({ n => if n is .Say { text, .. } { text == tr.list_no_tabs(spoken(s)) } else { false } })
+}
+
+test "the choices of the filters fit their column in every language" {
+    let room = (FILTER_PANEL - SPACE_6 * 2.0 - SPACE_8 * 2.0) / 3.0 - SPACE_8 * 2.0 - CHECK - SPACE_8 * 2.0 - text_width("99")
+    for key in breview.languages.LANGUAGES {
+        for kind in ["mine", "agent", "updated"] { for (_value, label) in fixed_choices(in_language(key), kind) { assert text_width(label) < room } }
+    }
+}

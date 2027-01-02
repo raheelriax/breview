@@ -7,17 +7,17 @@ const REST_AREA: str = "Not open"
 
 fn sorts() -> Vec<Sort> { [.Updated, .Created, .Size, .Title] }
 fn sort_name(by: Sort) -> str { match by { Sort.Updated => "updated", Sort.Created => "created", Sort.Size => "size", Sort.Title => "title" } }
-fn sort_title(by: Sort) -> str { match by { Sort.Updated => "Last updated", Sort.Created => "Created", Sort.Size => "Size", Sort.Title => "Title" } }
+fn sort_title(l: i18n.Translator, by: Sort) -> str { match by { Sort.Updated => tr.sort_updated(l), Sort.Created => tr.sort_created(l), Sort.Size => tr.sort_size(l), Sort.Title => tr.sort_title(l) } }
 fn sort_named(name: str) -> Sort {
     for by in sorts() { if sort_name(by) == name { return by } }
     .Updated
 }
 
-fn order_title(by: Sort, flip: bool) -> str {
+fn order_title(l: i18n.Translator, by: Sort, flip: bool) -> str {
     match by {
-        Sort.Size => if flip { "Largest first" } else { "Smallest first" },
-        Sort.Title => if flip { "Z to A" } else { "A to Z" },
-        _ => if flip { "Oldest first" } else { "Newest first" },
+        Sort.Size => if flip { tr.sort_largest(l) } else { tr.sort_smallest(l) },
+        Sort.Title => if flip { tr.sort_z_a(l) } else { tr.sort_a_z(l) },
+        _ => if flip { tr.sort_oldest(l) } else { tr.sort_newest(l) },
     }
 }
 
@@ -64,15 +64,16 @@ fn sorted(prs: Vec<Pr>, by: Sort, flip: bool) -> Vec<u64> {
     out
 }
 
-fn hidden_tabs(n: u64) -> str { if n == 1 { "1 open tab is hidden by filters." } else { "$n open tabs are hidden by filters." } }
+fn hidden_tabs(l: i18n.Translator, n: u64) -> str { tr.list_hidden_tabs(l, tr.ListHiddenTabsArgs { n: n.to_i64() }) }
 
 fn hidden_all(s: State) -> str {
+    let l = spoken(s)
     let tabs: u64 = 0
     let rest: u64 = 0
     for p in s.prs { if has_tab(s, p) { tabs += 1 } else if !is_over(s, p) { rest += 1 } }
-    if tabs == 0 { return if rest == 1 { "1 is hidden by filters." } else { "$rest are hidden by filters." } }
-    if rest == 0 { return hidden_tabs(tabs) }
-    "${counted(tabs, "open tab")} and ${counted(rest, "other")} are hidden by filters."
+    if tabs == 0 { return tr.list_hidden(l, tr.ListHiddenArgs { n: rest.to_i64() }) }
+    if rest == 0 { return hidden_tabs(l, tabs) }
+    tr.list_hidden_both(l, tr.ListHiddenBothArgs { tabs: tabs.to_i64(), rest: rest.to_i64() })
 }
 
 fn pr_key(p: Pr) -> str { "${p.repo}#${p.number}" }
@@ -91,6 +92,7 @@ fn is_over(s: State, p: Pr) -> bool { p.state != "open" && picked_in(s, "state")
 fn folded_area(s: State, label: str) -> bool { s.shut.contains(label) && s.search.value.trim().is_empty() }
 
 fn list_rows(s: State) -> Vec<Nav> {
+    let l = spoken(s)
     let nav: Vec<Nav> = []
     let wanted = typed_words(s.search.value)
     let open: Vec<u64> = []
@@ -111,9 +113,9 @@ fn list_rows(s: State) -> Vec<Nav> {
     if !searching || !open.is_empty() {
         nav.push(Nav.Area { label: TABS_AREA, count: open.len() })
         if !folded_area(s, TABS_AREA) {
-            if s.marks.is_empty() { nav.push(Nav.Say { text: "No tabs open. Choose a pull request below.", act: "" }) }
+            if s.marks.is_empty() { nav.push(Nav.Say { text: tr.list_no_tabs(l), act: "" }) }
             group_rows(s.prs, open, s.group, s.then, s.shut, single, mut nav)
-            if lost_tabs > 0 && !searching { nav.push(Nav.Say { text: hidden_tabs(lost_tabs), act: "Show" }) }
+            if lost_tabs > 0 && !searching { nav.push(Nav.Say { text: hidden_tabs(l, lost_tabs), act: tr.list_show(l) }) }
         }
     }
     if !searching || !rest.is_empty() {
@@ -123,7 +125,7 @@ fn list_rows(s: State) -> Vec<Nav> {
             group_rows(s.prs, rest, s.group, s.then, s.shut, single, mut nav)
         }
     }
-    if searching && lost > 0 { nav.push(Nav.Say { text: if lost == 1 { "1 more is hidden by filters." } else { "$lost more are hidden by filters." }, act: "Show" }) }
+    if searching && lost > 0 { nav.push(Nav.Say { text: tr.list_hidden_more(l, tr.ListHiddenMoreArgs { n: lost.to_i64() }), act: tr.list_show(l) }) }
     nav
 }
 

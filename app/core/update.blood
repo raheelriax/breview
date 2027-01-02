@@ -11,7 +11,7 @@ fn change_event(mut s: State, line: str) fails { std.json.Bad } {
         s.scope = move e.repo
         s.scopes = move e.repos
         s.items = move e.items
-        for i in s.items { if i.key == LANGUAGE_SETTING { s.language = language_named(i.value) } }
+        for i in s.items { if i.key == LANGUAGE_SETTING { s.language = language_named(i.value); rebuild_nav(mut s) } }
         let (shades, colours) = (theme_choices(spoken(s)), tint_choices(spoken(s)))
         for i in mut s.items { if i.key == THEME_SETTING { i.options = shades.clone(); s.theme = theme_named(i.value) } }
         for i in mut s.items { if i.key == TINT_SETTING { i.options = colours.clone(); s.theme = tinted(s.theme, i.value) } }

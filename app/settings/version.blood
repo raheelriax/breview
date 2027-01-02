@@ -81,7 +81,7 @@ fn updating(s: State) -> bool { s.version.state == "installing" || s.version.sta
 
 fn time_spent(seconds: u64) -> str { if seconds < 60 { "$seconds s so far" } else { "${seconds / 60} min so far" } }
 
-fn last_checked(s: State) -> str { if s.version.checked is .Some(age) { " Last checked ${ago(age)}." } else { "" } }
+fn last_checked(s: State) -> str { if s.version.checked is .Some(age) { " ${tr.version_last_checked(spoken(s), tr.VersionLastCheckedArgs { when: ago(spoken(s), age) })}" } else { "" } }
 
 pub struct Told { sign: str, ink: u32, text: str, title: str = "", strong: bool = true }
 

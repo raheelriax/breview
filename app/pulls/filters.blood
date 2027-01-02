@@ -7,37 +7,38 @@ const TICKS_MANY: u64 = 8
 fn filter_kinds() -> Vec<str> { ["repo", "author", "state", "mine", "agent", "updated"] }
 fn filter_columns() -> Vec<Vec<str>> { [["repo", "updated"], ["author", "state"], ["mine", "agent"]] }
 
-fn kind_title(kind: str) -> str {
-    if kind == "repo" { return "Repository" }
-    if kind == "author" { return "Author" }
-    if kind == "state" { return "State" }
-    if kind == "mine" { return "Your review" }
-    if kind == "agent" { return "Agent review" }
-    "Updated"
+fn kind_title(l: i18n.Translator, kind: str) -> str {
+    if kind == "repo" { return tr.group_repo(l) }
+    if kind == "author" { return tr.group_author(l) }
+    if kind == "state" { return tr.filter_state(l) }
+    if kind == "mine" { return tr.filter_mine(l) }
+    if kind == "agent" { return tr.filter_agent(l) }
+    tr.filter_updated(l)
 }
 
-fn kind_counted(kind: str, n: u64) -> str {
-    if kind == "repo" { return "$n repositories" }
-    if kind == "author" { return "$n authors" }
-    if kind == "agent" { return "$n agent review states" }
-    if kind == "mine" { "$n review states" } else { "$n states" }
+fn kind_counted(l: i18n.Translator, kind: str, many: u64) -> str {
+    let n = "$many"
+    if kind == "repo" { return tr.filter_repos(l, tr.FilterReposArgs { n: n }) }
+    if kind == "author" { return tr.filter_authors(l, tr.FilterAuthorsArgs { n: n }) }
+    if kind == "agent" { return tr.filter_agents(l, tr.FilterAgentsArgs { n: n }) }
+    if kind == "mine" { tr.filter_mines(l, tr.FilterMinesArgs { n: n }) } else { tr.filter_states(l, tr.FilterStatesArgs { n: n }) }
 }
 
 // The choices that at least one repository can answer.
 fn offered(s: State, kind: str) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
-    for (value, label) in fixed_choices(kind) {
+    for (value, label) in fixed_choices(spoken(s), kind) {
         let shown = if kind == "state" && value == "draft" { any_can(s, { f => f.draft_state }) } else if kind != "mine" || value == "pending" { true } else if value == "approved" { any_can(s, { f => f.reviewed && f.approve }) } else if value == "changes" { any_can(s, { f => f.reviewed && f.request_changes }) } else { any_can(s, { f => f.reviewed }) }
         if shown { out.push((value.clone(), label.clone())) }
     }
     out
 }
 
-fn fixed_choices(kind: str) -> Vec<(str, str)> {
-    if kind == "state" { return [("open", "Open"), ("draft", "Draft"), ("merged", "Merged"), ("closed", "Closed")] }
-    if kind == "mine" { return [("none", "Not reviewed yet"), ("commits", "New commits"), ("pending", "Pending comments"), ("approved", "Approved"), ("changes", "Changes requested")] }
-    if kind == "agent" { return [("running", "Reviewing now"), ("new", "Finished, not seen"), ("failed", "Failed"), ("none", "Not started")] }
-    if kind == "updated" { return [("", "Any time"), ("1", "Today"), ("7", "Last 7 days"), ("30", "Last 30 days")] }
+fn fixed_choices(l: i18n.Translator, kind: str) -> Vec<(str, str)> {
+    if kind == "state" { return [("open", tr.filter_state_open(l)), ("draft", tr.list_draft(l)), ("merged", tr.filter_state_merged(l)), ("closed", tr.filter_state_closed(l))] }
+    if kind == "mine" { return [("none", tr.filter_mine_none(l)), ("commits", tr.list_new_commits(l)), ("pending", tr.filter_mine_pending(l)), ("approved", tr.list_approved(l)), ("changes", tr.list_changes(l))] }
+    if kind == "agent" { return [("running", tr.filter_agent_running(l)), ("new", tr.filter_agent_new(l)), ("failed", tr.filter_agent_failed(l)), ("none", tr.filter_agent_none(l))] }
+    if kind == "updated" { return [("", tr.filter_any_time(l)), ("1", tr.filter_days_1(l)), ("7", tr.filter_days_7(l)), ("30", tr.filter_days_30(l))] }
     []
 }
 
@@ -254,13 +255,13 @@ const CHIP_SIDES: f32 = SPACE_8 + SPACE_4 + CHIP_CROSS + SPACE_2
 
 fn chip_room(s: State) -> f32 { list_width(s) - SPACE_8 * 2.0 }
 
-fn chip_text(kind: str, values: Vec<str>, room: f32) -> str {
+fn chip_text(l: i18n.Translator, kind: str, values: Vec<str>, room: f32) -> str {
     let text = ""
     for x in values {
         if !text.is_empty() { text.push(", ") }
-        if kind == "repo" { text.push(short_name(x)) } else if kind == "author" { text.push(x) } else { for (value, label) in fixed_choices(kind) { if value == x { text.push(label) } } }
+        if kind == "repo" { text.push(short_name(x)) } else if kind == "author" { text.push(x) } else { for (value, label) in fixed_choices(l, kind) { if value == x { text.push(label) } } }
     }
-    if values.len() > 1 && text_width(text) + CHIP_SIDES > room { return kind_counted(kind, values.len()) }
+    if values.len() > 1 && text_width(text) + CHIP_SIDES > room { return kind_counted(l, kind, values.len()) }
     text
 }
 
@@ -268,8 +269,8 @@ fn chip_text(kind: str, values: Vec<str>, room: f32) -> str {
 fn chip_rows(s: State) -> Vec<Vec<(str, str)>> {
     let room = chip_room(s)
     let chips: Vec<(str, str)> = []
-    for (kind, values) in picks(s) { chips.push((kind.clone(), chip_text(kind, values, room))) }
-    if chips.len() > 1 { chips.push(("", "Clear")) }
+    for (kind, values) in picks(s) { chips.push((kind.clone(), chip_text(spoken(s), kind, values, room))) }
+    if chips.len() > 1 { chips.push(("", tr.list_clear(spoken(s)))) }
     let rows: Vec<Vec<(str, str)>> = []
     let left: f32 = 0.0
     for (kind, text) in chips {

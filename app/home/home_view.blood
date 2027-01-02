@@ -17,6 +17,7 @@ fn draw_number(mut v: ui.View<Msg>, t: Theme, key: str, count: str, label: str, 
 fn from_origin(s: State, n: u64) -> str { if s.home.known == "all" { "$n" } else { "–" } }
 
 fn draw_numbers(s: State, mut v: ui.View<Msg>) {
+    let l = spoken(s)
     let t = s.theme
     let box = v.style(fill(t.surface).with_radius(RADIUS_CARD))
     let head = v.style(words(.SmallStrong, t.muted))
@@ -24,19 +25,19 @@ fn draw_numbers(s: State, mut v: ui.View<Msg>) {
     let (today, week, month) = reviewed_counts(s)
     v.row("numbers", ui.Box { gap: home_gap(s) }) { mut v =>
         v.col("yours", ui.Box { w: .Fill, gap: SPACE_6, style: box, pad: edges }) { mut v =>
-            v.text("h", "Your reviews", head)
+            v.text("h", tr.home_yours(l), head)
             v.row("n", ui.Box { gap: SPACE_8 }) { mut v =>
-                draw_number(mut v, t, "a", "${home_rows(s, .Reviewing).len()}", "Agent reviewing", .Some(.Reviewing))
-                if shown_can(s, { f => f.waiting }) { draw_number(mut v, t, "b", if s.home.known.is_empty() { "–" } else { "${home_rows(s, .Waiting).len()}" }, "Waiting for you", .Some(.Waiting)) }
-                draw_number(mut v, t, "c", "${home_rows(s, .Ready).len()}", "Ready to submit", .Some(.Ready))
+                draw_number(mut v, t, "a", "${home_rows(s, .Reviewing).len()}", tr.home_reviewing(l), .Some(.Reviewing))
+                if shown_can(s, { f => f.waiting }) { draw_number(mut v, t, "b", if s.home.known.is_empty() { "–" } else { "${home_rows(s, .Waiting).len()}" }, tr.home_waiting(l), .Some(.Waiting)) }
+                draw_number(mut v, t, "c", "${home_rows(s, .Ready).len()}", tr.home_ready(l), .Some(.Ready))
             }
         }
         if shown_can(s, { f => f.reviewed }) { v.col("done", ui.Box { w: .Fill, gap: SPACE_6, style: box, pad: edges }) { mut v =>
-            v.text("h", "Pull requests you reviewed", head)
+            v.text("h", tr.home_reviewed(l), head)
             v.row("n", ui.Box { gap: SPACE_8 }) { mut v =>
-                draw_number(mut v, t, "a", from_origin(s, today), "Today", .None)
-                draw_number(mut v, t, "b", from_origin(s, week), "This week", .None)
-                draw_number(mut v, t, "c", from_origin(s, month), "This month", .None)
+                draw_number(mut v, t, "a", from_origin(s, today), tr.home_today(l), .None)
+                draw_number(mut v, t, "b", from_origin(s, week), tr.home_week(l), .None)
+                draw_number(mut v, t, "c", from_origin(s, month), tr.home_month(l), .None)
             }
         } }
     }
@@ -56,6 +57,7 @@ fn row_icon(s: State, t: Theme, part: Part, r: HomeRow) -> (str, u32) {
 
 fn draw_home_row(s: State, mut v: ui.View<Msg>, part: Part, i: u64, r: HomeRow) {
     let t = s.theme
+    let l = spoken(s)
     let title = v.style(words(.BodyStrong, t.text))
     let dim = v.style(words(.Small, t.muted))
     let body = v.style(words(.Body, t.text))
@@ -65,12 +67,12 @@ fn draw_home_row(s: State, mut v: ui.View<Msg>, part: Part, i: u64, r: HomeRow) 
         v.col("sign", ui.Box { w: .Hug, h: .Fill, pad: ui.Insets { top: SPACE_2 } }) { mut v => agent_icon(mut v, s, "i", sign, GLYPH_LARGE, ink, part == Part.Reviewing) }
         v.col("words", ui.Box { w: .Fill }) { mut v =>
             v.text_box("t", r.pr.title, .Fill, .Fixed { pt: LINE_BODY }, title)
-            v.text_box("a", r.about, .Fill, .Fixed { pt: LINE }, dim)
+            v.text_box("a", row_about(l, r), .Fill, .Fixed { pt: LINE }, dim)
             if r.bugs + r.checks > 0 {
                 v.row("kinds", ui.Box { h: .Fixed { pt: LINE }, gap: SPACE_4, align: .Center }) { mut v =>
-                    if r.bugs > 0 { icon(mut v, "i", ICON_WARNING, GLYPH_BADGE, t.danger); v.text("b", counted(r.bugs, "possible bug"), v.style(words(.SmallStrong, t.danger))) }
+                    if r.bugs > 0 { icon(mut v, "i", ICON_WARNING, GLYPH_BADGE, t.danger); v.text("b", tr.home_bugs(l, tr.HomeBugsArgs { n: r.bugs.to_i64() }), v.style(words(.SmallStrong, t.danger))) }
                     if r.bugs > 0 && r.checks > 0 { v.row("g", ui.Box { w: .Fixed { pt: SPACE_4 } }) { _v => } }
-                    if r.checks > 0 { v.text("c", "${r.checks} worth checking", dim) }
+                    if r.checks > 0 { v.text("c", tr.home_checks(l, tr.HomeChecksArgs { n: "${r.checks}" }), dim) }
                 }
             }
             if !r.line.is_empty() { v.text_box("l", r.line, .Fill, .Fixed { pt: LINE_BODY }, body) }
@@ -78,10 +80,10 @@ fn draw_home_row(s: State, mut v: ui.View<Msg>, part: Part, i: u64, r: HomeRow) 
         }
         let act = Msg.ActRow { part: part, at: i }
         match part {
-            Part.Ready => press_button(mut v, "do", "Submit review", true, second_look(t), act),
-            Part.Reviewing => labelled(mut v, "do", ICON_STOP, "Stop", true, t.text, second_look(t), act),
-            Part.Waiting => labelled(mut v, "do", s.mark, "Start agent review", true, t.text, agent_look(t), act),
-            Part.Feedback => if r.icon == "failed" { labelled(mut v, "do", s.mark, "Try again", true, t.text, agent_look(t), act) } else { chip(mut v, "n", "${r.unread}", KEY_HINT, SPACE_6, v.style(words(.CaptionStrong, t.text)), v.style(fill(t.agent_control).with_radius(RADIUS_PILL))) },
+            Part.Ready => press_button(mut v, "do", tr.home_submit(l), true, second_look(t), act),
+            Part.Reviewing => labelled(mut v, "do", ICON_STOP, tr.home_stop(l), true, t.text, second_look(t), act),
+            Part.Waiting => labelled(mut v, "do", s.mark, tr.home_start(l), true, t.text, agent_look(t), act),
+            Part.Feedback => if r.icon == "failed" { labelled(mut v, "do", s.mark, tr.home_again(l), true, t.text, agent_look(t), act) } else { chip(mut v, "n", "${r.unread}", KEY_HINT, SPACE_6, v.style(words(.CaptionStrong, t.text)), v.style(fill(t.agent_control).with_radius(RADIUS_PILL))) },
             _ => {},
         }
     }
@@ -100,19 +102,20 @@ fn progress_bar(mut v: ui.View<Msg>, t: Theme, wide: f32, done: u64, total: u64)
 }
 
 fn draw_part(s: State, mut v: ui.View<Msg>, part: Part) {
+    let l = spoken(s)
     let rows = home_rows(s, part)
     if rows.is_empty() { return }
     let t = s.theme
     let shown = shown_rows(s, part, rows.len())
     v.col(part_key(part), ui.Box { pad: ui.Insets { bottom: SPACE_20 } }) { mut v =>
         v.row("head", ui.Box { h: .Fixed { pt: CONTROL }, gap: SPACE_6, align: .Center, pad: ui.Insets { left: SPACE_8, right: SPACE_8 } }) { mut v =>
-            v.text("t", part_title(part), v.style(words(.Section, t.text)))
+            v.text("t", part_title(l, part), v.style(words(.Section, t.text)))
             if part != Part.Recent { v.text("n", "${rows.len()}", v.style(words(.Body, t.muted))) }
             v.row("room", ui.Box { w: .Fill }) { _v => }
-            if part == Part.Recent && shown < rows.len() { press_button(mut v, "more", "Show more", true, plain_look(t, t.accent), Msg.MoreRecent) }
+            if part == Part.Recent && shown < rows.len() { press_button(mut v, "more", tr.home_more(l), true, plain_look(t, t.accent), Msg.MoreRecent) }
         }
         for i in 0..shown { draw_home_row(s, mut v, part, i, rows[i]) }
-        if part != Part.Recent && shown < rows.len() { press_button(mut v, "all", "Show all", true, plain_look(t, t.accent), Msg.AllRows { part: part }) }
+        if part != Part.Recent && shown < rows.len() { press_button(mut v, "all", tr.home_all(l), true, plain_look(t, t.accent), Msg.AllRows { part: part }) }
     }
 }
 
@@ -134,16 +137,19 @@ fn home_notice(mut v: ui.View<Msg>, t: Theme, key: str, sign: str, ink: u32, tex
     }
 }
 
-fn draw_home_line(mut v: ui.View<Msg>, t: Theme, line: HomeLine) {
+fn draw_home_line(s: State, mut v: ui.View<Msg>, line: HomeLine) {
+    let t = s.theme
+    let l = spoken(s)
     v.row("line", ui.Box { min_h: HOME_LINE, gap: SPACE_8, align: .Center, style: v.style(fill(t.surface).with_border(EDGE, rgb(t.border)).with_radius(RADIUS_CARD)), pad: ui.Insets { left: SPACE_12, right: SPACE_6 } }) { mut v =>
         icon(mut v, "i", line.icon, GLYPH, if line.danger { t.danger } else { t.muted })
         v.text_box("t", line.text, .Fill, .Hug, v.style(words(.Body, t.text)))
-        if line.missing { press_button(mut v, "add", "Add repository", true, second_look(t), Msg.NameRepo { on: true }) } else if !(line.again is .None) { press_button(mut v, "again", "Try again", true, second_look(t), Msg.TryClick) }
-        small_button(mut v, t, "x", ICON_CLOSE, "Hide", CONTROL_SMALL, CONTROL_SMALL, GLYPH, true, Msg.DropHomeLine)
+        if line.missing { press_button(mut v, "add", tr.settings_add_repository(l), true, second_look(t), Msg.NameRepo { on: true }) } else if !(line.again is .None) { press_button(mut v, "again", tr.home_again(l), true, second_look(t), Msg.TryClick) }
+        small_button(mut v, t, "x", ICON_CLOSE, tr.home_hide(l), CONTROL_SMALL, CONTROL_SMALL, GLYPH, true, Msg.DropHomeLine)
     }
 }
 
 fn draw_home(s: State, mut v: ui.View<Msg>) {
+    let l = spoken(s)
     let t = s.theme
     let edge = if narrow(s) { SPACE_24 } else { SPACE_32 }
     let parts: Vec<Part> = [.Ready, .Reviewing, .Waiting, .Feedback, .Fresh]
@@ -152,20 +158,20 @@ fn draw_home(s: State, mut v: ui.View<Msg>) {
     let dim = v.style(words(.Body, t.muted))
     v.col("home", ui.Box { w: .Fill, h: .Fill, gap: SPACE_16, pad: ui.Insets { left: edge, right: edge, top: if narrow(s) { SPACE_20 } else { SPACE_24 } } }) { mut v =>
         v.row("title", ui.Box { gap: SPACE_12, align: .End }) { mut v =>
-            v.text("t", "Home", v.style(words(.PageTitle, t.text)))
-            v.text("d", if picked_in(s, "repo").is_empty() { s.home.date.clone() } else { "${s.home.date} · ${chip_text("repo", picked_in(s, "repo"), chip_room(s))}" }, dim)
+            v.text("t", tr.home_title(l), v.style(words(.PageTitle, t.text)))
+            v.text("d", if picked_in(s, "repo").is_empty() { today_words(l, s.home.date) } else { "${today_words(l, s.home.date)} · ${chip_text(l, "repo", picked_in(s, "repo"), chip_room(s))}" }, dim)
         }
         if s.home.known.is_empty() && s.home.reach == "loading" && !busy { draw_home_waiting(s, mut v); return }
         draw_numbers(s, mut v)
-        if s.home_line is .Some(line) { draw_home_line(mut v, t, line) }
-        for o in locked(s) { home_notice(mut v, t, "sign ${o.id}", ICON_SIGN_IN, t.pending, "${o.name} needs you to sign in again. Its pull requests are from the last update.", { mut v => press_button(mut v, "open", "Open connection", true, second_look(t), Msg.OpenConnection { id: o.id.clone(), service: "" }) }) }
-        if s.home.reach == "offline" && locked(s).is_empty() { home_notice(mut v, t, "reach", ICON_OFFLINE, t.danger, "${unreached(s)} cannot be reached. What is on this Mac still shows.", { mut v => labelled(mut v, "again", ICON_REFRESH, "Try again", true, t.text, second_look(t), Msg.LoadHome) }) }
+        if s.home_line is .Some(line) { draw_home_line(s, mut v, line) }
+        for o in locked(s) { home_notice(mut v, t, "sign ${o.id}", ICON_SIGN_IN, t.pending, tr.home_signed_out(l, tr.HomeSignedOutArgs { name: o.name.clone() }), { mut v => press_button(mut v, "open", tr.home_open_connection(l), true, second_look(t), Msg.OpenConnection { id: o.id.clone(), service: "" }) }) }
+        if s.home.reach == "offline" && locked(s).is_empty() { home_notice(mut v, t, "reach", ICON_OFFLINE, t.danger, if s.origins.len() == 1 { tr.home_offline(l, tr.HomeOfflineArgs { name: s.origins[0].name.clone() }) } else { tr.home_offline_one(l) }, { mut v => labelled(mut v, "again", ICON_REFRESH, tr.home_again(l), true, t.text, second_look(t), Msg.LoadHome) }) }
         if !busy {
             if s.home.known == "all" && locked(s).is_empty() {
                 v.col("clear", ui.Box { gap: SPACE_8, align: .Center, pad: ui.Insets { top: SPACE_24, bottom: SPACE_16 } }) { mut v =>
                     icon(mut v, "i", ICON_DONE, GLYPH_NOTHING, t.success)
-                    v.text("t", "You are up to date", v.style(words(.Title, t.text)))
-                    v.text("a", if shown_can(s, { f => f.waiting }) { "Nothing is waiting for you and nothing is left to submit." } else { "Nothing is left to submit." }, dim)
+                    v.text("t", tr.home_clear(l), v.style(words(.Title, t.text)))
+                    v.text("a", if shown_can(s, { f => f.waiting }) { tr.home_clear_about(l) } else { tr.home_clear_submit(l) }, dim)
                 }
             }
             v.scroll("columns", ui.Box { w: .Fill, h: .Fill }) { mut v => draw_part(s, mut v, .Recent) }
@@ -175,7 +181,7 @@ fn draw_home(s: State, mut v: ui.View<Msg>) {
             v.scroll("left", ui.Box { w: .Fill, h: .Fill }) { mut v =>
                 for p in [Part.Ready, Part.Reviewing, Part.Waiting] { draw_part(s, mut v, p) }
                 if home_rows(s, .Feedback).is_empty() && home_rows(s, .Fresh).is_empty() && s.home.recent.is_empty() && s.home.known == "all" {
-                    v.row("first", ui.Box { pad: ui.Insets { left: SPACE_8 } }) { mut v => v.text("t", if shown_can(s, { f => f.reviewed }) { "Reviews you submit, new commits and agent feedback will show here." } else { "Agent feedback will show here." }, v.style(words(.Small, t.muted))) }
+                    v.row("first", ui.Box { pad: ui.Insets { left: SPACE_8 } }) { mut v => v.text("t", if shown_can(s, { f => f.reviewed }) { tr.home_first(l) } else { tr.home_first_agent(l) }, v.style(words(.Small, t.muted))) }
                 }
             }
             v.scroll("right", ui.Box { w: .Fill, h: .Fill }) { mut v => for p in [Part.Feedback, Part.Fresh, Part.Recent] { draw_part(s, mut v, p) } }

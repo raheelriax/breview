@@ -52,7 +52,7 @@ fn draw_files(s: State, mut v: ui.View<Msg>) {
             small_button(mut v, t, "all", if some { ICON_UNFOLD_ALL } else { ICON_FOLD_ALL }, if some { "Unfold all folders" } else { "Fold all folders" }, ICON_WIDTH, TREE_HEAD, GLYPH_FILE, true, Msg.FoldFolders)
         }
     }
-    if s.tree.is_empty() && !s.files.is_empty() { nothing_found(mut v, t, "No files match “${s.file_search.value.trim()}”", "", Msg.ClearFiles); return }
+    if s.tree.is_empty() && !s.files.is_empty() { nothing_found(mut v, spoken(s), t, "No files match “${s.file_search.value.trim()}”", "", Msg.ClearFiles); return }
     v.list("files", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
         for i in at.first..at.end {
             match s.tree[i] {
