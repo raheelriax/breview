@@ -1,0 +1,22 @@
+namespace breview
+
+pub struct Abilities { notify: bool = false, pick: bool = false, reveal: bool = false, fill: bool = false, alone: bool = false, files: str = "" }
+
+// What the window needs from the computer it runs on. An adapter that turns an ability off is never asked for it.
+pub service Platform {
+    fn abilities() -> Abilities
+    fn ready()
+    fn fill_screen()
+    fn to_front()
+    fn start_alone()
+    fn read_permission()
+    fn ask_permission()
+    fn open_permission()
+    fn permission() -> i32
+    fn asking() -> bool
+    fn pick(options: ui.desktop.OpenFileOptions) -> Option<Vec<str>>
+    fn reveal(path: str) -> bool
+    fn notify(note: ui.desktop.Notification) -> bool
+    fn dismiss(id: str)
+    fn clicked() -> Option<str>
+}

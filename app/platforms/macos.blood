@@ -1,0 +1,19 @@
+namespace breview
+
+pub layer MacOS: Platform needs { Native, ui.desktop.Host } {
+    fn abilities() -> Abilities { Abilities { notify: true, pick: true, reveal: true, fill: true, alone: true, files: "Finder" } }
+    fn ready() { Native.free_close_key() }
+    fn fill_screen() { Native.fill_screen() }
+    fn to_front() { Native.to_front() }
+    fn start_alone() { Native.start_again() }
+    fn read_permission() { Native.mac_read() }
+    fn ask_permission() { Native.mac_ask() }
+    fn open_permission() { Native.mac_settings() }
+    fn permission() -> i32 { Native.mac_allows() }
+    fn asking() -> bool { Native.mac_busy() }
+    fn pick(options: ui.desktop.OpenFileOptions) -> Option<Vec<str>> { try { ui.desktop.open_files(options)? } catch { _ => .None } }
+    fn reveal(path: str) -> bool { try { ui.desktop.reveal_file(path)?; true } catch { _ => false } }
+    fn notify(note: ui.desktop.Notification) -> bool { try { ui.desktop.notify(note)?; true } catch { _ => false } }
+    fn dismiss(id: str) { try { ui.desktop.dismiss_notification(id)? } catch { _ => {} } }
+    fn clicked() -> Option<str> { try { ui.desktop.poll_notification_click()? } catch { _ => .None } }
+}

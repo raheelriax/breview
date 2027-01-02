@@ -2,326 +2,333 @@ namespace breview
 
 // args: PORT_FILE THEME [OWNER/REPO#NUMBER]. The window opens while the service is still starting; the service then fills the file
 pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
-    provide { std.sys.Host, ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live, Native } {
-        // A click on a notification after BReview was quit starts the app alone, without its service
-        if std.os.args().is_empty() { Native.start_again(); return 0 }
-        let auth: Vec<str> = []
-        let port: u16 = 0
-        let s = new_state()
-        if std.os.args().len() > 1 { s.theme = theme_named(std.os.args()[1]) }
-        guide(mut s, "start", "", 0)
-        ask_update(mut s, "check")
-        keep(mut s, "take", "")
-        pictures(mut s, "start", "", "", [])
-        if std.os.args().len() > 2 { s.start = std.os.args()[2].clone() }
-        let list_conn: Option<std.os.Fd> = .None
-        defer { if move list_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-        let home_conn: Option<std.os.Fd> = .None
-        defer { if move home_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-        let open_conn: Option<std.os.Fd> = .None
-        defer { if move open_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-        let ask_conn: Option<std.os.Fd> = .None
-        defer { if move ask_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-        let chat_conn: Option<std.os.Fd> = .None
-        defer { if move chat_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-        let picture_conn: Option<std.os.Fd> = .None
-        defer { if move picture_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-        let add_conn: Option<std.os.Fd> = .None
-        defer { if move add_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-        let tick_conn: Option<std.os.Fd> = .None
-        defer { if move tick_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-        let runs = Vec.new_linear<(u64, std.os.Fd)>()
-        defer { runs.drain_with { move run => let (_job, fd) = move run; std.sys.Net.close_quiet(move fd) } }
-        let status_conn: Option<std.os.Fd> = .None
-        defer { if move status_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-        let overview_conn: Option<std.os.Fd> = .None
-        defer { if move overview_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-        let update_conn: Option<std.os.Fd> = .None
-        defer { if move update_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-        let change_conn: Option<std.os.Fd> = .None
-        defer { if move change_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
-        let r = ui.app.Runner.open<Win, Msg>()
-        defer r.close()
-        load_fonts(mut r)
-        r.set_quit_policy(.Ask)
-        let zoomed: u64 = 100
-        let freed = false
-        let edged = false
-        while r.next(mut s, { s, mut sh =>
-            sh.window_with(Win.Main, "BReview", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: WINDOW_WIDTH, h: WINDOW_HEIGHT }, close: .Ask }, theme: s.theme.window, motion: if s.still { .Reduced } else { .Full } })
-            if (working(s) || updating(s)) && !s.still { sh.every("beat", std.time.millis(PULSE_EVERY), Msg.Beat) }
-            if working(s) && !s.still { sh.every("dots", std.time.millis(DOTS_EVERY), Msg.Dots) }
-            if typing(s) { sh.every("type", std.time.millis(TYPE_EVERY), Msg.Type) }
-            if s.loading && !s.slow { sh.every("slow", std.time.millis(SLOW_AFTER), Msg.Slow) }
-            if s.page.waiting && !s.page.slow { sh.every("overview", std.time.millis(SLOW_AFTER), Msg.OverviewSlow) }
-            if s.number == 0 { sh.every("home", std.time.seconds(HOME_EVERY), Msg.LoadHome) }
-            if s.number > 0 || !(s.list_age is .None) || !(s.version.checked is .None) { sh.every("age", std.time.seconds(AGE_EVERY.to_i64()), Msg.Age) }
-            if s.version.holding { sh.every("held", std.time.millis(CHECK_SHOWN), Msg.StopHolding) }
-            if s.version.state == "installing" { sh.every("spend", std.time.seconds(1), Msg.Spend) }
-            if !s.ended.is_empty() { sh.every("ended", std.time.seconds(ENDED_WAIT), Msg.TellEnded) }
-            if s.invite == Invite.On { sh.every("invite", std.time.seconds(INVITE_SHOWN), Msg.InviteOver) }
-            sh.every("update", std.time.seconds(UPDATE_EVERY), Msg.UpdateDue)
-            if s.filter_due { sh.every("filter", std.time.millis(FILTER_AFTER), Msg.FilterDiff) }
-            if s.address_due { sh.every("address", std.time.millis(CHECK_AFTER), Msg.CheckAddress) }
-            if (s.adding || s.guiding) && is_waiting(s) { sh.every("adding", std.time.seconds(1), Msg.AddSecond) }
-            if s.settings && s.place.action == "again" { sh.every("place", std.time.seconds(PLACE_AGAIN), Msg.AskPlace) }
-            if !s.cloning.is_empty() { sh.every("clone", std.time.seconds(1), Msg.CloneSecond) }
-            if s.prompt_dirty { sh.every("check", std.time.millis(CHECK_AFTER), Msg.CheckPrompt) }
-            if !s.unseen.is_empty() && s.number > 0 { sh.every("look", std.time.seconds(1), Msg.Look) }
-            if !(s.typing is .None) && !s.still { sh.every("blink", std.time.millis(BLINK_EVERY), Msg.Blink) }
-            if s.confirm || s.page.reply.sure || s.page.say.sure { sh.every("calm", std.time.millis(CALM_AFTER), Msg.Calm) }
-            sh.on_close(Msg.Quit)
-            sh.on_quit(Msg.Quit)
-            sh.on_change { info => Msg.WindowIs { w: info.w, h: info.h, focused: info.focused } }
-        }, { _w, st, mut v => draw(st, mut v) }, update) {
-            if s.zoom != zoomed {
-                zoomed = s.zoom
-                let milli = zoomed * 10
-                let _ = r.with_window(Win.Main, { mut w => let _ = w.set_ui_scale(milli) })
-            }
-            let edge = on_edge(s)
-            if edge || edged { let _ = r.with_window(Win.Main, { mut w => let _ = w.set_cursor(if edge { .ResizeEW } else { .Default }) }) }
-            edged = edge
-            if !freed { freed = true; Native.free_close_key() }
-            if s.want_fill { s.want_fill = false; Native.fill_screen() }
-            if auth.is_empty() {
-                let lines = std.sys.Fs.read_text(std.os.args()[0])?.lines()
-                if lines.len() < 6 { r.set_idle_wait_ms(8); continue }
-                port = std.num.parse_u64(lines[0])?.to_u16()
-                s.theme = tinted(theme_named(lines[2]), lines[4])
-                s.still = lines[3] == "still"
-                s.language = language_named(lines[5])
-                auth = move lines
-                r.invalidate(Win.Main)
-            }
-            if s.want_list {
-                s.want_list = false
-                s.listing.clear()
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/prs", "{}")?) } catch { std.sys.IoError { .. } => { s.list_status = OFFLINE; .None } }
-                if std.mem.replace(mut list_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if s.want_home {
-                s.want_home = false
-                s.home_in.clear()
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/home", "{}")?) } catch { std.sys.IoError { .. } => { s.home.reach = "offline"; .None } }
-                if std.mem.replace(mut home_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if s.want_status {
-                s.want_status = false
-                s.status_in.clear()
-                let body = std.json.encode(StatusRequest { action: "load", repo: s.repo.clone(), number: s.number, url: "" })
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/status", body)?) } catch { std.sys.IoError { .. } => { end_status(mut s); .None } }
-                if std.mem.replace(mut status_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if update_conn is .None && !s.want_update.is_empty() {
-                let body = std.mem.replace(mut s.want_update, "")
-                s.version_in.clear()
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/update", body)?) } catch { std.sys.IoError { .. } => { take_update(mut s, UpdateEvent { state: "unanswered" }); .None } }
-                if std.mem.replace(mut update_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if !s.want_overview.is_empty() {
-                let body = std.mem.replace(mut s.want_overview, "")
-                s.overview_in.clear()
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/overview", body)?) } catch { std.sys.IoError { .. } => { end_overview(mut s); .None } }
-                if std.mem.replace(mut overview_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if s.want_leave {
-                s.want_leave = false
-                if std.mem.take(mut open_conn) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if s.want_open {
-                s.want_open = false
-                s.opening.clear()
-                let body = std.json.encode(OpenRequest { repo: s.repo.clone(), number: s.number })
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/open", body)?) } catch { std.sys.IoError { .. } => { s.pr_status = OFFLINE; .None } }
-                if std.mem.replace(mut open_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if s.want_stop {
-                s.want_stop = false
-                if std.mem.take(mut ask_conn) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if !s.want_ask.is_empty() {
-                let body = std.mem.replace(mut s.want_ask, "")
-                s.asking.clear()
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/ask", body)?) } catch { std.sys.IoError { .. } => { s.live.status = OFFLINE; s.failed = true; s.busy = false; .None } }
-                if std.mem.replace(mut ask_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if s.stop_chat {
-                s.stop_chat = false
-                if std.mem.take(mut chat_conn) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if !s.want_chat.is_empty() {
-                let body = std.mem.replace(mut s.want_chat, "")
-                s.chat_in.clear()
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/chat", body)?) } catch { std.sys.IoError { .. } => { s.chat_error = OFFLINE; end_chat(mut s); .None } }
-                if std.mem.replace(mut chat_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if !s.want_copy.is_empty() {
-                let text = std.mem.replace(mut s.want_copy, "")
-                let _ = r.with_window(Win.Main, { mut w => let _ = w.clipboard_write(text) })
-            }
-            if s.want_paste is .Some(which) {
-                s.want_paste = .None
-                let _ = r.with_window(Win.Main, { mut w => if w.clipboard_read() is .Some(text) { paste_box(mut s, which, text) } })
-                r.invalidate(Win.Main)
-            }
-            if !s.want_image.is_empty() {
-                let who = std.mem.replace(mut s.want_image, "")
-                let kinds: Vec<str> = ["png", "jpg", "jpeg", "heic"]
-                let chosen = try { ui.desktop.open_files(ui.desktop.OpenFileOptions { prompt: .Some("Choose"), allowed_extensions: move kinds })? } catch { _ => .None }
-                if move chosen is .Some(files) { if !files.is_empty() { pictures(mut s, "image", who, files[0], []) } }
-            }
-            if picture_conn is .None && !s.picture_posts.is_empty() {
-                let post = s.picture_posts.remove(0)?
-                s.picture_in.clear()
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => .None }
-                if std.mem.replace(mut picture_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if !s.want_folder.is_empty() {
-                let why = std.mem.replace(mut s.want_folder, "")
-                let options = ui.desktop.OpenFileOptions { prompt: .Some("Choose"), can_choose_files: false, can_choose_directories: true, allows_multiple: why == "add" }
-                let chosen = try { ui.desktop.open_files(options)? } catch { _ => .None }
-                if move chosen is .Some(folders) { take_folders(mut s, why, folders) }
-                r.invalidate(Win.Main)
-            }
-            if !s.want_reveal.is_empty() {
-                let path = std.mem.replace(mut s.want_reveal, "")
-                try { ui.desktop.reveal_file(path)? } catch { _ => { s.notice = "The folder is not there any more"; r.invalidate(Win.Main) } }
-            }
-            if add_conn is .None && !s.add_posts.is_empty() {
-                let post = s.add_posts.remove(0)?
-                s.add_in.clear()
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { adding_failed(mut s, OFFLINE); .None } }
-                if std.mem.replace(mut add_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if tick_conn is .None && !s.marks_out.is_empty() {
-                let post = s.marks_out.remove(0)?
-                s.ticking.clear()
-                s.ticked = .Some(post.clone())
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.notice = OFFLINE; end_tick(mut s, "$OFFLINE."); .None } }
-                if std.mem.replace(mut tick_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            if change_conn is .None && !s.changes.is_empty() {
-                let queued = std.mem.take(mut s.changes)
-                let post = queued[0].clone()
-                for i in 1..queued.len() { s.changes.push(queued[i].clone()) }
-                s.changing.clear()
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.notice = OFFLINE; s.sending = false; s.leaving = post.path == "/keep" && s.version.state == "ready"; .None } }
-                if std.mem.replace(mut change_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
-            }
-            for post in move std.mem.take(mut s.outbox) {
-                try { std.sys.Net.close_quiet(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.list_status = OFFLINE } }
-            }
-            let changed = false
-            if list_conn is .Some(fd) {
-                let alive = receive(fd, mut s.listing)
-                for l in move take_lines(mut s.listing) { changed = true; list_event(mut s, l) catch { std.json.Bad { .. } => { s.list_status = "Unreadable reply from the service" } } }
-                if !alive { if std.mem.take(mut list_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
-            }
-            if home_conn is .Some(fd) {
-                let alive = receive(fd, mut s.home_in)
-                for l in move take_lines(mut s.home_in) { changed = true; home_event(mut s, l) catch { std.json.Bad { .. } => { s.home.reach = "offline" } } }
-                if !alive { if std.mem.take(mut home_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
-            }
-            if open_conn is .Some(fd) {
-                let alive = receive(fd, mut s.opening)
-                for l in move take_lines(mut s.opening) { changed = true; open_event(mut s, l) catch { std.json.Bad { .. } => { s.pr_status = "Unreadable reply from the service" } } }
-                if !alive { if std.mem.take(mut open_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
-            }
-            if status_conn is .Some(fd) {
-                let alive = receive(fd, mut s.status_in)
-                for l in move take_lines(mut s.status_in) { changed = true; status_event(mut s, l) catch { std.json.Bad { .. } => {} } }
-                if !alive { end_status(mut s); changed = true; if std.mem.take(mut status_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
-            }
-            if overview_conn is .Some(fd) {
-                let alive = receive(fd, mut s.overview_in)
-                for l in move take_lines(mut s.overview_in) { changed = true; overview_event(mut s, l) catch { std.json.Bad { .. } => {} } }
-                if !alive { end_overview(mut s); changed = true; if std.mem.take(mut overview_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
-            }
-            if update_conn is .Some(fd) {
-                let alive = receive(fd, mut s.version_in)
-                for l in move take_lines(mut s.version_in) { changed = true; version_event(mut s, l) catch { std.json.Bad { .. } => { take_update(mut s, UpdateEvent { state: "unanswered" }) } } }
-                if !alive { changed = true; if std.mem.take(mut update_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
-            }
-            if ask_conn is .Some(fd) {
-                let alive = receive(fd, mut s.asking)
-                for l in move take_lines(mut s.asking) { changed = true; ask_event(mut s, l) catch { std.json.Bad { .. } => { s.live.status = "Unreadable reply from the service"; s.failed = true } } }
-                if !alive { end_ask(mut s); changed = true; if std.mem.take(mut ask_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
-            }
-            if chat_conn is .Some(fd) {
-                let alive = receive(fd, mut s.chat_in)
-                for l in move take_lines(mut s.chat_in) { changed = true; chat_event(mut s, l) catch { std.json.Bad { .. } => { s.chat_error = "Unreadable reply from the service." } } }
-                if !alive { end_chat(mut s); changed = true; if std.mem.take(mut chat_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
-            }
-            if picture_conn is .Some(fd) {
-                let alive = receive(fd, mut s.picture_in)
-                for l in move take_lines(mut s.picture_in) { changed = true; picture_event(mut s, l) catch { std.json.Bad { .. } => {} } }
-                if !alive { changed = true; if std.mem.take(mut picture_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
-            }
-            if add_conn is .Some(fd) {
-                let alive = receive(fd, mut s.add_in)
-                for l in move take_lines(mut s.add_in) { changed = true; add_event(mut s, l) catch { std.json.Bad { .. } => { adding_failed(mut s, "Unreadable reply from the service") } } }
-                if !alive { changed = true; if std.mem.take(mut add_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
-            }
-            for p in mut s.pictures {
-                if !p.due { continue }
-                p.due = false
-                let raw = std.sys.Fs.read(p.path) catch { std.sys.IoError { .. } => { continue } }
-                let side = if p.name == "app:logo" { LOGO_PIXELS } else { PICTURE_PIXELS }
-                if raw.len() != side * side * 4 { continue }
-                let old = p.image
-                let _ = r.with_window(Win.Main, { mut w => p.image = if old.is_none() { w.upload_image(raw, side, side) } else { w.replace_image(old, raw, side, side) } })
-            }
-            let live = Vec.new_linear<(u64, std.os.Fd)>()
-            defer { live.drain_with { move run => let (_job, fd) = move run; std.sys.Net.close_quiet(move fd) } }
-            while !runs.is_empty() {
-                let (i, fd) = runs.pop_linear()?
-                if s.jobs[i].stop { s.jobs[i].stop = false; std.sys.Net.close_quiet(move fd); continue }
-                let alive = receive(fd, mut s.jobs[i].inbox)
-                for l in move take_lines(mut s.jobs[i].inbox) { changed = true; review_event(mut s, i, l) catch { std.json.Bad { .. } => { s.jobs[i].status = "Unreadable reply from the service" } } }
-                if alive { live.push_linear((i, move fd)) } else { end_review(mut s, i); changed = true; std.sys.Net.close_quiet(move fd) }
-            }
-            std.mem.swap(mut runs, mut live)
-            for i in 0..s.jobs.len() {
-                if !s.jobs[i].start { continue }
-                s.jobs[i].start = false
-                s.jobs[i].stop = false
-                let body = std.json.encode(ReviewRequest { repo: s.jobs[i].repo.clone(), number: s.jobs[i].number, prompt: s.jobs[i].prompt.clone(), save: s.jobs[i].save })
-                let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/review", body)?) } catch { std.sys.IoError { .. } => { s.jobs[i].status = OFFLINE; s.jobs[i].why = "told"; s.jobs[i].failed = true; s.jobs[i].running = false; .None } }
-                if move next is .Some(fd) { runs.push_linear((i, move fd)) }
-            }
-            if change_conn is .Some(fd) {
-                let alive = receive(fd, mut s.changing)
-                for l in move take_lines(mut s.changing) { changed = true; change_event(mut s, l) catch { std.json.Bad { .. } => { s.notice = "Unreadable reply from the service" } } }
-                if !alive { if s.changes.is_empty() { s.sending = false }; changed = true; if std.mem.take(mut change_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
-            }
-            if tick_conn is .Some(fd) {
-                let alive = receive(fd, mut s.ticking)
-                for l in move take_lines(mut s.ticking) { changed = true; change_event(mut s, l) catch { std.json.Bad { .. } => { s.notice = "Unreadable reply from the service" } } }
-                if !alive { end_tick(mut s, "There was no answer."); changed = true; if std.mem.take(mut tick_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
-            }
-            for id in move std.mem.take(mut s.untell) { try { ui.desktop.dismiss_notification(id)? } catch { _ => {} } }
-            for a in move std.mem.take(mut s.alerts) { try { ui.desktop.notify(ui.desktop.Notification { title: a.title.clone(), body: a.body.clone(), identifier: .Some(a.id.clone()) })? } catch { _ => {} } }
-            if s.test_due {
-                s.test_due = false
-                changed = true
-                s.tested = try { ui.desktop.notify(ui.desktop.Notification { title: "Notifications work", body: "BReview tells you here when something ends.", identifier: .Some("test") })?; "sent" } catch { _ => "failed" }
-            }
-            match s.mac_due { MacDue.Nothing => {}, MacDue.Read => Native.mac_read(), MacDue.Ask => Native.mac_ask(), MacDue.Settings => Native.mac_settings() }
-            s.mac_due = .Nothing
-            let busy = Native.mac_busy()
-            let allowed = Native.mac_allows()
-            if allowed != s.mac { mac_says(mut s, allowed); changed = true }
-            let hit: Option<str> = try { ui.desktop.poll_notification_click()? } catch { _ => .None }
-            if hit is .Some(id) { Native.to_front(); take_click(mut s, id); changed = true }
-            if !s.say.is_empty() {
-                let text = std.mem.replace(mut s.say, "")
-                let _ = r.with_window(Win.Main, { mut w => let _ = w.a11y_announce(text, true) })
-            }
-            if s.leaving { break }
-            if changed { r.invalidate(Win.Main) }
-            r.set_idle_wait_ms(if busy { 100 } else if list_conn is .None && home_conn is .None && status_conn is .None && overview_conn is .None && s.want_overview.is_empty() && update_conn is .None && s.want_update.is_empty() && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && add_conn is .None && s.add_posts.is_empty() && tick_conn is .None && s.marks_out.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
-        }
-        if s.leaving { RESTART } else { 0 }
+    match std.os.target() {
+        .MacOs => provide { std.sys.Host, ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live, Native, MacOS } { run()? },
+        .Windows => provide { std.sys.Host, ui.WindowHost, ui.desktop.DesktopSys, ui.desktop.Host.Live, Windows } { run()? },
+        _ => provide { std.sys.Host, ui.WindowHost, Linux } { run()? }
     }
+}
+
+fn run() -> u8 needs { Platform, std.sys.Env, std.sys.Fs, std.sys.Net, ui.WindowHost } fails { std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
+    // A click on a notification after BReview was quit starts the app alone, without its service
+    if std.os.args().is_empty() { Platform.start_alone(); return 0 }
+    let auth: Vec<str> = []
+    let port: u16 = 0
+    let s = new_state()
+    s.can = Platform.abilities()
+    if std.os.args().len() > 1 { s.theme = theme_named(std.os.args()[1]) }
+    guide(mut s, "start", "", 0)
+    ask_update(mut s, "check")
+    keep(mut s, "take", "")
+    pictures(mut s, "start", "", "", [])
+    if std.os.args().len() > 2 { s.start = std.os.args()[2].clone() }
+    let list_conn: Option<std.os.Fd> = .None
+    defer { if move list_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let home_conn: Option<std.os.Fd> = .None
+    defer { if move home_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let open_conn: Option<std.os.Fd> = .None
+    defer { if move open_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let ask_conn: Option<std.os.Fd> = .None
+    defer { if move ask_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let chat_conn: Option<std.os.Fd> = .None
+    defer { if move chat_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let picture_conn: Option<std.os.Fd> = .None
+    defer { if move picture_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let add_conn: Option<std.os.Fd> = .None
+    defer { if move add_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let tick_conn: Option<std.os.Fd> = .None
+    defer { if move tick_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let runs = Vec.new_linear<(u64, std.os.Fd)>()
+    defer { runs.drain_with { move run => let (_job, fd) = move run; std.sys.Net.close_quiet(move fd) } }
+    let status_conn: Option<std.os.Fd> = .None
+    defer { if move status_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let overview_conn: Option<std.os.Fd> = .None
+    defer { if move overview_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let update_conn: Option<std.os.Fd> = .None
+    defer { if move update_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let change_conn: Option<std.os.Fd> = .None
+    defer { if move change_conn is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let r = ui.app.Runner.open<Win, Msg>()
+    defer r.close()
+    load_fonts(mut r)
+    r.set_quit_policy(.Ask)
+    let zoomed: u64 = 100
+    let freed = false
+    let edged = false
+    while r.next(mut s, { s, mut sh =>
+        sh.window_with(Win.Main, "BReview", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: WINDOW_WIDTH, h: WINDOW_HEIGHT }, close: .Ask }, theme: s.theme.window, motion: if s.still { .Reduced } else { .Full } })
+        if (working(s) || updating(s)) && !s.still { sh.every("beat", std.time.millis(PULSE_EVERY), Msg.Beat) }
+        if working(s) && !s.still { sh.every("dots", std.time.millis(DOTS_EVERY), Msg.Dots) }
+        if typing(s) { sh.every("type", std.time.millis(TYPE_EVERY), Msg.Type) }
+        if s.loading && !s.slow { sh.every("slow", std.time.millis(SLOW_AFTER), Msg.Slow) }
+        if s.page.waiting && !s.page.slow { sh.every("overview", std.time.millis(SLOW_AFTER), Msg.OverviewSlow) }
+        if s.number == 0 { sh.every("home", std.time.seconds(HOME_EVERY), Msg.LoadHome) }
+        if s.number > 0 || !(s.list_age is .None) || !(s.version.checked is .None) { sh.every("age", std.time.seconds(AGE_EVERY.to_i64()), Msg.Age) }
+        if s.version.holding { sh.every("held", std.time.millis(CHECK_SHOWN), Msg.StopHolding) }
+        if s.version.state == "installing" { sh.every("spend", std.time.seconds(1), Msg.Spend) }
+        if !s.ended.is_empty() { sh.every("ended", std.time.seconds(ENDED_WAIT), Msg.TellEnded) }
+        if s.invite == Invite.On { sh.every("invite", std.time.seconds(INVITE_SHOWN), Msg.InviteOver) }
+        sh.every("update", std.time.seconds(UPDATE_EVERY), Msg.UpdateDue)
+        if s.filter_due { sh.every("filter", std.time.millis(FILTER_AFTER), Msg.FilterDiff) }
+        if s.address_due { sh.every("address", std.time.millis(CHECK_AFTER), Msg.CheckAddress) }
+        if (s.adding || s.guiding) && is_waiting(s) { sh.every("adding", std.time.seconds(1), Msg.AddSecond) }
+        if s.settings && s.place.action == "again" { sh.every("place", std.time.seconds(PLACE_AGAIN), Msg.AskPlace) }
+        if !s.cloning.is_empty() { sh.every("clone", std.time.seconds(1), Msg.CloneSecond) }
+        if s.prompt_dirty { sh.every("check", std.time.millis(CHECK_AFTER), Msg.CheckPrompt) }
+        if !s.unseen.is_empty() && s.number > 0 { sh.every("look", std.time.seconds(1), Msg.Look) }
+        if !(s.typing is .None) && !s.still { sh.every("blink", std.time.millis(BLINK_EVERY), Msg.Blink) }
+        if s.confirm || s.page.reply.sure || s.page.say.sure { sh.every("calm", std.time.millis(CALM_AFTER), Msg.Calm) }
+        sh.on_close(Msg.Quit)
+        sh.on_quit(Msg.Quit)
+        sh.on_change { info => Msg.WindowIs { w: info.w, h: info.h, focused: info.focused } }
+    }, { _w, st, mut v => draw(st, mut v) }, update) {
+        if s.zoom != zoomed {
+            zoomed = s.zoom
+            let milli = zoomed * 10
+            let _ = r.with_window(Win.Main, { mut w => let _ = w.set_ui_scale(milli) })
+        }
+        let edge = on_edge(s)
+        if edge || edged { let _ = r.with_window(Win.Main, { mut w => let _ = w.set_cursor(if edge { .ResizeEW } else { .Default }) }) }
+        edged = edge
+        if !freed { freed = true; Platform.ready() }
+        if s.want_fill { s.want_fill = false; Platform.fill_screen() }
+        if auth.is_empty() {
+            let lines = std.sys.Fs.read_text(std.os.args()[0])?.lines()
+            if lines.len() < 6 { r.set_idle_wait_ms(8); continue }
+            port = std.num.parse_u64(lines[0])?.to_u16()
+            s.theme = tinted(theme_named(lines[2]), lines[4])
+            s.still = lines[3] == "still"
+            s.language = language_named(lines[5])
+            auth = move lines
+            r.invalidate(Win.Main)
+        }
+        if s.want_list {
+            s.want_list = false
+            s.listing.clear()
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/prs", "{}")?) } catch { std.sys.IoError { .. } => { s.list_status = OFFLINE; .None } }
+            if std.mem.replace(mut list_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if s.want_home {
+            s.want_home = false
+            s.home_in.clear()
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/home", "{}")?) } catch { std.sys.IoError { .. } => { s.home.reach = "offline"; .None } }
+            if std.mem.replace(mut home_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if s.want_status {
+            s.want_status = false
+            s.status_in.clear()
+            let body = std.json.encode(StatusRequest { action: "load", repo: s.repo.clone(), number: s.number, url: "" })
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/status", body)?) } catch { std.sys.IoError { .. } => { end_status(mut s); .None } }
+            if std.mem.replace(mut status_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if update_conn is .None && !s.want_update.is_empty() {
+            let body = std.mem.replace(mut s.want_update, "")
+            s.version_in.clear()
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/update", body)?) } catch { std.sys.IoError { .. } => { take_update(mut s, UpdateEvent { state: "unanswered" }); .None } }
+            if std.mem.replace(mut update_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if !s.want_overview.is_empty() {
+            let body = std.mem.replace(mut s.want_overview, "")
+            s.overview_in.clear()
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/overview", body)?) } catch { std.sys.IoError { .. } => { end_overview(mut s); .None } }
+            if std.mem.replace(mut overview_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if s.want_leave {
+            s.want_leave = false
+            if std.mem.take(mut open_conn) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if s.want_open {
+            s.want_open = false
+            s.opening.clear()
+            let body = std.json.encode(OpenRequest { repo: s.repo.clone(), number: s.number })
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/open", body)?) } catch { std.sys.IoError { .. } => { s.pr_status = OFFLINE; .None } }
+            if std.mem.replace(mut open_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if s.want_stop {
+            s.want_stop = false
+            if std.mem.take(mut ask_conn) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if !s.want_ask.is_empty() {
+            let body = std.mem.replace(mut s.want_ask, "")
+            s.asking.clear()
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/ask", body)?) } catch { std.sys.IoError { .. } => { s.live.status = OFFLINE; s.failed = true; s.busy = false; .None } }
+            if std.mem.replace(mut ask_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if s.stop_chat {
+            s.stop_chat = false
+            if std.mem.take(mut chat_conn) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if !s.want_chat.is_empty() {
+            let body = std.mem.replace(mut s.want_chat, "")
+            s.chat_in.clear()
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/chat", body)?) } catch { std.sys.IoError { .. } => { s.chat_error = OFFLINE; end_chat(mut s); .None } }
+            if std.mem.replace(mut chat_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if !s.want_copy.is_empty() {
+            let text = std.mem.replace(mut s.want_copy, "")
+            let _ = r.with_window(Win.Main, { mut w => let _ = w.clipboard_write(text) })
+        }
+        if s.want_paste is .Some(which) {
+            s.want_paste = .None
+            let _ = r.with_window(Win.Main, { mut w => if w.clipboard_read() is .Some(text) { paste_box(mut s, which, text) } })
+            r.invalidate(Win.Main)
+        }
+        if !s.want_image.is_empty() {
+            let who = std.mem.replace(mut s.want_image, "")
+            let kinds: Vec<str> = ["png", "jpg", "jpeg", "heic"]
+            let chosen = Platform.pick(ui.desktop.OpenFileOptions { prompt: .Some("Choose"), allowed_extensions: move kinds })
+            if move chosen is .Some(files) { if !files.is_empty() { pictures(mut s, "image", who, files[0], []) } }
+        }
+        if picture_conn is .None && !s.picture_posts.is_empty() {
+            let post = s.picture_posts.remove(0)?
+            s.picture_in.clear()
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => .None }
+            if std.mem.replace(mut picture_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if !s.want_folder.is_empty() {
+            let why = std.mem.replace(mut s.want_folder, "")
+            let options = ui.desktop.OpenFileOptions { prompt: .Some("Choose"), can_choose_files: false, can_choose_directories: true, allows_multiple: why == "add" }
+            let chosen = Platform.pick(options)
+            if move chosen is .Some(folders) { take_folders(mut s, why, folders) }
+            r.invalidate(Win.Main)
+        }
+        if !s.want_reveal.is_empty() {
+            let path = std.mem.replace(mut s.want_reveal, "")
+            if !Platform.reveal(path) { s.notice = "The folder is not there any more"; r.invalidate(Win.Main) }
+        }
+        if add_conn is .None && !s.add_posts.is_empty() {
+            let post = s.add_posts.remove(0)?
+            s.add_in.clear()
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { adding_failed(mut s, OFFLINE); .None } }
+            if std.mem.replace(mut add_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if tick_conn is .None && !s.marks_out.is_empty() {
+            let post = s.marks_out.remove(0)?
+            s.ticking.clear()
+            s.ticked = .Some(post.clone())
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.notice = OFFLINE; end_tick(mut s, "$OFFLINE."); .None } }
+            if std.mem.replace(mut tick_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        if change_conn is .None && !s.changes.is_empty() {
+            let queued = std.mem.take(mut s.changes)
+            let post = queued[0].clone()
+            for i in 1..queued.len() { s.changes.push(queued[i].clone()) }
+            s.changing.clear()
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.notice = OFFLINE; s.sending = false; s.leaving = post.path == "/keep" && s.version.state == "ready"; .None } }
+            if std.mem.replace(mut change_conn, move next) is .Some(old) { std.sys.Net.close_quiet(move old) }
+        }
+        for post in move std.mem.take(mut s.outbox) {
+            try { std.sys.Net.close_quiet(send(port, auth[1], post.path, post.body)?) } catch { std.sys.IoError { .. } => { s.list_status = OFFLINE } }
+        }
+        let changed = false
+        if list_conn is .Some(fd) {
+            let alive = receive(fd, mut s.listing)
+            for l in move take_lines(mut s.listing) { changed = true; list_event(mut s, l) catch { std.json.Bad { .. } => { s.list_status = "Unreadable reply from the service" } } }
+            if !alive { if std.mem.take(mut list_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+        }
+        if home_conn is .Some(fd) {
+            let alive = receive(fd, mut s.home_in)
+            for l in move take_lines(mut s.home_in) { changed = true; home_event(mut s, l) catch { std.json.Bad { .. } => { s.home.reach = "offline" } } }
+            if !alive { if std.mem.take(mut home_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+        }
+        if open_conn is .Some(fd) {
+            let alive = receive(fd, mut s.opening)
+            for l in move take_lines(mut s.opening) { changed = true; open_event(mut s, l) catch { std.json.Bad { .. } => { s.pr_status = "Unreadable reply from the service" } } }
+            if !alive { if std.mem.take(mut open_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+        }
+        if status_conn is .Some(fd) {
+            let alive = receive(fd, mut s.status_in)
+            for l in move take_lines(mut s.status_in) { changed = true; status_event(mut s, l) catch { std.json.Bad { .. } => {} } }
+            if !alive { end_status(mut s); changed = true; if std.mem.take(mut status_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+        }
+        if overview_conn is .Some(fd) {
+            let alive = receive(fd, mut s.overview_in)
+            for l in move take_lines(mut s.overview_in) { changed = true; overview_event(mut s, l) catch { std.json.Bad { .. } => {} } }
+            if !alive { end_overview(mut s); changed = true; if std.mem.take(mut overview_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+        }
+        if update_conn is .Some(fd) {
+            let alive = receive(fd, mut s.version_in)
+            for l in move take_lines(mut s.version_in) { changed = true; version_event(mut s, l) catch { std.json.Bad { .. } => { take_update(mut s, UpdateEvent { state: "unanswered" }) } } }
+            if !alive { changed = true; if std.mem.take(mut update_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+        }
+        if ask_conn is .Some(fd) {
+            let alive = receive(fd, mut s.asking)
+            for l in move take_lines(mut s.asking) { changed = true; ask_event(mut s, l) catch { std.json.Bad { .. } => { s.live.status = "Unreadable reply from the service"; s.failed = true } } }
+            if !alive { end_ask(mut s); changed = true; if std.mem.take(mut ask_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+        }
+        if chat_conn is .Some(fd) {
+            let alive = receive(fd, mut s.chat_in)
+            for l in move take_lines(mut s.chat_in) { changed = true; chat_event(mut s, l) catch { std.json.Bad { .. } => { s.chat_error = "Unreadable reply from the service." } } }
+            if !alive { end_chat(mut s); changed = true; if std.mem.take(mut chat_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+        }
+        if picture_conn is .Some(fd) {
+            let alive = receive(fd, mut s.picture_in)
+            for l in move take_lines(mut s.picture_in) { changed = true; picture_event(mut s, l) catch { std.json.Bad { .. } => {} } }
+            if !alive { changed = true; if std.mem.take(mut picture_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+        }
+        if add_conn is .Some(fd) {
+            let alive = receive(fd, mut s.add_in)
+            for l in move take_lines(mut s.add_in) { changed = true; add_event(mut s, l) catch { std.json.Bad { .. } => { adding_failed(mut s, "Unreadable reply from the service") } } }
+            if !alive { changed = true; if std.mem.take(mut add_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+        }
+        for p in mut s.pictures {
+            if !p.due { continue }
+            p.due = false
+            let raw = std.sys.Fs.read(p.path) catch { std.sys.IoError { .. } => { continue } }
+            let side = if p.name == "app:logo" { LOGO_PIXELS } else { PICTURE_PIXELS }
+            if raw.len() != side * side * 4 { continue }
+            let old = p.image
+            let _ = r.with_window(Win.Main, { mut w => p.image = if old.is_none() { w.upload_image(raw, side, side) } else { w.replace_image(old, raw, side, side) } })
+        }
+        let live = Vec.new_linear<(u64, std.os.Fd)>()
+        defer { live.drain_with { move run => let (_job, fd) = move run; std.sys.Net.close_quiet(move fd) } }
+        while !runs.is_empty() {
+            let (i, fd) = runs.pop_linear()?
+            if s.jobs[i].stop { s.jobs[i].stop = false; std.sys.Net.close_quiet(move fd); continue }
+            let alive = receive(fd, mut s.jobs[i].inbox)
+            for l in move take_lines(mut s.jobs[i].inbox) { changed = true; review_event(mut s, i, l) catch { std.json.Bad { .. } => { s.jobs[i].status = "Unreadable reply from the service" } } }
+            if alive { live.push_linear((i, move fd)) } else { end_review(mut s, i); changed = true; std.sys.Net.close_quiet(move fd) }
+        }
+        std.mem.swap(mut runs, mut live)
+        for i in 0..s.jobs.len() {
+            if !s.jobs[i].start { continue }
+            s.jobs[i].start = false
+            s.jobs[i].stop = false
+            let body = std.json.encode(ReviewRequest { repo: s.jobs[i].repo.clone(), number: s.jobs[i].number, prompt: s.jobs[i].prompt.clone(), save: s.jobs[i].save })
+            let next: Option<std.os.Fd> = try { .Some(send(port, auth[1], "/review", body)?) } catch { std.sys.IoError { .. } => { s.jobs[i].status = OFFLINE; s.jobs[i].why = "told"; s.jobs[i].failed = true; s.jobs[i].running = false; .None } }
+            if move next is .Some(fd) { runs.push_linear((i, move fd)) }
+        }
+        if change_conn is .Some(fd) {
+            let alive = receive(fd, mut s.changing)
+            for l in move take_lines(mut s.changing) { changed = true; change_event(mut s, l) catch { std.json.Bad { .. } => { s.notice = "Unreadable reply from the service" } } }
+            if !alive { if s.changes.is_empty() { s.sending = false }; changed = true; if std.mem.take(mut change_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+        }
+        if tick_conn is .Some(fd) {
+            let alive = receive(fd, mut s.ticking)
+            for l in move take_lines(mut s.ticking) { changed = true; change_event(mut s, l) catch { std.json.Bad { .. } => { s.notice = "Unreadable reply from the service" } } }
+            if !alive { end_tick(mut s, "There was no answer."); changed = true; if std.mem.take(mut tick_conn) is .Some(old) { std.sys.Net.close_quiet(move old) } }
+        }
+        for id in move std.mem.take(mut s.untell) { Platform.dismiss(id) }
+        for a in move std.mem.take(mut s.alerts) { let _ = Platform.notify(ui.desktop.Notification { title: a.title.clone(), body: a.body.clone(), identifier: .Some(a.id.clone()) }) }
+        if s.test_due {
+            s.test_due = false
+            changed = true
+            s.tested = if Platform.notify(ui.desktop.Notification { title: "Notifications work", body: "BReview tells you here when something ends.", identifier: .Some("test") }) { "sent" } else { "failed" }
+        }
+        match s.mac_due { MacDue.Nothing => {}, MacDue.Read => Platform.read_permission(), MacDue.Ask => Platform.ask_permission(), MacDue.Settings => Platform.open_permission() }
+        s.mac_due = .Nothing
+        let busy = Platform.asking()
+        let allowed = Platform.permission()
+        if allowed != s.mac { mac_says(mut s, allowed); changed = true }
+        let hit: Option<str> = Platform.clicked()
+        if hit is .Some(id) { Platform.to_front(); take_click(mut s, id); changed = true }
+        if !s.say.is_empty() {
+            let text = std.mem.replace(mut s.say, "")
+            let _ = r.with_window(Win.Main, { mut w => let _ = w.a11y_announce(text, true) })
+        }
+        if s.leaving { break }
+        if changed { r.invalidate(Win.Main) }
+        r.set_idle_wait_ms(if busy { 100 } else if list_conn is .None && home_conn is .None && status_conn is .None && overview_conn is .None && s.want_overview.is_empty() && update_conn is .None && s.want_update.is_empty() && open_conn is .None && ask_conn is .None && chat_conn is .None && picture_conn is .None && s.picture_posts.is_empty() && add_conn is .None && s.add_posts.is_empty() && tick_conn is .None && s.marks_out.is_empty() && runs.is_empty() && change_conn is .None && s.changes.is_empty() { 60000 } else { 8 })
+    }
+    if s.leaving { RESTART } else { 0 }
 }

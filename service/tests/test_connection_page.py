@@ -2,15 +2,17 @@
 import subprocess, tempfile
 from pathlib import Path
 
-import hosts, localgit
+import hosts, localgit, platforms
 from api.service import Service
 from config import settings
 from hosts.github import GitHub
 from notes.store import Store
 from tests import helpers
+from tests.stand_in import Computer
 
 SIGNED = {"github.com": ["rr-acme", "rr-home"], "ghe.acme.example": []}
-real_run, plain, copied = localgit.run, subprocess.run, []
+real_run, plain, computer = localgit.run, subprocess.run, Computer()
+copied = computer.copied
 
 
 def run(*command, **more):
@@ -21,9 +23,6 @@ def run(*command, **more):
 
 
 def clip(command, **more):
-    if command[0] in ("pbcopy", "open"):
-        copied.append(more.get("input", b"").decode() or command[1])
-        return subprocess.CompletedProcess(command, 0, b"", b"")
     if command[:2] == ["git", "ls-remote"]:
         return subprocess.CompletedProcess(command, refused, b"", b"git@x: Permission denied (publickey).")
     return plain(command, **more)
@@ -40,7 +39,7 @@ was = GitHub.accounts, GitHub.signed_in, GitHub.open_prs, GitHub.lookup
 GitHub.accounts = staticmethod(lambda server: SIGNED.get(server, []))
 GitHub.signed_in = lambda self: self.connection.account in SIGNED[self.connection.server] if self.connection.account else bool(SIGNED[self.connection.server])
 GitHub.open_prs = lambda self, repo: [1, 2]
-localgit.run, subprocess.run = run, clip
+localgit.run, subprocess.run, platforms.here = run, clip, lambda: computer
 try:
     hosts.ask_accounts_again()
     app, said = Service(Store(place / "s.sqlite"), place, place / "config.json"), []

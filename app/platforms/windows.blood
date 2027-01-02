@@ -1,0 +1,19 @@
+namespace breview
+
+pub layer Windows: Platform needs { ui.desktop.Host } {
+    fn abilities() -> Abilities { Abilities { pick: true, reveal: true, files: "Explorer" } }
+    fn ready() {}
+    fn fill_screen() {}
+    fn to_front() {}
+    fn start_alone() {}
+    fn read_permission() {}
+    fn ask_permission() {}
+    fn open_permission() {}
+    fn permission() -> i32 { MAC_UNKNOWN }
+    fn asking() -> bool { false }
+    fn pick(options: ui.desktop.OpenFileOptions) -> Option<Vec<str>> { try { ui.desktop.open_files(options)? } catch { _ => .None } }
+    fn reveal(path: str) -> bool { try { ui.desktop.reveal_file(path)?; true } catch { _ => false } }
+    fn notify(_note: ui.desktop.Notification) -> bool { false }
+    fn dismiss(_id: str) {}
+    fn clicked() -> Option<str> { .None }
+}

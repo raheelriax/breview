@@ -1,0 +1,52 @@
+namespace breview
+
+test "Linux says that it has no notifications, picker or file manager yet" {
+    provide { Linux } {
+        let can = Platform.abilities()
+        assert !can.notify && !can.pick && !can.reveal && !can.alone
+        assert Platform.pick(ui.desktop.OpenFileOptions {}) is .None
+        assert !Platform.reveal("/tmp") && Platform.permission() == MAC_UNKNOWN && Platform.clicked() is .None
+    }
+}
+
+test "Windows picks folders and shows them, without notifications" {
+    provide { ui.desktop.Host.Memory, Windows } {
+        let can = Platform.abilities()
+        assert can.pick && can.reveal && can.files == "Explorer" && !can.notify
+        ui.desktop.MemoryDesktopCtrl.push_open_reply(.Some(["/code/orders"]))
+        let chosen = Platform.pick(ui.desktop.OpenFileOptions { can_choose_files: false, can_choose_directories: true })
+        assert chosen is .Some(folders) && folders[0] == "/code/orders"
+    }
+}
+
+test "without notifications nothing is told or offered" {
+    let s = new_state()
+    s.notify = true
+    s.mac = MAC_ALLOWED
+    s.focused = false
+    assert !tells(s, "review") && invite_now(s) == Invite.Hidden
+    s.can.notify = true
+    assert tells(s, "review")
+}
+
+test "adding a repository starts with a folder only where folders can be picked" {
+    let s = new_state()
+    open_adding(mut s)
+    assert s.adding_by == AddBy.Clone
+    s.can.pick = true
+    open_adding(mut s)
+    assert s.adding_by == AddBy.Folder
+}
+
+test "what this computer can do arrives before the list" {
+    let s = new_state()
+    list_event(mut s, "{\"type\": \"platform\", \"name\": \"Linux\", \"features\": {\"copy\": true, \"links\": true, \"pictures\": false}}")?
+    assert s.system.name == "Linux" && s.system.features.copy && !s.system.features.pictures
+}
+
+test "the setup guide leads to adding a repository where folders cannot be picked" {
+    let s = new_state()
+    s.guiding = true
+    press(mut s, Msg.NameRepo { on: true })
+    assert s.settings && s.adding && !s.guiding && s.adding_by == AddBy.Clone
+}

@@ -7,11 +7,13 @@ from pathlib import Path
 from api import standing
 from api.service import Service
 from config import settings
+import platforms
 from hosts import github_status as status, shared
 from hosts.answers import Label, Seen
 from pulls import lookups
 from notes.store import Store
 from tests.helpers import origin, refused
+from tests.stand_in import Computer
 
 now = datetime(2026, 1, 1, 12, 10, tzinfo=timezone.utc)
 at = lambda minute, second=0: f"2026-01-01T12:{minute:02}:{second:02}Z"
@@ -50,7 +52,7 @@ pull.update(mergeable="MERGEABLE", mergeStateStatus="BEHIND"); assert status.one
 
 config = Path(tempfile.mkdtemp()) / "config.json"
 settings.save({"repos": [{"name": "o/r"}]}, config)
-app, said, opened = Service(Store(config.with_name("s.sqlite")), config.parent, config), [], []
+app, said, computer = Service(Store(config.with_name("s.sqlite")), config.parent, config), [], Computer()
 app.standing.refresh(); assert app.standing.of("o/r", 1)["checks_text"] == "" and app.standing.of("o/r", 9) == standing.NOTHING
 app.standing.known["o/r", 1] = asdict(seen)
 
@@ -63,7 +65,7 @@ status.ask = offline
 app.standing.refresh(); assert app.standing.of("o/r", 1) == asdict(seen), "the last known icons stay"
 app.standing.status({"action": "load", "repo": "o/r", "number": 1, "url": ""}, said.append); assert said[-1]["type"] == "status_failed" and "no network" in said[-1]["text"]
 status.ask = real
-standing.subprocess.run = lambda command, **_: opened.append(command)
-app.standing.status({"action": "open", "repo": "o/r", "number": 1, "url": "https://ci/1"}, said.append); assert opened == [["open", "https://ci/1"]]
+platforms.here = lambda: computer
+app.standing.status({"action": "open", "repo": "o/r", "number": 1, "url": "https://ci/1"}, said.append); assert computer.opened == ["https://ci/1"]
 for bad in ("file:///etc/passwd", "-a Calculator", "javascript:1", ""):
     refused(lambda: app.standing.status({"action": "open", "repo": "o/r", "number": 1, "url": bad}, said.append), "https")

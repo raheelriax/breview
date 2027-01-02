@@ -213,7 +213,7 @@ fn draw_adding(s: State, mut v: ui.View<Msg>) {
         if !s.notice.is_empty() { v.text_box("notice", s.notice, .Fill, .Hug, v.style(words(.Body, t.pending))) }
         v.row("how", ui.Box { min_h: CONTROL, align: .Center, pad: ui.Insets { top: SPACE_8, bottom: SPACE_8 } }) { mut v =>
             v.row("by", track(SEGMENT, v.style(fill(t.control).with_radius(RADIUS)))) { mut v =>
-                segment(mut v, t, "local", "", "Folder on this Mac", s.adding_by == AddBy.Folder, SEGMENT, Msg.AddWith { by: .Folder })
+                if s.can.pick { segment(mut v, t, "local", "", "Folder on this Mac", s.adding_by == AddBy.Folder, SEGMENT, Msg.AddWith { by: .Folder }) }
                 segment(mut v, t, "clone", "", "Clone with SSH", s.adding_by == AddBy.Clone, SEGMENT, Msg.AddWith { by: .Clone })
                 segment(mut v, t, "name", "", "By name", s.adding_by == AddBy.Name, SEGMENT, Msg.AddWith { by: .Name })
             }
@@ -259,8 +259,8 @@ fn draw_place(s: State, mut v: ui.View<Msg>) {
         if !p.problem.is_empty() { told_line(mut v, t, "gone", "failed", p.problem) } else if here { v.text_box("p", p.folder, .Fill, .Fixed { pt: LINE }, code) } else { v.text("p", if waiting { "Checking…" } else { "No folder on this Mac. BReview keeps its own copy of the code." }, dim) }
     }, { mut v =>
         if waiting && p.folder.is_empty() { return }
-        if here { button(mut v, t, "show", "Show in Finder", Msg.Reveal { path: p.path.clone() }) }
-        button(mut v, t, "change", if here { "Change…" } else { "Choose folder…" }, Msg.PickFolder { why: s.scope.clone() })
+        if here && s.can.reveal { button(mut v, t, "show", "Show in ${s.can.files}", Msg.Reveal { path: p.path.clone() }) }
+        if s.can.pick { button(mut v, t, "change", if here { "Change…" } else { "Choose folder…" }, Msg.PickFolder { why: s.scope.clone() }) }
     })
     thin_rule(mut v, t, "r1")
     if !p.remote.is_empty() {

@@ -5,7 +5,7 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-import localgit
+import localgit, platforms
 from agents.workspace import Workspaces
 from api import home, trouble
 from api.answers import Answers
@@ -38,6 +38,7 @@ class Pulls:
 
     def list_prs(self, _args, emit):
         sort = self.store.pref("sort", "updated")
+        emit(platforms.described())
         emit(described(list(self.repos.values())))
         emit({"type": "prefs", "group": self.store.pref("group", "repo"), "then": self.store.pref("then", "none"),
               "hide_list": bool(self.store.pref("hide_list", "")), "hide_tree": bool(self.store.pref("hide_tree", "")),

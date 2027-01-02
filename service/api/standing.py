@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from urllib.parse import urlparse
 
+import platforms
 from api.repos import Repos
 from hosts import get
 
@@ -33,7 +34,8 @@ class Standing:
         if args["action"] == "open":
             if urlparse(args["url"]).scheme != "https":
                 raise ValueError("Only https links can be opened")
-            subprocess.run(["open", args["url"]], check=True, timeout=10)
+            platforms.here().require("links", "open links")
+            platforms.here().open(args["url"])
             return
         host = get(self.repos[name])
         if not host.features.status:

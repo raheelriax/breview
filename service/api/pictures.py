@@ -1,7 +1,8 @@
 """Pictures of people and the agent, kept on this Mac as raw pixels that the app draws."""
-import os, re, struct, subprocess, tempfile, time
+import os, re, struct, subprocess, time
 from pathlib import Path
 
+import platforms
 from hosts import CONNECTIONS, having
 from notes.store import Store
 
@@ -34,17 +35,10 @@ def pixels(data, corner):
     """The centre square of an image as SIDE x SIDE RGBA with round corners."""
     if not data or len(data) > MOST or not known(data):
         raise ValueError(UNREADABLE)
-    with tempfile.TemporaryDirectory() as folder:
-        source, square, small = (Path(folder) / n for n in ("source", "square.png", "small.bmp"))
-        source.write_bytes(data)
-        try:
-            asked = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", source], capture_output=True, text=True, timeout=20).stdout
-            side = min(int(n) for n in re.findall(r"pixel(?:Width|Height): (\d+)", asked))
-            subprocess.run(["sips", "-s", "format", "png", "-c", str(side), str(side), source, "--out", square], check=True, capture_output=True, timeout=20)
-            subprocess.run(["sips", "-s", "format", "bmp", "-z", str(SIDE), str(SIDE), square, "--out", small], check=True, capture_output=True, timeout=20)
-            bmp = small.read_bytes()
-        except (ValueError, OSError, subprocess.SubprocessError):
-            raise ValueError(UNREADABLE) from None
+    try:
+        bmp = platforms.here().square(data, SIDE)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        raise ValueError(UNREADABLE) from None
     start, wide, high, bits = struct.unpack_from("<I", bmp, 10)[0], *struct.unpack_from("<ii", bmp, 18), struct.unpack_from("<H", bmp, 28)[0]
     step, line = bits // 8, (wide * bits + 31) // 32 * 4
     if (wide, abs(high)) != (SIDE, SIDE) or step not in (3, 4):
@@ -106,6 +100,7 @@ class Pictures:
         if action in ("choose", "image") and who not in CHOICES:
             raise ValueError("Unknown picture")
         if action == "image":
+            platforms.here().require("pictures", "read pictures")
             try:
                 with open(value, "rb") as file:
                     data = file.read(MOST + 1)
@@ -131,6 +126,6 @@ class Pictures:
                 pass
         self.emit_looks(emit)
         names = [*args.get("names", []), *([self.store.pref("login", "")] if action == "start" else [])]
-        for name in dict.fromkeys(names):
+        for name in dict.fromkeys(names) if platforms.here().features.pictures else ():
             if found := person(name):
                 self.picture(name, *found, emit)

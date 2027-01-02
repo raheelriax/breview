@@ -1,10 +1,10 @@
 """What BReview can do with an origin, and what an adapter supplies for it. A feature is off until the adapter turns it on."""
-import fcntl, re, shutil, subprocess
+import re, shutil, subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-import localgit
+import localgit, platforms
 from hosts.answers import Description, OwnComment, PullRequest, RecentPull, Remark, Review, ReviewRequest, ReviewResult, Seen, Status, Thread
 
 
@@ -243,8 +243,7 @@ class Origin(ABC):
         path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_suffix(".partial")
         url, local = self.clone_url(repo), repo.get("path")
-        with open(path.with_suffix(".lock"), "w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with open(path.with_suffix(".lock"), "w") as lock, platforms.here().alone(lock):
             if path.exists():
                 return path
             shutil.rmtree(partial, ignore_errors=True)

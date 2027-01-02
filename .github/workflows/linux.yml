@@ -1,0 +1,65 @@
+name: Linux
+on:
+  pull_request:
+    paths: [app/**, service/**, .github/workflows/linux.yml]
+permissions:
+  contents: read
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+# Not a required check: BReview for Linux is not released yet.
+jobs:
+  window:
+    name: Linux window
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BLOOD_VERSION: 0.0.28
+      BLOOD_SHA256: 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+      WGPU_VERSION: v29.0.1.1
+      WGPU_SHA256: 95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install what Blood's window needs
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy clang-19 lld-19 pkg-config libwayland-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-randr0-dev mesa-vulkan-drivers xvfb imagemagick x11-utils fonts-dejavu
+          mkdir -p "$RUNNER_TEMP/bin" "$HOME/.blood/toolchains/v$BLOOD_VERSION"
+          ln -s /usr/bin/clang-19 "$RUNNER_TEMP/bin/clang"
+          ln -s /usr/bin/ld.lld-19 "$RUNNER_TEMP/bin/ld.lld"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/blood.tar.gz" "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/wgpu.zip" "https://github.com/gfx-rs/wgpu-native/releases/download/$WGPU_VERSION/wgpu-linux-x86_64-release.zip"
+          echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c
+          echo "$WGPU_SHA256  $RUNNER_TEMP/wgpu.zip" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$HOME/.blood/toolchains/v$BLOOD_VERSION"
+          sudo unzip -q "$RUNNER_TEMP/wgpu.zip" -d /usr/local
+          sudo ldconfig
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.blood/toolchains/v$BLOOD_VERSION" >> "$GITHUB_PATH"
+      - name: Build
+        run: blood build breview.main --dev -o "$RUNNER_TEMP/breview"
+        working-directory: app
+      - name: Open the window
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install -q --disable-pip-version-check --require-hashes --only-binary :all: -r service/requirements.txt
+          Xvfb :9 -screen 0 1560x1000x24 & export DISPLAY=:9
+          sleep 2
+          "$RUNNER_TEMP/venv/bin/python" service/main.py "$RUNNER_TEMP/port" "$PWD" & service=$!
+          "$RUNNER_TEMP/breview" "$RUNNER_TEMP/port" dark & window=$!
+          sleep 25
+          import -window root "$RUNNER_TEMP/window.png"
+          xwininfo -root -tree | tee "$RUNNER_TEMP/windows.txt"
+          kill -0 "$service"
+          kill -0 "$window"
+          [ "$(identify -format %k "$RUNNER_TEMP/window.png")" -gt 50 ]
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window
+          path: |
+            ${{ runner.temp }}/window.png
+            ${{ runner.temp }}/windows.txt
+          if-no-files-found: ignore
