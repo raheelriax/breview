@@ -100,7 +100,8 @@ not supported yet.
 ## Mac, Linux and Windows
 
 BReview is made for the Mac. Linux is a preview that you [build yourself](#linux-preview): it starts, but has hardly been used on a real
-desktop yet. Windows is being prepared and cannot be installed.
+desktop yet. Windows is being prepared, and waits for
+[a fix in Blood](https://github.com/anomalyco/blood/issues/214).
 
 What a system cannot do yet is left out of the app, so you do not run into it:
 
